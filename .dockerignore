@@ -1,16 +1,8 @@
-.git
-.env
-.env.*
-*.mp4
-!web/assets/room-art/anime-opening-v1.mp4
-*.mkv
-*.avi
-*.ts
-*.webm
+# Send only what Dockerfile and extractor.Dockerfile copy.
+*
+!requirements.txt
+!cinema
+!web/index.html
+!web/help
+!web/assets
 **/__pycache__
-.venv
-docs
-.github
-tests
-.install.lock
-/web/comfort-motion/node_modules/

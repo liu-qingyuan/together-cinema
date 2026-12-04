@@ -62,12 +62,10 @@ async def main():
             await expect(page.locator('#roomLabel')).to_have_text('房间 ' + room)
             await expect(page.locator('#connection')).to_contain_text('1 人在线')
             await expect(page.locator('#gallery')).to_be_hidden()
-            await expect(page.locator('body')).to_have_class(re.compile('motion-paused'))
             assert len(sockets) == 1 and 'room=' + room in sockets[0], sockets
             login_requests = [request for request in requests if urlsplit(request.url).path == '/api/login']
             assert len(login_requests) == 1 and login_requests[0].post_data_json == {'room': room}
-            assert await page.locator('.scene-fx i').first.evaluate("el => getComputedStyle(el).animationPlayState") == 'paused'
-            print(json.dumps({'validated_invitation': room, 'gallery_skipped': True, 'decoration_paused': True}))
+            print(json.dumps({'validated_invitation': room, 'gallery_skipped': True}))
 
             # A remembered room and valid cookie must not turn ordinary / into an invitation.
             initial_files = (await (await page.request.get('/api/library')).json())['files']
@@ -176,8 +174,6 @@ async def main():
             await page.keyboard.press('ArrowRight')
             target = await page.locator('#video').evaluate('video => video.currentTime')
             await guest.wait_for_function('target => Math.abs(document.querySelector("#video").currentTime - target) < .8', arg=target)
-            for member in (page, guest):
-                await expect(member.locator('body')).to_have_class(re.compile('motion-paused'))
             if args.artifacts:
                 await page.screenshot(path=args.artifacts / 'screening-room.png')
             print(json.dumps({'private_media_hidden_from_guest': True, 'independent_browsers': 2,

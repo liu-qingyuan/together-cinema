@@ -12,7 +12,6 @@ __pycache__/
 *.pyc
 .venv/
 .install.lock/
-.env.tmp.*
 .DS_Store
 
 .playwright-cli/

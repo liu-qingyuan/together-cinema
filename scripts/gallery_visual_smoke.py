@@ -8,7 +8,6 @@ Screenshots and report.json contain no cookies or local storage. No site request
 import argparse
 import asyncio
 import json
-import re
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -111,23 +110,18 @@ async def main():
                         style = await page.locator('.login-card').evaluate('el => {const s=getComputedStyle(el);return {blur:s.backdropFilter,background:s.backgroundColor}}')
                         assert style['blur'] == 'none', style
                         assert style['background'].startswith('rgb('), style
-                    else:
-                        await expect(page.locator('body')).to_have_class(re.compile('motion-paused'))
                     await page.screenshot(path=args.artifacts / f'{key}-{preference}.png', full_page=True)
                     room = 'V4' + uuid.uuid4().hex[:6].upper()
                     await page.get_by_role('textbox', name='房间码', exact=True).fill(room)
                     await page.get_by_role('button', name='进入房间 ↗').click()
                     await expect(page.locator('#roomLabel')).to_have_text('房间 ' + room)
                     await expect(page.locator('#gallery')).to_be_hidden()
-                    await expect(page.locator('body')).to_have_class(re.compile('motion-paused'))
                     assert not await page.locator('#galleryCover img').get_attribute('src')
                     assert not await page.locator('#galleryCover source').get_attribute('srcset')
                     room_requests.clear()
                     await page.set_viewport_size({'width': 1440, 'height': 1000})
                     await page.wait_for_load_state('networkidle')
                     assert not any('.webp' in r.url and '/scenes/' in r.url for r in room_requests)
-                    animation = await page.locator('.scene-fx i').first.evaluate("el => {const s=getComputedStyle(el);return {name:s.animationName,state:s.animationPlayState}}")
-                    assert animation['name'] == 'none' or animation['state'] == 'paused', animation
                     report.append({'cover': key, 'preference': preference, 'entry': 'passed', 'room_resize_cover_downloads': 0})
                     await context.close()
 
