@@ -39,7 +39,7 @@
     "scripts/gallery_visual_smoke.py",
     "scripts/runtime_layout_smoke.py"
   ],
-  "fingerprint": "sha256:d17b0a006bec1fac9aeb304ca2677bdfcb63e6ba49af0ea937e2b977d6219320"
+  "fingerprint": "sha256:6b93c330ae101b2281e3bdbb62d238025c37a3fbff90b83210484677d06a5d4c"
 }
 ---
 

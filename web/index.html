@@ -235,19 +235,21 @@ const $=id=>document.getElementById(id),video=$('video');
 const ui=(id,value)=>L.text($(id),value);
 let ws,memberToken=null,myId=null,state=null,selected=null,suppressUntil=0,pendingSeek=null,reconnectTimer=null,loggingOut=false,conversionTimer=null,completedJobs=new Set(),libraryVersion=null,subtitleRequest=0,subtitleSelection=0,subtitleTracks=[],pgsRenderer=null;
 const requestedRoom=invitedRoom??preferences.getItem('watchRoom')??'01';
-let roomCode=/^[A-Za-z0-9]{2,8}$/.test(requestedRoom)?requestedRoom.toUpperCase():'01';
+const ROOM_CODE=/^[A-Za-z0-9]{2,8}$/,roomPath=code=>'/?room='+encodeURIComponent(code);
+let roomCode=ROOM_CODE.test(requestedRoom)?requestedRoom.toUpperCase():'01';
 let nickname=preferences.getItem('watchNickname')||t('room.friend')+Math.floor(100+Math.random()*900);
 $('roomCode').value=roomCode;$('entryRoomCode').value=invitedRoom===null?roomCode:invitedRoom;$('nickname').value=nickname;
 const escapeHTML=text=>{const span=document.createElement('span');span.textContent=text;return span.innerHTML};
 const localeHTML=key=>'<span data-i18n="'+key+'">'+t(key)+'</span>';
 video.removeAttribute('controls');
-const art=new Artplayer({container:'#artMount',proxy:()=>video,url:'',theme:'#b1bfff',lang:L.language.toLowerCase(),setting:true,aspectRatio:true,flip:true,fullscreen:false,fullscreenWeb:false,pip:false,lock:true,hotkey:false,mutex:false,playsInline:true,autoSize:false,gesture:false,fastForward:false,miniProgressBar:true,moreVideoAttr:{playsinline:true,disablePictureInPicture:true},settings:[{name:'roomSpeed',html:localeHTML('player.speed'),tooltip:'1×',selector:[.5,.75,1,1.25,1.5,2].map(rate=>({html:rate+'×',rate,default:rate===1})),onSelect:selectArtSpeed},{name:'roomSubtitles',html:localeHTML('subtitle.title'),tooltip:t('subtitle.off'),width:250,selector:[{html:t('subtitle.off'),value:'off',default:true}],onSelect:selectArtSubtitle}],controls:[{name:'roomSnapshot',position:'right',index:20,html:t('player.snapshot'),tooltip:t('player.snapshotHint'),click:()=>$('captureFrame').click()},{name:'roomFullscreen',position:'right',index:40,html:$('videoFullscreen')}]});
+function speedChoices(current){return [.5,.75,1,1.25,1.5,2].map(rate=>({html:rate+'×',rate,default:rate===current}))}
+const art=new Artplayer({container:'#artMount',proxy:()=>video,url:'',theme:'#b1bfff',lang:L.language.toLowerCase(),setting:true,aspectRatio:true,flip:true,fullscreen:false,fullscreenWeb:false,pip:false,lock:true,hotkey:false,mutex:false,playsInline:true,autoSize:false,gesture:false,fastForward:false,miniProgressBar:true,moreVideoAttr:{playsinline:true,disablePictureInPicture:true},settings:[{name:'roomSpeed',html:localeHTML('player.speed'),tooltip:'1×',selector:speedChoices(1),onSelect:selectArtSpeed},{name:'roomSubtitles',html:localeHTML('subtitle.title'),tooltip:t('subtitle.off'),width:250,selector:[{html:t('subtitle.off'),value:'off',default:true}],onSelect:selectArtSubtitle}],controls:[{name:'roomSnapshot',position:'right',index:20,html:t('player.snapshot'),tooltip:t('player.snapshotHint'),click:()=>$('captureFrame').click()},{name:'roomFullscreen',position:'right',index:40,html:$('videoFullscreen')}]});
 window.watchArt=art;
 const voiceMonitor=new VoiceMonitor($('voicePeople'));
 const abLoop={a:null,b:null,file:null};
 let displayedSpeed='1×';
 function selectArtSpeed(item){if(!isHost()){status(m('player.speedHost'));return (state?.playback_rate||1)+'×'}if(!selected){status(m('player.chooseFirst'));return '1×'}send({type:'rate',file:selected,rate:item.rate});return item.html}
-function syncArtSpeed(s,force=false){const value=(s.playback_rate||1)+'×';if(!force&&value===displayedSpeed)return;displayedSpeed=value;art.setting.update({name:'roomSpeed',html:localeHTML('player.speed'),tooltip:value,selector:[.5,.75,1,1.25,1.5,2].map(rate=>({html:rate+'×',rate,default:rate===(s.playback_rate||1)})),onSelect:selectArtSpeed})}
+function syncArtSpeed(s,force=false){const value=(s.playback_rate||1)+'×';if(!force&&value===displayedSpeed)return;displayedSpeed=value;art.setting.update({name:'roomSpeed',html:localeHTML('player.speed'),tooltip:value,selector:speedChoices(s.playback_rate||1),onSelect:selectArtSpeed})}
 function selectArtSubtitle(item){$('subtitleSelect').value=item.value;$('subtitleSelect').dispatchEvent(new Event('change'));return item.html}
 function syncArtSubtitles(){
  const selectedValue=$('subtitleSelect').value;
@@ -319,13 +321,13 @@ L.text(art.controls.setting,m('player.showSettings'),'aria-label');
 $('manageLibrary').onchange=()=>$('library').classList.toggle('manage',$('manageLibrary').checked);
 $('openRoom').onclick=()=>{$('roomCode').value=roomCode;$('entryRoomCode').value=roomCode;$('nickname').value=nickname;$('roomDialog').showModal()};
 $('closeRoom').onclick=()=>$('roomDialog').close();
-$('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+'/?room='+encodeURIComponent(roomCode));status(m('room.copied',{room:roomCode}))}catch(e){status(m('room.inviteLink',{url:location.origin+'/?room='+roomCode}))}};
-$('roomForm').onsubmit=event=>{event.preventDefault();const code=$('roomCode').value.trim().toUpperCase(),name=$('nickname').value.trim();if(!/^[A-Z0-9]{2,8}$/.test(code)||!name)return;switchRoom(code,name.slice(0,20));$('roomDialog').close()};
+$('copyInvite').onclick=async()=>{try{await navigator.clipboard.writeText(location.origin+roomPath(roomCode));status(m('room.copied',{room:roomCode}))}catch(e){status(m('room.inviteLink',{url:location.origin+roomPath(roomCode)}))}};
+$('roomForm').onsubmit=event=>{event.preventDefault();const code=$('roomCode').value.trim().toUpperCase(),name=$('nickname').value.trim();if(!ROOM_CODE.test(code)||!name)return;switchRoom(code,name.slice(0,20));$('roomDialog').close()};
 function switchRoom(code,name){
  renderMemory([]);
  stopBoost();leaveVoice();clearNetworkPlayback();clearTimeout(reconnectTimer);if(ws){ws.onclose=null;ws.onmessage=null;ws.close()}
- clearSubtitles();clearDanmaku();video.pause();video.removeAttribute('src');video.load();state=null;myId=null;selected=null;pendingSeek=null;libraryVersion=null;
- roomCode=code;nickname=name;preferences.setItem('watchRoom',code);preferences.setItem('watchNickname',name);history.replaceState(null,'','/?room='+code);ui('title',m('player.noFilm'));$('empty').hidden=false;$('chatMessages').replaceChildren();connect();
+ resetMedia();state=null;myId=null;selected=null;pendingSeek=null;libraryVersion=null;
+ roomCode=code;nickname=name;preferences.setItem('watchRoom',code);preferences.setItem('watchNickname',name);history.replaceState(null,'',roomPath(code));ui('title',m('player.noFilm'));$('empty').hidden=false;$('chatMessages').replaceChildren();connect();
 }
 function showChat(row){
  const box=$('chatMessages');box.querySelector('.chat-empty')?.remove();const el=document.createElement('div');el.className='chat-row'+(row.sender===myId?' own':'');
@@ -403,6 +405,8 @@ async function library(){
  if(!data.files.length){const empty=document.createElement('p');L.text(empty,m('library.empty'));$('library').append(empty)}
 }
 let networkHls=null,networkAbort=null,networkGeneration=0,hlsLibrary=null;
+function networkTitle(source,title){return m('network.filmTitle',{title,mode:m(source.mode==='relay'?'network.relay':'network.direct')})}
+function resetMedia(){clearSubtitles();clearDanmaku();video.pause();video.removeAttribute('src');video.load()}
 function clearNetworkPlayback(){networkGeneration++;networkAbort?.abort();networkAbort=null;if(networkHls){networkHls.destroy();networkHls=null}}
 async function hlsConstructor(){
  if(window.Hls)return window.Hls;
@@ -412,10 +416,10 @@ async function hlsConstructor(){
 async function setPlaybackSource(file){
  clearNetworkPlayback();const generation=networkGeneration;
  if(!file.startsWith('net:')){art.url='/media/'+encodeURIComponent(file);video.load();loadSubtitles(file);loadDanmaku(file);return}
- clearSubtitles();clearDanmaku();video.pause();video.removeAttribute('src');video.load();networkAbort=new AbortController();
+ resetMedia();networkAbort=new AbortController();
  try{
   const response=await fetch('/api/network/'+encodeURIComponent(file.slice(4))+'/source',{signal:networkAbort.signal});if(!response.ok)throw await L.responseError(response);const source=await response.json();if(generation!==networkGeneration||selected!==file)return;
-  ui('title',m('network.filmTitle',{title:source.title,mode:m(source.mode==='relay'?'network.relay':'network.direct')}));loadDanmaku(file);
+  ui('title',networkTitle(source,source.title));loadDanmaku(file);
   if(source.kind==='hls'){
    const Hls=await hlsConstructor();if(generation!==networkGeneration||selected!==file)return;
    if(!Hls?.isSupported()){if(!video.canPlayType('application/vnd.apple.mpegurl'))throw L.failure('network.hlsUnsupported');art.url=source.url;video.load();return}
@@ -427,7 +431,7 @@ async function setPlaybackSource(file){
 $('networkForm').onsubmit=async event=>{
  event.preventDefault();$('networkResolve').disabled=true;$('networkResults').replaceChildren();ui('networkStatus',m('network.loading'));
  try{const result=await api('/api/network/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:$('networkUrl').value.trim(),mode:$('networkMode').value})});
-  for(const source of result.choices){const button=document.createElement('button');button.type='button';button.className='movie';L.text(button,m('network.filmTitle',{title:source.title+(source.height?' · '+source.height+'p':''),mode:m(source.mode==='relay'?'network.relay':'network.direct')}));button.onclick=()=>{if(!isHost())return status(m('network.takeControl'));send({type:'control',file:source.file,position:0,paused:true})};$('networkResults').append(button)}
+  for(const source of result.choices){const button=document.createElement('button');button.type='button';button.className='movie';L.text(button,networkTitle(source,source.title+(source.height?' · '+source.height+'p':'')));button.onclick=()=>{if(!isHost())return status(m('network.takeControl'));send({type:'control',file:source.file,position:0,paused:true})};$('networkResults').append(button)}
   ui('networkStatus',m('network.found',{count:result.choices.length}));
  }catch(e){ui('networkStatus',m('network.resolveFailed',{error:L.error(e)}))}finally{$('networkResolve').disabled=false}
 };
@@ -518,7 +522,7 @@ async function joinRoom(code){
  const button=$('login').querySelector('button[type=submit]');button.disabled=true;ui('loginError',m('room.validating'));
  try{
   const result=await api('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:code})});
-  roomCode=result.room;preferences.setItem('watchRoom',roomCode);$('roomCode').value=roomCode;history.replaceState(null,'','/?room='+encodeURIComponent(roomCode)+(['#advancedControls','#comfortSettings','#atmosphere','#together','#player'].includes(location.hash)?location.hash:''));await enter();
+  roomCode=result.room;preferences.setItem('watchRoom',roomCode);$('roomCode').value=roomCode;history.replaceState(null,'',roomPath(roomCode)+(['#advancedControls','#comfortSettings','#atmosphere','#together','#player'].includes(location.hash)?location.hash:''));await enter();
  }catch(e){ui('loginError',L.error(e))}finally{button.disabled=false}
 }
 $('login').onsubmit=event=>{event.preventDefault();joinRoom($('entryRoomCode').value.trim().toUpperCase())};
