@@ -1,4 +1,5 @@
 from tests.media_fixture import mp4
+from tests.upload_client import upload
 import asyncio
 import io
 import os
@@ -32,7 +33,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         await self.client.close();self.tmp.cleanup()
 
     async def login(self):
-        r=await self.client.post('/api/login',json={'password':'test-password-123456'})
+        r=await self.client.post('/api/login',json={'room':'01'})
         self.assertEqual(r.status,200)
 
     async def test_private_library_and_media(self):
@@ -42,38 +43,41 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         r=await self.client.get('/media/clip.mp4',headers={'Range':'bytes=2-5'})
         self.assertEqual(r.status,206);self.assertEqual(await r.read(),b'2345')
 
-    async def test_bad_login_and_cross_origin(self):
-        self.assertEqual((await self.client.post('/api/login',json={'password':'bad'})).status,401)
-        self.assertEqual((await self.client.post('/api/login',json={'password':'test-password-123456'},headers={'Origin':'https://evil.example'})).status,403)
+    async def test_password_is_not_an_entry_and_cross_origin(self):
+        for body in [{'password':'test-password-123456'},{}]:
+            r=await self.client.post('/api/login',json=body)
+            self.assertEqual(r.status,400);self.assertEqual(r.headers['X-Cinema-Error'],'room_code_invalid')
+        self.assertEqual((await self.client.get('/api/library')).status,401)
+        self.assertEqual((await self.client.post('/api/login',json={'room':'01'},headers={'Origin':'https://evil.example'})).status,403)
 
-    async def test_login_body_limit_logout_and_rate_limit(self):
-        self.assertEqual((await self.client.post('/api/login',json={'password':'x'*5000})).status,413)
+    async def test_login_body_limit_and_logout(self):
+        self.assertEqual((await self.client.post('/api/login',json={'room':'01','pad':'x'*5000})).status,413)
         await self.login()
         self.assertEqual((await self.client.post('/api/logout')).status,200)
         self.assertEqual((await self.client.get('/api/library')).status,401)
-        for _ in range(10):
-            self.assertEqual((await self.client.post('/api/login',json={'password':'wrong'})).status,401)
-        self.assertEqual((await self.client.post('/api/login',json={'password':'wrong'})).status,429)
+
+    async def test_single_request_upload_is_gone(self):
+        await self.login()
+        body=FormData();body.add_field('video',io.BytesIO(mp4()),filename='hello.mp4')
+        self.assertIn((await self.client.post('/api/upload',data=body)).status,(404,405))
+        self.assertEqual([p.name for p in self.media.iterdir()],['clip.mp4'])
 
     async def test_upload_space_limit_removes_partial_file(self):
         await self.login()
-        body=FormData();body.add_field('video',io.BytesIO(mp4()),filename='hello.mp4')
         class FullDisk:
             f_bavail=0
             f_frsize=4096
         with patch('cinema.storage.os.statvfs',return_value=FullDisk()):
-            r=await self.client.post('/api/upload',data=body)
+            r=await upload(self.client,'hello.mp4',mp4())
         self.assertEqual(r.status,507)
         self.assertEqual([p.name for p in self.media.iterdir()],['clip.mp4'])
 
     async def test_upload_and_disallow_nonvideo(self):
         await self.login()
-        body=FormData();body.add_field('video',io.BytesIO(mp4()),filename='hello.mp4')
-        r=await self.client.post('/api/upload',data=body)
+        r=await upload(self.client,'hello.mp4',mp4())
         self.assertEqual(r.status,201); name=(await r.json())['name']
         self.assertEqual((self.media/name).read_bytes(),mp4())
-        body=FormData();body.add_field('video',io.BytesIO(b'x'),filename='attack.html')
-        self.assertEqual((await self.client.post('/api/upload',data=body)).status,400)
+        self.assertEqual((await upload(self.client,'attack.html',b'x')).status,400)
 
     async def test_delete_private_video_clears_active_room(self):
         self.assertEqual((await self.client.delete('/api/library/clip.mp4')).status,401)

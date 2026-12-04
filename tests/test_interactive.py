@@ -32,7 +32,7 @@ class InteractiveWebSocketTests(unittest.IsolatedAsyncioTestCase):
  async def asyncTearDown(self):
   await self.client.close();self.tmp.cleanup()
  async def peers(self):
-  await self.client.post('/api/login',json={'password':'interactive-test-123456'});a=await self.client.ws_connect('/ws');ha=await a.receive_json();await a.receive_json();b=await self.client.ws_connect('/ws');hb=await b.receive_json();await b.receive_json();await a.receive_json();return a,b,ha,hb
+  await self.client.post('/api/login',json={'room':'01'});a=await self.client.ws_connect('/ws');ha=await a.receive_json();await a.receive_json();b=await self.client.ws_connect('/ws');hb=await b.receive_json();await b.receive_json();await a.receive_json();return a,b,ha,hb
  async def control(self,a,b):
   await a.send_json({'type':'control','file':'clip.mp4','position':3,'paused':False});await a.receive_json();await b.receive_json()
  async def test_two_viewers_boost_release_guest_rejection_and_handoff(self):

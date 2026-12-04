@@ -19,7 +19,7 @@ class SubtitleHTTPTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_private_subtitle_track_load_and_delete_cleanup(self):
         self.assertEqual((await self.client.get('/api/subtitles/clip.mp4')).status,401)
-        await self.client.post('/api/login',json={'password':'subtitle-test-123456'})
+        await self.client.post('/api/login',json={'room':'01'})
         r=await self.client.get('/api/subtitles/clip.mp4')
         self.assertEqual(r.status,200)
         data=await r.json();self.assertEqual(data['tracks'][0]['lang'],'zh')

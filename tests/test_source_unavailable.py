@@ -32,7 +32,7 @@ class SourceUnavailableHTTP(unittest.IsolatedAsyncioTestCase):
             app = create_app(self.data, 'fixture-pass-123', secure=False)
         self.client = TestClient(TestServer(app))
         await self.client.start_server()
-        response = await self.client.post('/api/login', json={'password': 'fixture-pass-123'})
+        response = await self.client.post('/api/login', json={'room': '01'})
         self.assertEqual(response.status, 200)
         self.sockets = []
 

@@ -33,7 +33,7 @@ class ScreeningEvents(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as d:
             async with TestClient(TestServer(create_app(d, 'fixture-pass-123', False))) as client:
                 (Path(d)/'media/night.mp4').touch()
-                await client.post('/api/login',json={'password':'fixture-pass-123'})
+                await client.post('/api/login',json={'room':'01'})
                 ws = await client.ws_connect('/ws?room=JK')
                 self.assertEqual((await ws.receive_json())['memories'], [])
                 await ws.receive_json()  # initial state

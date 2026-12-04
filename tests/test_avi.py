@@ -1,16 +1,15 @@
 import asyncio,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
 from urllib.parse import quote
-from aiohttp import FormData
+from tests.upload_client import upload
 from aiohttp.test_utils import TestClient,TestServer
 from cinema.server import create_app
 class AviUploadTests(unittest.IsolatedAsyncioTestCase):
  async def asyncSetUp(self):
-  self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name);self.client=TestClient(TestServer(create_app(self.tmp.name,'test-password-123456',secure=False)));await self.client.start_server();await self.client.post('/api/login',json={'password':'test-password-123456'})
+  self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name);self.client=TestClient(TestServer(create_app(self.tmp.name,'test-password-123456',secure=False)));await self.client.start_server();await self.client.post('/api/login',json={'room':'01'})
  async def asyncTearDown(self):
   await self.client.close();self.tmp.cleanup()
- async def upload(self,name,data):
-  body=FormData();body.add_field('video',data,filename=name);return await self.client.post('/api/upload',data=body)
+ async def upload(self,name,data):return await upload(self.client,name,data)
  async def worker(self):
   p=await asyncio.create_subprocess_exec(sys.executable,'-m','cinema.conversion','--once','--data-dir',self.tmp.name);self.assertEqual(await p.wait(),0)
  async def test_avi_mpeg4_mp3_to_mp4(self):

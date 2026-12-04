@@ -13,7 +13,7 @@ class PGSHTTPTests(unittest.IsolatedAsyncioTestCase):
     (root/'media/clip.mp4').write_bytes(b'fixture');folder=root/'subtitles/clip.mp4';folder.mkdir(parents=True)
     (folder/'tracks.json').write_text(json.dumps({'tracks':[{'id':'2','format':'pgs','label':'原简中','lang':'zh','default':True}],'unsupported_count':0}));data=FIXTURE.read_bytes();(folder/'2.sup').write_bytes(data)
     self.assertEqual((await client.get('/api/subtitles/clip.mp4/2.sup')).status,401)
-    await client.post('/api/login',json={'password':'test-pgs-password-123'});r=await client.get('/api/subtitles/clip.mp4');tracks=(await r.json())['tracks'];self.assertEqual(len(tracks),1);self.assertEqual(tracks[0]['format'],'pgs')
+    await client.post('/api/login',json={'room':'01'});r=await client.get('/api/subtitles/clip.mp4');tracks=(await r.json())['tracks'];self.assertEqual(len(tracks),1);self.assertEqual(tracks[0]['format'],'pgs')
     r=await client.get('/api/subtitles/clip.mp4/2.sup');self.assertEqual(r.status,200);self.assertEqual(await r.read(),data);self.assertIn('application/octet-stream',r.headers['Content-Type'])
     self.assertEqual((await client.get('/api/subtitles/clip.mp4/2.vtt')).status,404)
     self.assertEqual((await client.get('/api/subtitles/clip.mp4/999.sup')).status,404)

@@ -196,30 +196,10 @@ def create_app(data_dir=None, password=None, secure=None):
             rooms[code] = Room(code)
         return rooms[code]
 
-    # Only a deployment checkpoint, never a client-provided file or URL.
-    checkpoint = data_dir / 'room-checkpoint.json'
-    if checkpoint.is_file():
-        try:
-            saved = json.loads(checkpoint.read_text())
-            r = rooms['01']
-            candidate = media / saved['file'] if isinstance(saved.get('file'), str) else None
-            if candidate and candidate.parent == media and candidate.is_file() and not candidate.is_symlink():
-                r.file = saved['file']
-                r.position = max(0,min(604800,float(saved.get('position',0))))
-                age = max(0,time.time()-float(saved.get('server_time',0)))
-                rate = saved.get('base_rate',1)
-                r.base_rate = r.playback_rate = float(rate) if valid_rate(rate) else 1.0
-                r.paused = saved.get('paused') is not False or age>120
-                if not r.paused:
-                    r.position += min(age,60)*r.base_rate
-            checkpoint.unlink(missing_ok=True)
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
     network = ExternalMedia(os.environ.get('WATCH_EXTRACTOR_URL','http://extractor:8081'),password)
     comments = DanmakuStore(data_dir)
     history = WatchHistory(data_dir)
     last_comment = {}
-    attempts = {}
     upload_lock = asyncio.Lock()
     reserve = int(os.environ.get('RESERVE_BYTES', str(2 * 1024**3)))
     max_upload = int(os.environ.get('MAX_UPLOAD_BYTES', str(8 * 1024**3)))
@@ -346,28 +326,13 @@ def create_app(data_dir=None, password=None, secure=None):
         return web.json_response(await covers.upload(part), status=201)
 
     async def login(request):
-        # X-Real-IP is overwritten by our loopback-only reverse proxy.
-        ip = request.headers.get('X-Real-IP', request.remote or 'unknown')
-        now = time.monotonic()
-        attempts[ip] = [t for t in attempts.get(ip, []) if now - t < 300]
-        if len(attempts[ip]) >= 10:
-            raise web.HTTPTooManyRequests(text='尝试过多，请五分钟后再试')
         if request.content_length and request.content_length > 4096:
             raise web.HTTPRequestEntityTooLarge(max_size=4096, actual_size=request.content_length)
         try:
-            data = await request.clone(client_max_size=4096).json()
-            supplied = data.get('password', '')
+            code = room_code((await request.clone(client_max_size=4096).json()).get('room'))
         except (ValueError, AttributeError):
             raise web.HTTPBadRequest(text='无效请求')
-        code = None
-        if 'room' in data:
-            code = room_code(data['room'])
-        elif not isinstance(supplied, str) or not hmac.compare_digest(supplied.encode(), password.encode()):
-            # Preserve already-open old clients during the entry migration only.
-            attempts[ip].append(now)
-            raise web.HTTPUnauthorized(text='请使用房间码进入')
-        attempts.pop(ip, None)
-        response = web.json_response({'ok': True, **({'room': code} if code else {})})
+        response = web.json_response({'ok': True, 'room': code})
         response.set_cookie('watch_session', signed(int(time.time()) + 7 * 86400),
                             httponly=True, secure=secure, samesite='Strict', max_age=7 * 86400)
         return response
@@ -467,33 +432,6 @@ def create_app(data_dir=None, password=None, secure=None):
         temporary.replace(media / name)
         await library_changed()
         return web.json_response({'name': name, 'bytes': total}, status=201)
-
-    async def upload(request):
-        if upload_lock.locked() or parallel_uploads.active:
-            raise web.HTTPConflict(text='已有上传任务，请稍后再试')
-        async with upload_lock:
-            reader = await request.multipart()
-            part = await reader.next()
-            if part is None or part.name != 'video' or not part.filename:
-                raise web.HTTPBadRequest(text='请选择视频文件')
-            original = part.filename
-            validate_upload_name(original)
-            temporary = media / ('.upload-' + secrets.token_hex(8))
-            total = 0
-            try:
-                with temporary.open('xb') as f:
-                    while chunk := await part.read_chunk(256 * 1024):
-                        total += len(chunk)
-                        if total > max_upload:
-                            raise web.HTTPRequestEntityTooLarge(max_size=max_upload, actual_size=total)
-                        if not has_room(media, len(chunk), reserve):
-                            raise web.HTTPInsufficientStorage(text='空间不足，保留 2 GiB 系统余量')
-                        f.write(chunk)
-                if total == 0:
-                    raise web.HTTPBadRequest(text='空文件')
-                return await publish_upload(temporary, original, total)
-            finally:
-                temporary.unlink(missing_ok=True)
 
     async def upload_start(request):
         if upload_lock.locked():
@@ -782,7 +720,6 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/api/subtitles/{name}/{track}.{extension}', subtitle_track)
     app.router.add_get('/api/danmaku/{name}', danmaku_history)
     app.router.add_delete('/api/library/{name}', delete_video)
-    app.router.add_post('/api/upload', upload)
     app.router.add_post('/api/uploads', upload_start)
     app.router.add_put('/api/uploads/{id}/{index}', upload_chunk)
     app.router.add_post('/api/uploads/{id}/complete', upload_complete)

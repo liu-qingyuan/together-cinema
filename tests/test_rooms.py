@@ -5,7 +5,7 @@ from aiohttp.test_utils import TestClient,TestServer
 from cinema.server import create_app
 class Rooms(unittest.IsolatedAsyncioTestCase):
  async def asyncSetUp(self):
-  self.tmp=tempfile.TemporaryDirectory();self.data=Path(self.tmp.name);self.client=TestClient(TestServer(create_app(self.data,'fixture-pass-123',secure=False)));await self.client.start_server();r=await self.client.post('/api/login',json={'password':'fixture-pass-123'});self.assertEqual(r.status,200)
+  self.tmp=tempfile.TemporaryDirectory();self.data=Path(self.tmp.name);self.client=TestClient(TestServer(create_app(self.data,'fixture-pass-123',secure=False)));await self.client.start_server();r=await self.client.post('/api/login',json={'room':'01'});self.assertEqual(r.status,200)
  async def asyncTearDown(self):await self.client.close();self.tmp.cleanup()
  async def connect(self,code):
   ws=await self.client.ws_connect('/ws?room='+code+'&name=Tester');hello=await ws.receive_json();state=await ws.receive_json();return ws,hello,state
@@ -55,18 +55,12 @@ class RoomRate(unittest.TestCase):
   with patch('cinema.server.time.monotonic',return_value=100) as clock:
    r=Room();r.host='h';r.update('h',{'file':'f','position':0,'paused':False},{'f'});self.assertFalse(r.set_rate('other',1.5,'f'));self.assertFalse(r.set_rate('h',True,'f'));self.assertTrue(r.set_rate('h',1.5,'f'));clock.return_value=102;self.assertEqual(r.snapshot()['position'],3);r.set_boost('h',True,'f');clock.return_value=103;r.set_boost('h',False,'f');self.assertEqual(r.snapshot()['playback_rate'],1.5);self.assertEqual(r.snapshot()['position'],5);r.update('h',{'file':'f','position':5,'paused':True},{'f'});self.assertEqual(r.snapshot()['playback_rate'],1.5)
 
-class Checkpoint(Rooms):
- async def test_checkpoint_preserves_progress_once(self):
-  import json,time
-  (self.data/'media/fixture.mp4').write_bytes(b'video');p=self.data/'room-checkpoint.json';p.write_text(json.dumps({'file':'fixture.mp4','position':12,'paused':False,'base_rate':1.25,'server_time':time.time()-2}))
-  await self.client.close();self.client=TestClient(TestServer(create_app(self.data,'fixture-pass-123',secure=False)));await self.client.start_server();await self.client.post('/api/login',json={'password':'fixture-pass-123'});w,_,state=await self.connect('01');self.assertEqual(state['file'],'fixture.mp4');self.assertFalse(state['paused']);self.assertGreaterEqual(state['position'],14.5);self.assertEqual(state['base_rate'],1.25);self.assertFalse(p.exists());await w.close()
-
 class WelcomeCleanup(unittest.IsolatedAsyncioTestCase):
  async def test_interrupted_welcome_releases_host_and_member(self):
   from unittest.mock import patch
   with tempfile.TemporaryDirectory() as directory:
    async with TestClient(TestServer(create_app(Path(directory),'fixture-pass-123',secure=False))) as client:
-    await client.post('/api/login',json={'password':'fixture-pass-123'})
+    await client.post('/api/login',json={'room':'01'})
     with patch.object(web.WebSocketResponse,'send_json',side_effect=ConnectionResetError('welcome interrupted')):
      failed=await client.ws_connect('/ws?room=QA')
      await failed.receive(timeout=3)

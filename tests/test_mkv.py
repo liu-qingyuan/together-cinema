@@ -1,4 +1,3 @@
-import io
 import asyncio
 import json
 import subprocess
@@ -7,9 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from aiohttp import FormData
 from aiohttp.test_utils import TestClient, TestServer
 from cinema.server import create_app
+from tests.upload_client import upload
 
 
 class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
@@ -17,16 +16,14 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.client = TestClient(TestServer(create_app(self.tmp.name, 'test-password-123456', secure=False)))
         await self.client.start_server()
-        await self.client.post('/api/login', json={'password': 'test-password-123456'})
+        await self.client.post('/api/login', json={'room': '01'})
 
     async def asyncTearDown(self):
         await self.client.close()
         self.tmp.cleanup()
 
     async def test_mkv_is_queued_and_not_exposed_before_conversion(self):
-        body = FormData()
-        body.add_field('video', io.BytesIO(b'pending-mkv-data'), filename='movie.mkv')
-        response = await self.client.post('/api/upload', data=body)
+        response = await upload(self.client, 'movie.mkv', b'pending-mkv-data')
         self.assertEqual(response.status, 202)
         job = await response.json()
         self.assertEqual(job['status'], 'queued')
@@ -43,9 +40,7 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get('/media/.partial.processing.mp4')).status, 404)
 
     async def test_cancel_queued_mkv_cleans_only_its_source(self):
-        body = FormData()
-        body.add_field('video', b'pending-data', filename='cancel.mkv')
-        job = await (await self.client.post('/api/upload', data=body)).json()
+        job = await (await upload(self.client, 'cancel.mkv', b'pending-data')).json()
         sentinel = Path(self.tmp.name) / 'incoming' / 'keep.txt'
         sentinel.write_text('keep')
         response = await self.client.post('/api/conversions/' + job['id'] + '/cancel')
@@ -67,9 +62,7 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
                             '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt',
                             'yuv420p', '-c:a', 'ac3', '-y', str(fixture)], capture_output=True)
         self.assertEqual(p.returncode, 0, p.stderr)
-        body = FormData()
-        body.add_field('video', fixture.read_bytes(), filename='测试.mkv')
-        job = await (await self.client.post('/api/upload', data=body)).json()
+        job = await (await upload(self.client, '测试.mkv', fixture.read_bytes())).json()
         process = await asyncio.create_subprocess_exec(
             sys.executable, '-m', 'cinema.conversion',
             '--once', '--data-dir', self.tmp.name,
@@ -97,9 +90,7 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
                            '-c:v', codec, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-y', str(fixture)]
                 result = subprocess.run(command, capture_output=True)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                body = FormData()
-                body.add_field('video', fixture.read_bytes(), filename=codec + '.mkv')
-                submitted = await (await self.client.post('/api/upload', data=body)).json()
+                submitted = await (await upload(self.client, codec + '.mkv', fixture.read_bytes())).json()
                 process = await asyncio.create_subprocess_exec(
                     sys.executable, '-m', 'cinema.conversion',
                     '--once', '--data-dir', self.tmp.name)
@@ -114,9 +105,7 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([s['codec_name'] for s in streams], ['h264', 'aac'])
 
     async def test_corrupt_mkv_reports_failure_without_publishing(self):
-        body = FormData()
-        body.add_field('video', b'not a real video', filename='broken.mkv')
-        submitted = await (await self.client.post('/api/upload', data=body)).json()
+        submitted = await (await upload(self.client, 'broken.mkv', b'not a real video')).json()
         process = await asyncio.create_subprocess_exec(
             sys.executable, '-m', 'cinema.conversion',
             '--once', '--data-dir', self.tmp.name)
@@ -133,9 +122,7 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
                                     'color=size=720x1280:rate=5', '-t', '0.2',
                                     '-c:v', 'mpeg4', '-y', str(fixture)], capture_output=True)
         self.assertEqual(generated.returncode, 0, generated.stderr)
-        body = FormData()
-        body.add_field('video', fixture.read_bytes(), filename='portrait.mkv')
-        submitted = await (await self.client.post('/api/upload', data=body)).json()
+        submitted = await (await upload(self.client, 'portrait.mkv', fixture.read_bytes())).json()
         process = await asyncio.create_subprocess_exec(
             sys.executable, '-m', 'cinema.conversion',
             '--once', '--data-dir', self.tmp.name)

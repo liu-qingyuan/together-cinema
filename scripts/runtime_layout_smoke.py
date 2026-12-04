@@ -9,6 +9,7 @@ Never use a personal deployment. No existing film is deleted or modified.
 """
 import argparse
 import asyncio
+import hashlib
 import json
 import re
 import subprocess
@@ -18,6 +19,20 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.async_api import async_playwright, expect
+
+
+async def upload(request, name, data):
+    """Upload in chunks, as the page does; return the /complete response."""
+    response = await request.post('/api/uploads', data={'filename': name, 'size': len(data)})
+    assert response.status == 201, await response.text()
+    meta = await response.json()
+    size = meta['chunk_size']
+    for index in range(meta['chunk_count']):
+        chunk = data[index * size:(index + 1) * size]
+        response = await request.put(f"/api/uploads/{meta['id']}/{index}", data=chunk,
+                                     headers={'X-Chunk-SHA256': hashlib.sha256(chunk).hexdigest()})
+        assert response.status == 200, await response.text()
+    return await request.post(f"/api/uploads/{meta['id']}/complete")
 
 
 async def main():
@@ -58,8 +73,7 @@ async def main():
                                     '-t', '60', '-map', '0:v', '-map', '1:a', '-map', '2:s',
                                     '-c:v', 'mpeg4', '-q:v', '8', '-c:a', 'ac3', '-c:s', 'srt',
                                     '-metadata:s:s:0', 'language=eng', str(clip)], check=True)
-                    response = await page.request.post('/api/upload', multipart={
-                        'video': {'name': clip.name, 'mimeType': 'video/x-matroska', 'buffer': clip.read_bytes()}})
+                    response = await upload(page.request, clip.name, clip.read_bytes())
                     assert response.status == 202, await response.text()
                     job_id = (await response.json())['id']
                     async with asyncio.timeout(120):
