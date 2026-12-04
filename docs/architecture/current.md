@@ -73,4 +73,4 @@ flowchart TB
 
 - [最新正式发行](https://github.com/liu-qingyuan/together-cinema/releases/latest)：版本与变更由 GitHub Releases 维护；这里不另记一个“最新版本号”。源码发布不等于提供预构建应用镜像。
 - [当前代码地图](../code-map.md)：维护者的职责、入口与测试导航，不在本页复制测试清单。
-- [历史部署迁移设计](../architecture.md)与[首个可分发版本规格](../SPEC.md)：保留当时的 Current / Target，不代表今天的前后状态。
+- [历史部署迁移设计](../history/architecture.md)与[首个可分发版本规格](../history/SPEC.md)：保留当时的 Current / Target，不代表今天的前后状态。

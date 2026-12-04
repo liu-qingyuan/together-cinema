@@ -73,4 +73,4 @@ The server still manages source selection and room sync in both modes. **The hos
 
 - [Latest stable release](https://github.com/liu-qingyuan/together-cinema/releases/latest): GitHub Releases owns versions and changes; no second “latest version” number is maintained here. A source release is not a prebuilt application image.
 - [Current code map](../code-map.md) (Chinese): responsibilities, entry points and tests for maintainers; this page does not duplicate the test inventory.
-- [Historical deployment migration design](../architecture.md) and [first distributable version spec](../SPEC.md): their Current / Target labels refer to the design-time snapshot, not today's before/after state.
+- [Historical deployment migration design](../history/architecture.md) and [first distributable version spec](../history/SPEC.md): their Current / Target labels refer to the design-time snapshot, not today's before/after state.

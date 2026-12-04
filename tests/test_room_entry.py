@@ -6,7 +6,7 @@ from aiohttp.test_utils import TestClient,TestServer
 from cinema.server import create_app
 class RoomEntry(unittest.IsolatedAsyncioTestCase):
  async def asyncSetUp(self):
-  self.tmp=tempfile.TemporaryDirectory();self.data=Path(self.tmp.name);self.app=TestServer(create_app(self.data,'internal-signing-123',secure=False));await self.app.start_server();self.client=TestClient(self.app);await self.client.start_server()
+  self.tmp=tempfile.TemporaryDirectory();self.data=Path(self.tmp.name);self.app=TestServer(create_app(self.data,'internal-signing-123',secure=False));self.client=TestClient(self.app);await self.client.start_server()
  async def asyncTearDown(self):await self.client.close();self.tmp.cleanup()
  async def test_room_code_is_the_only_new_entry_credential(self):
   r=await self.client.post('/api/login',json={'room':'ab'});self.assertEqual(r.status,200);self.assertEqual((await r.json())['room'],'AB');self.assertTrue(r.cookies['watch_session']['httponly']);self.assertEqual((await self.client.get('/api/library')).status,200)

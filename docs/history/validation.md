@@ -1,6 +1,6 @@
 # Historical release validation — Alpha candidate
 
-Validated on **2026-11-23**, before the first Alpha source publication. At that time, the tested source was ready for a limited **Alpha** source release, not a claim of universal/stable compatibility, and no GitHub remote or public release had been created. Results and test counts below are preserved as observed then, not current totals or publication status. See the [current code map](code-map.md), [test-layout baseline](evidence/test-layout.json) and [published source releases](https://github.com/liu-qingyuan/together-cinema/releases).
+Validated on **2026-11-23**, before the first Alpha source publication. At that time, the tested source was ready for a limited **Alpha** source release, not a claim of universal/stable compatibility, and no GitHub remote or public release had been created. Results and test counts below are preserved as observed then, not current totals or publication status. See the [current code map](../code-map.md), [test-layout baseline](../evidence/test-layout.json) and [published source releases](https://github.com/liu-qingyuan/together-cinema/releases).
 
 ## Actual environment
 

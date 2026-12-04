@@ -30,18 +30,14 @@
 
 其余测试：[`test_covers.py`](../tests/test_covers.py) 验证展厅封面读写、失败清理与播放隔离；[`test_distribution.py`](../tests/test_distribution.py) 验证静态资源与安全头；[`test_install.py`](../tests/test_install.py) 验证真实安装器／卸载入口及 Compose 配置；[`test_release_live.py`](../tests/test_release_live.py) 验证生产发布的验收顺序与定向回收。浏览器验收脚本独立放在 [`scripts/`](../scripts/)，所需额外依赖与运行方式见[贡献指南](../CONTRIBUTING.md)，不混入默认 unittest。[`runtime_layout_smoke.py`](../scripts/runtime_layout_smoke.py) 在隔离安装上生成待转换 MKV、等待真实转换，再播放 MP4 并检查原字幕；`--keep-upload` 可种入临时旧卷，更新后 `--existing` 验证同片。只用于本机临时部署，运行证据及未覆盖范围见[目录迁移验证](evidence/runtime-layout.json)。
 
-## 整理后的对照基线
+## 历史基线
 
-[#8](https://github.com/liu-qingyuan/together-cinema/issues/8) 于 **2026-11-24** 整理目录，来源为父规格固定的 `7b302b203b8dde4a23dcdc7ae5ff06dc1e0b07d1`。迁移前后都从根执行 `python -m unittest discover -v`：**110 项通过，无跳过**。逐项只去掉新增的 `tests.` 模块前缀后比较：无缺失、无新增、无重复。17 个测试文件整体迁移；图片字幕样本字节不变，转换子进程和安装器仍调用根目录真实入口。完整身份清单和环境记录见[机器可读基线](evidence/test-layout.json)。这份日期化证据用于后续播放行为变更的对照，不是永远有效的测试总数。
-
-[CI](../.github/workflows/ci.yml) 保持同一根目录命令；[Docker 构建排除](../.dockerignore) 只放行镜像实际复制的文件。弹幕和展厅的[当前功能记录](features/)引用新测试位置；迁移后需复核指纹并执行 `./.feature-docs/run check --staged`（提交后 `check --ref HEAD`）。
-
-上述 #8 历史基线未做浏览器、真机或线上播放验收；当时应用镜像重建因 Docker Hub token 请求 `EOF` 受阻，只完成构建上下文检查。这不是当前构建状态。后端／网页目录迁移的隔离安装与旧卷升级证据见 [#13](https://github.com/liu-qingyuan/together-cinema/issues/13)；不代表线上或真机验收。
+[#8](https://github.com/liu-qingyuan/together-cinema/issues/8)（2026-11-24）目录整理前后的测试身份清单见[机器可读基线](evidence/test-layout.json)，[#13](https://github.com/liu-qingyuan/together-cinema/issues/13) 记录目录迁移的隔离安装与旧卷升级证据；二者都是当时快照，不代表当前测试总数或线上验收。[Docker 构建排除](../.dockerignore) 只放行镜像实际复制的文件；改动功能记录关联代码后执行 `./.feature-docs/run check --staged`。
 
 ## 文档分工
 
 - 当前运行全景：[现行架构](architecture/current.md)（[English](architecture/current.en.md)），区分同步控制、媒体流、后台转换与本机偏好；本地图继续负责源码和测试导航。
 - 当前使用方式：[部署指南](deployment.md)、[安全边界](../SECURITY.md)、[兼容性限制](compatibility.md)、[发布流程](releasing.md)。源码版本和变更统一以 [GitHub Releases](https://github.com/liu-qingyuan/together-cinema/releases) 为准；安装器从源码本地构建，不提供预构建应用镜像。
 - 当前已实现能力：[feature 记录](features/gallery.md) 与[弹幕记录](features/danmaku.md)，不是每轮补丁日志。
-- 历史设计：[首个可分发版本规格](SPEC.md)、[私人部署到可分发项目的迁移设计](architecture.md)。其中 “Current”／“Target” 是设计当时的前后状态。
-- 历史验证：[Alpha 发布验收](validation.md)、[共享封面验收](cover-acceptance.md)、[展厅画面与真机待办](gallery-visual-acceptance.md)。保留当时的测试数和画面，不能代替当前回归或未完成的真机验证。
+- 历史设计：[首个可分发版本规格](history/SPEC.md)、[私人部署到可分发项目的迁移设计](history/architecture.md)。其中 “Current”／“Target” 是设计当时的前后状态。
+- 历史验证：[Alpha 发布验收](history/validation.md)、[共享封面验收](history/cover-acceptance.md)、[展厅画面与真机待办](history/gallery-visual-acceptance.md)。保留当时的测试数和画面，不能代替当前回归或未完成的真机验证。

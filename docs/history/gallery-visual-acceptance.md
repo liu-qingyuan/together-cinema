@@ -1,6 +1,6 @@
 # 展厅视觉验收：历史证据与真机待办
 
-记录于 **2026-11-23**，对应提交 `4a21274`；以下画面和“已实现”描述是当时快照（包括原六套个人主题），不代表当前全部外观。当前代码与测试见[代码地图](code-map.md)，待办状态以关联 issue 为准。
+记录于 **2026-11-23**，对应提交 `4a21274`；以下画面和“已实现”描述是当时快照（包括原六套个人主题），不代表当前全部外观。当前代码与测试见[代码地图](../code-map.md)，待办状态以关联 issue 为准。
 
 对应 [#4](https://github.com/liu-qingyuan/together-cinema/issues/4)。**尚未完成真机验收，不应据此关闭 Ticket。**
 
@@ -10,7 +10,7 @@
 - 顶部两按钮只在本页预览内置封面，不保存个人主题、不修改全站状态。全站共享封面属于 #5；原六套放映室个人主题仍独立。
 - 玻璃只增强入房卡和预览按钮。默认是有边框的不透明表面，仅支持滤镜且未请求减少透明度时开启模糊。标题、陪伴文字、影片、字幕和诗句不加玻璃。
 - 图片随 Docker 部署，不访问外部图库。`picture` 在 ≤800 CSS px 选手机派生图，其余选桌面图；只加载当前选中的预设。入房移除图片来源，避免播放中因旋转屏幕再请求展厅图。邀请不下载展厅图。
-- 作品归属与改动：[素材清单](../web/assets/scenes/sources.json)、[第三方说明](../THIRD_PARTY_NOTICES.md)、[CC BY 4.0](../web/assets/scenes/LICENSE-CC-BY-4.0.txt)。天空来自 Unicorn Creates；银河照片来自 oliwok。不得把它们标成 MIT。
+- 作品归属与改动：[素材清单](../../web/assets/scenes/sources.json)、[第三方说明](../../THIRD_PARTY_NOTICES.md)、[CC BY 4.0](../../web/assets/scenes/LICENSE-CC-BY-4.0.txt)。天空来自 Unicorn Creates；银河照片来自 oliwok。不得把它们标成 MIT。
 
 ## 实际浏览器画面
 
@@ -18,10 +18,10 @@
 
 | 预设 | 桌面实际浏览器 | 手机视口模拟（不能替代实机） |
 |---|---|---|
-| 动漫天空 | [桌面画面](evidence/gallery/sky-desktop-focus.webp) | [模拟画面](evidence/gallery/sky-mobile-emulation-focus.webp) |
-| 雪山银河 | [桌面画面](evidence/gallery/galaxy-desktop-focus.webp) | [模拟画面](evidence/gallery/galaxy-mobile-emulation-focus.webp) |
+| 动漫天空 | [桌面画面](../evidence/gallery/sky-desktop-focus.webp) | [模拟画面](../evidence/gallery/sky-mobile-emulation-focus.webp) |
+| 雪山银河 | [桌面画面](../evidence/gallery/galaxy-desktop-focus.webp) | [模拟画面](../evidence/gallery/galaxy-mobile-emulation-focus.webp) |
 
-[浏览器断言结果](evidence/gallery/report.json)：四个组合的可见焦点、无横向溢出、下滑片库、视口对应资源；两套亮／暗表面均在减少动态、减少透明度和基础静态 CSS 下实际入房。静态检查通过删除可选 `@supports` 增强规则验证基础样式，**不等同于使用不支持滤镜的真实引擎**。另有 320×568 窄视口检查。没有 mock 本站请求。
+[浏览器断言结果](../evidence/gallery/report.json)：四个组合的可见焦点、无横向溢出、下滑片库、视口对应资源；两套亮／暗表面均在减少动态、减少透明度和基础静态 CSS 下实际入房。静态检查通过删除可选 `@supports` 增强规则验证基础样式，**不等同于使用不支持滤镜的真实引擎**。另有 320×568 窄视口检查。没有 mock 本站请求。
 
 可重现命令（本地专用实例；不要在真实用户房间执行）：
 
