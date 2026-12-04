@@ -20,10 +20,40 @@ from .danmaku import DanmakuStore
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
 from .external_media import ExternalMedia
+from .storage import free_bytes, has_room
 from .subtitles import list_subtitles, subtitle_path, remove_subtitles
 
 WEB_DIR = Path(__file__).resolve().parent.parent / 'web'
 EXTENSIONS = {'.mp4', '.m4v', '.webm'}
+RATES = (.5, .75, 1, 1.25, 1.5, 2)
+
+
+def valid_rate(rate):
+    return isinstance(rate, (int, float)) and not isinstance(rate, bool) and rate in RATES
+
+
+def clean_signal(signal):
+    """Return the WebRTC offer/answer or ICE candidate fields to relay, or None to drop the signal."""
+    if not isinstance(signal, dict) or len(json.dumps(signal)) > 12000:
+        return None
+    description = signal.get('description')
+    if description is not None:
+        if (not isinstance(description, dict) or description.get('type') not in ('offer', 'answer') or
+                not isinstance(description.get('sdp'), str) or len(description['sdp']) > 10000 or
+                'm=video' in description['sdp']):
+            return None
+        return {'description': {'type': description['type'], 'sdp': description['sdp']}}
+    candidate = signal.get('candidate')
+    if not isinstance(candidate, dict) or not isinstance(candidate.get('candidate'), str):
+        return None
+    mid, index, fragment = candidate.get('sdpMid'), candidate.get('sdpMLineIndex'), candidate.get('usernameFragment')
+    if (len(candidate['candidate']) > 3000 or
+            (mid is not None and (not isinstance(mid, str) or len(mid) > 64)) or
+            (index is not None and (isinstance(index, bool) or not isinstance(index, int) or not 0 <= index <= 10)) or
+            (fragment is not None and (not isinstance(fragment, str) or len(fragment) > 256))):
+        return None
+    return {'candidate': {k: v for k, v in candidate.items()
+                          if k in ('candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment')}}
 
 
 class Room:
@@ -87,8 +117,7 @@ class Room:
         return True
 
     def set_rate(self, actor, rate, file):
-        if (actor != self.host or file != self.file or not file or isinstance(rate,bool) or
-            not isinstance(rate,(int,float)) or rate not in (.5,.75,1,1.25,1.5,2)):
+        if actor != self.host or file != self.file or not file or not valid_rate(rate):
             return False
         self.reset_boost()
         self.base_rate = self.playback_rate = float(rate)
@@ -127,11 +156,7 @@ class Room:
         if memory is not None:
             state['memory'] = memory
         self.rate_dirty = False
-        for ws in list(self.clients.values()):
-            try:
-                await ws.send_json(state)
-            except (ConnectionError, RuntimeError):
-                pass
+        await self.event(state)
 
     async def event(self, event):
         for ws in list(self.clients.values()):
@@ -183,7 +208,7 @@ def create_app(data_dir=None, password=None, secure=None):
                 r.position = max(0,min(604800,float(saved.get('position',0))))
                 age = max(0,time.time()-float(saved.get('server_time',0)))
                 rate = saved.get('base_rate',1)
-                r.base_rate = r.playback_rate = float(rate) if isinstance(rate,(int,float)) and not isinstance(rate,bool) and rate in (.5,.75,1,1.25,1.5,2) else 1.0
+                r.base_rate = r.playback_rate = float(rate) if valid_rate(rate) else 1.0
                 r.paused = saved.get('paused') is not False or age>120
                 if not r.paused:
                     r.position += min(age,60)*r.base_rate
@@ -352,11 +377,16 @@ def create_app(data_dir=None, password=None, secure=None):
         response.del_cookie('watch_session')
         return response
 
+    async def library_changed(removed=None):
+        for room in list(rooms.values()):
+            room.invalidate_source(removed)
+            room.library_version += 1
+            await room.broadcast()
+
     async def library(request):
-        usage = os.statvfs(media)
         return web.json_response({'files': [{'name': n, 'bytes': p.stat().st_size}
                                            for n, p in sorted(files().items())],
-                                  'free_bytes': usage.f_bavail * usage.f_frsize, 'reserve_bytes': reserve},
+                                  'free_bytes': free_bytes(media), 'reserve_bytes': reserve},
                                  headers={'Cache-Control': 'no-store'})
 
     async def stream(request):
@@ -402,18 +432,18 @@ def create_app(data_dir=None, password=None, secure=None):
             raise web.HTTPNotFound(text='影片不存在或已经删除')
         remove_subtitles(data_dir, name)
         comments.remove(name)
-        for room in list(rooms.values()):
-            room.invalidate_source(name)
-            room.library_version += 1
-            await room.broadcast()
+        await library_changed(removed=name)
         return web.json_response({'ok': True, 'deleted': name})
 
     def validate_upload_name(original):
+        """Reject unsupported names, and MKV/AVI while the conversion queue is full."""
         if not isinstance(original, str):
             raise web.HTTPBadRequest(text='请选择视频文件')
         if (Path(original).name != original or '\\' in original or
                 Path(original).suffix.lower() not in EXTENSIONS | CONVERSION_EXTENSIONS or len(original) > 180):
             raise web.HTTPBadRequest(text='仅支持 MP4 / M4V / WebM / MKV / AVI 文件')
+        if Path(original).suffix.lower() in CONVERSION_EXTENSIONS:
+            check_conversion_capacity()
 
     def check_conversion_capacity():
         if sum(j['status'] in ('queued', 'running') for j in list_jobs(data_dir)) >= 3:
@@ -430,15 +460,12 @@ def create_app(data_dir=None, password=None, secure=None):
         name = secrets.token_hex(4) + '-' + original
         if convert:
             check_conversion_capacity()
-            disk = os.statvfs(media)
-            if disk.f_bavail * disk.f_frsize < reserve + total * 1.25:
+            if not has_room(media, total * 1.25, reserve):
                 raise web.HTTPInsufficientStorage(text='空间不足：视频处理需同时容纳原文件和输出文件，并保留 2 GiB')
             return web.json_response(enqueue(data_dir, temporary, original), status=202)
         temporary.chmod(0o644)
         temporary.replace(media / name)
-        for room in list(rooms.values()):
-            room.library_version += 1
-            await room.broadcast()
+        await library_changed()
         return web.json_response({'name': name, 'bytes': total}, status=201)
 
     async def upload(request):
@@ -451,8 +478,6 @@ def create_app(data_dir=None, password=None, secure=None):
                 raise web.HTTPBadRequest(text='请选择视频文件')
             original = part.filename
             validate_upload_name(original)
-            if Path(original).suffix.lower() in CONVERSION_EXTENSIONS:
-                check_conversion_capacity()
             temporary = media / ('.upload-' + secrets.token_hex(8))
             total = 0
             try:
@@ -461,8 +486,7 @@ def create_app(data_dir=None, password=None, secure=None):
                         total += len(chunk)
                         if total > max_upload:
                             raise web.HTTPRequestEntityTooLarge(max_size=max_upload, actual_size=total)
-                        disk = os.statvfs(media)
-                        if disk.f_bavail * disk.f_frsize - len(chunk) < reserve:
+                        if not has_room(media, len(chunk), reserve):
                             raise web.HTTPInsufficientStorage(text='空间不足，保留 2 GiB 系统余量')
                         f.write(chunk)
                 if total == 0:
@@ -489,8 +513,6 @@ def create_app(data_dir=None, password=None, secure=None):
             raise web.HTTPRequestTimeout(text='上传信息读取超时')
         original = body.get('filename')
         validate_upload_name(original)
-        if Path(original).suffix.lower() in CONVERSION_EXTENSIONS:
-            check_conversion_capacity()
         async with upload_lock:
             meta = parallel_uploads.start(original, body.get('size'))
             if upload_port:
@@ -593,12 +615,7 @@ def create_app(data_dir=None, password=None, secure=None):
                                 raise ValueError('弹幕发送太快，每秒最多一条')
                             comment = comments.add(name, data.get('text'), room.snapshot()['position'], room.code)
                             last_comment[peer] = now
-                            event = dict(type='danmaku', file=name, comment=comment, sender=peer)
-                            for client in list(room.clients.values()):
-                                try:
-                                    await client.send_json(event)
-                                except (ConnectionError, RuntimeError):
-                                    pass
+                            await room.event(dict(type='danmaku', file=name, comment=comment, sender=peer))
                         except ValueError as error:
                             await ws.send_json({'type': 'error', 'code': 'danmaku_invalid', 'error': str(error)})
                     elif data.get('type') == 'chat':
@@ -623,29 +640,15 @@ def create_app(data_dir=None, password=None, secure=None):
                         await room.broadcast()
                     elif data.get('type') == 'signal':
                         target = data.get('to')
-                        signal = data.get('signal')
                         now = time.monotonic()
                         signal_times = [t for t in signal_times if now-t<10]
                         if (not isinstance(target,str) or target==peer or target not in room.clients or
                             not room.members[peer]['voice'] or not room.members[target]['voice'] or
-                            not isinstance(signal,dict) or len(json.dumps(signal))>12000 or len(signal_times)>=100):
+                            len(signal_times)>=100):
                             continue
-                        description = signal.get('description')
-                        candidate = signal.get('candidate')
-                        if description is not None:
-                            if (not isinstance(description,dict) or description.get('type') not in ('offer','answer') or
-                                not isinstance(description.get('sdp'),str) or len(description['sdp'])>10000 or 'm=video' in description['sdp']):
-                                continue
-                            signal = {'description':{'type':description['type'],'sdp':description['sdp']}}
-                        elif not isinstance(candidate,dict) or not isinstance(candidate.get('candidate'),str):
+                        signal = clean_signal(data.get('signal'))
+                        if signal is None:
                             continue
-                        else:
-                            if (len(candidate['candidate'])>3000 or
-                                (candidate.get('sdpMid') is not None and (not isinstance(candidate['sdpMid'],str) or len(candidate['sdpMid'])>64)) or
-                                (candidate.get('sdpMLineIndex') is not None and (isinstance(candidate['sdpMLineIndex'],bool) or not isinstance(candidate['sdpMLineIndex'],int) or not 0<=candidate['sdpMLineIndex']<=10)) or
-                                (candidate.get('usernameFragment') is not None and (not isinstance(candidate['usernameFragment'],str) or len(candidate['usernameFragment'])>256))):
-                                continue
-                            signal = {'candidate':{k:v for k,v in candidate.items() if k in ('candidate','sdpMid','sdpMLineIndex','usernameFragment')}}
                         signal_times.append(now)
                         await room.clients[target].send_json(dict(type='signal',sender=peer,signal=signal))
                     elif data.get('type') == 'rate':

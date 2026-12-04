@@ -61,7 +61,7 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         class FullDisk:
             f_bavail=0
             f_frsize=4096
-        with patch('cinema.server.os.statvfs',return_value=FullDisk()):
+        with patch('cinema.storage.os.statvfs',return_value=FullDisk()):
             r=await self.client.post('/api/upload',data=body)
         self.assertEqual(r.status,507)
         self.assertEqual([p.name for p in self.media.iterdir()],['clip.mp4'])

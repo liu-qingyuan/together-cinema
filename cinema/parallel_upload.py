@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from aiohttp import web
 
+from .storage import has_room
+
 CHUNK_SIZE = 8 * 1024**2
 PARALLELISM = 4
 IDLE_SECONDS = 15 * 60
@@ -44,8 +46,7 @@ class ParallelUploads:
             raise web.HTTPBadRequest(text='文件大小无效')
         if size > self.max_bytes:
             raise web.HTTPRequestEntityTooLarge(max_size=self.max_bytes, actual_size=size)
-        disk = os.statvfs(self.media)
-        if disk.f_bavail * disk.f_frsize < size + self.reserve:
+        if not has_room(self.media, size, self.reserve):
             raise web.HTTPInsufficientStorage(text='空间不足，保留 2 GiB 系统余量')
         ident = secrets.token_hex(16)
         path = self.media / ('.upload-parallel-' + ident)
@@ -92,8 +93,7 @@ class ParallelUploads:
                             raise web.HTTPGone(text='上传已取消')
                         if received + len(block) > expected:
                             raise web.HTTPBadRequest(text='分片超出文件范围')
-                        disk = os.statvfs(self.media)
-                        if disk.f_bavail * disk.f_frsize < self.reserve:
+                        if not has_room(self.media, 0, self.reserve):
                             raise web.HTTPInsufficientStorage(text='空间不足，已保留系统余量')
                         h.update(block)
                         if not prior:

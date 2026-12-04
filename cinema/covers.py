@@ -2,13 +2,14 @@
 import asyncio
 import io
 import json
-import os
 import secrets
 import shutil
 from pathlib import Path
 
 from aiohttp import web
 from PIL import Image, ImageOps, UnidentifiedImageError
+
+from .storage import has_room
 
 MAX_COVER_BYTES = 8 * 1024**2
 MAX_COVER_PIXELS = 8_000_000
@@ -66,8 +67,7 @@ class SharedCovers:
         return self.root / ident / (size + '.webp')
 
     def _write(self, path, content):
-        disk = os.statvfs(self.root)
-        if disk.f_bavail * disk.f_frsize - len(content) < self.reserve:
+        if not has_room(self.root, len(content), self.reserve):
             raise web.HTTPInsufficientStorage(text='空间不足，保留系统磁盘余量')
         path.write_bytes(content)
 
@@ -113,8 +113,7 @@ class SharedCovers:
                         total += len(chunk)
                         if total > MAX_COVER_BYTES:
                             raise web.HTTPRequestEntityTooLarge(max_size=MAX_COVER_BYTES, actual_size=total)
-                        disk = os.statvfs(self.root)
-                        if disk.f_bavail * disk.f_frsize - len(chunk) < self.reserve:
+                        if not has_room(self.root, len(chunk), self.reserve):
                             raise web.HTTPInsufficientStorage(text='空间不足，保留系统磁盘余量')
                         output.write(chunk)
                 width, height, variants = await asyncio.to_thread(derive, source)

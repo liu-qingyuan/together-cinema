@@ -5,6 +5,7 @@ import secrets
 import subprocess
 import time
 from pathlib import Path
+from .storage import has_room
 from .subtitles import extract_subtitles, remove_subtitles
 
 CONVERSION_EXTENSIONS = {'.mkv', '.avi'}
@@ -43,11 +44,6 @@ def enqueue(data_dir, source, original):
     source.replace(incoming / (ident + '.mkv'))
     write_job(data_dir, job)
     return job
-
-
-def free_bytes(data_dir):
-    disk = os.statvfs(data_dir)
-    return disk.f_bavail * disk.f_frsize
 
 
 def probe(path):
@@ -142,7 +138,7 @@ def process_job(data_dir, job, reserve):
     try:
         if source.is_symlink() or not source.is_file():
             raise ValueError('上传的源文件不存在')
-        if free_bytes(data_dir) < reserve:
+        if not has_room(data_dir, 0, reserve):
             raise ValueError('可用空间不足，已保留系统磁盘余量')
         metadata = probe(source)
         stem = Path(job['name']).stem.replace('\\', '_').encode('utf-8')[:160].decode('utf-8', errors='ignore')
@@ -156,7 +152,7 @@ def process_job(data_dir, job, reserve):
             while process.poll() is None:
                 if cancel.exists():
                     raise InterruptedError('已取消处理，并清理服务器上的源文件')
-                if free_bytes(data_dir) < reserve:
+                if not has_room(data_dir, 0, reserve):
                     raise ValueError('转换中空间不足，已停止处理以保留系统余量')
                 if duration > 0 and progress.exists():
                     with progress.open('rb') as f:

@@ -75,3 +75,16 @@ class WelcomeCleanup(unittest.IsolatedAsyncioTestCase):
      hello,state=await ws.receive_json(),await ws.receive_json()
      self.assertEqual(state['online'],1)
      self.assertEqual(state['host'],hello['id'])
+
+
+class SignalFilter(unittest.TestCase):
+ def test_relays_only_audio_descriptions_and_bounded_candidates(self):
+  from cinema.server import clean_signal
+  self.assertEqual(clean_signal({'description':{'type':'offer','sdp':'v=0 audio','extra':1},'x':2}),{'description':{'type':'offer','sdp':'v=0 audio'}})
+  candidate={'candidate':'candidate:1','sdpMid':'0','sdpMLineIndex':0,'usernameFragment':'u','extra':True}
+  self.assertEqual(clean_signal({'candidate':candidate}),{'candidate':{'candidate':'candidate:1','sdpMid':'0','sdpMLineIndex':0,'usernameFragment':'u'}})
+  for bad in [None,'offer',{'description':{'type':'rollback','sdp':''}},{'description':{'type':'offer','sdp':'m=video 9'}},
+              {'description':{'type':'offer','sdp':'x'*10001}},{'candidate':{'candidate':1}},{'candidate':{'candidate':'c','sdpMLineIndex':True}},
+              {'candidate':{'candidate':'c','sdpMLineIndex':11}},{'candidate':{'candidate':'c','sdpMid':'m'*65}},{'candidate':{'candidate':'c'*3001}},
+              {'candidate':{'candidate':'c','usernameFragment':'u'*257}},{'candidate':{'candidate':'c'},'pad':'x'*12000}]:
+   self.assertIsNone(clean_signal(bad),bad)

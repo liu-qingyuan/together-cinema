@@ -40,7 +40,7 @@ class ParallelUploadTests(unittest.IsolatedAsyncioTestCase):
   from unittest.mock import patch
   media=self.root/'isolated';media.mkdir();m=ParallelUploads(media,100,0);s=m.start('file.mp4',4);m.active.updated-=IDLE_SECONDS+1;m.expire();self.assertIsNone(m.active);self.assertEqual(list(media.iterdir()),[]);m.start('file.mp4',4);m.cancel(m.active.ident);orphan=media/('.upload-parallel-'+'a'*32);orphan.write_bytes(b'old');ParallelUploads(media,100,0);self.assertFalse(orphan.exists())
   fake=type('Disk',(),{'f_bavail':0,'f_frsize':4096})();
-  with patch('cinema.parallel_upload.os.statvfs',return_value=fake):self.assertEqual((await self.client.post('/api/uploads',json={'filename':'x.mp4','size':1})).status,507)
+  with patch('cinema.storage.os.statvfs',return_value=fake):self.assertEqual((await self.client.post('/api/uploads',json={'filename':'x.mp4','size':1})).status,507)
  async def test_cancel_during_stream_does_not_leave_a_file(self):
   import asyncio
   s=await self.start('stream.mp4',4096);started=asyncio.Event();release=asyncio.Event()

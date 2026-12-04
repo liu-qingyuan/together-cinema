@@ -77,7 +77,7 @@ class CoverTests(unittest.IsolatedAsyncioTestCase):
         class FullDisk:
             f_bavail = 0
             f_frsize = 4096
-        with patch('cinema.covers.os.statvfs', return_value=FullDisk()):
+        with patch('cinema.storage.os.statvfs', return_value=FullDisk()):
             self.assertEqual((await self.upload(headers)).status, 507)
         # A failure after derivative generation/publication must roll back too.
         replace = Path.replace

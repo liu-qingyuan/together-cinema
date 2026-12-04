@@ -1,5 +1,5 @@
 """Ephemeral, budgeted public-page media discovery. No site-specific adapters."""
-import asyncio,json,os,sys
+import asyncio,json,sys
 from urllib.parse import urlsplit
 from pathlib import Path
 import aiohttp
