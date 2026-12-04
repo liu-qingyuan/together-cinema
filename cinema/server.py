@@ -272,9 +272,6 @@ def create_app(data_dir=None, password=None, secure=None):
 
     async def scene_asset(request):
         name = request.match_info['name']
-        legacy = re.fullmatch(r'v1-(anime|tech|cartoon|cute|minimal|real)(-thumb)?\.svg', name)
-        if legacy:
-            raise web.HTTPFound('/room-art/' + legacy[1] + ('-thumb.webp' if legacy[2] else '-wide.webp'))
         names = {f'v1-{key}-{size}.webp' for key in ('sky', 'galaxy') for size in ('desktop', 'mobile')}
         if name not in names and name not in {'sources.json', 'LICENSE-CC-BY-4.0.txt'}:
             raise web.HTTPNotFound()
