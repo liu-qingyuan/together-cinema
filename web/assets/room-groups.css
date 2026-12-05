@@ -35,11 +35,11 @@
   .social-panel .side-tabs::before{transition:transform .3s cubic-bezier(.22,.72,.25,1)}
 }
 .social-panel > [role=tabpanel] {padding: 16px 5px 10px}
-.social-panel #chatText,.social-panel #networkUrl,.social-panel .network-row select {
+.social-panel #chatText,.social-panel #networkUrl,.social-panel .network-row select,.social-panel #universalForm select {
   background: var(--group-fill); border: 1px solid var(--group-line); border-radius: 14px; min-height: 44px;
 }
 .social-panel :is(#chatForm,.voice-actions,.network-row) button,
-.social-panel :is(#claim,#upload,#enableVoiceAudio) {
+.social-panel :is(#claim,#upload,#universalStart,#enableVoiceAudio) {
   min-height: 44px; padding-inline: 16px; border-radius: 999px;
 }
 .social-panel #chatForm button,.social-panel #voiceJoin {
@@ -84,18 +84,24 @@
 .tool-glyph {display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--tile);color:var(--glyph);flex:none}
 .tool-glyph svg {width:19px;height:19px}
 .glyph-globe {--tile:#e2effa;--glyph:#285c88}.glyph-upload {--tile:#e1f1ec;--glyph:#216454}
+.glyph-convert {--tile:#f6ecd8;--glyph:#83561a}
 .glyph-mic,.glyph-sound {--tile:#eee8f8;--glyph:#67448d}
 [data-appearance=night] .glyph-globe {--tile:#283d50;--glyph:#a5cff1}
 [data-appearance=night] .glyph-upload {--tile:#263e37;--glyph:#99d4be}
+[data-appearance=night] .glyph-convert {--tile:#46392a;--glyph:#ecc890}
 [data-appearance=night] :is(.glyph-mic,.glyph-sound) {--tile:#40364b;--glyph:#d3b8e9}
 .social-panel .tool-body {margin:0 10px;padding:12px 2px 14px;border-top:1px solid var(--group-line);font:400 13px/1.5 var(--room-sans);color:var(--text);overflow-wrap:anywhere}
-.social-panel .tool-body :is(#networkForm,.upload) {margin:0;padding:0;border:0}
-.social-panel .tool-body :is(#networkStatus,#uploadStatus,p) {font-size:12px;line-height:1.55;color:var(--secondary)}
+.social-panel .tool-body :is(#networkForm,#universalForm,.upload) {margin:0;padding:0;border:0}
+.social-panel .tool-body :is(#networkStatus,#uploadStatus,#universalStatus,p) {font-size:12px;line-height:1.55;color:var(--secondary)}
 .social-panel .tool-body :is(#networkUrl,#file) {width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .social-panel .tool-body #file {font:inherit;display:block;margin-block:8px}
 .social-panel .tool-body #file::file-selector-button {padding:7px 10px;border:1px solid var(--group-line);border-radius:9px;background:var(--group-fill);color:var(--text);margin-inline-end:6px}
 .social-panel .tool-body .network-row select {flex:1 1 12rem}
-.social-panel .tool-body :is(#upload,#networkResolve) {background:var(--text);color:var(--surface);border:0;min-height:44px;font:600 13px/1.4 var(--room-sans)}
+.social-panel .tool-body #universalForm {display:grid;gap:6px}
+.social-panel .tool-body #universalForm select {width:100%;min-width:0;margin-bottom:6px;padding-inline:10px;font:inherit;color:var(--text)}
+.social-panel .tool-body #universalForm p {margin:0}
+.social-panel .tool-body #universalInfo {color:var(--text)}
+.social-panel .tool-body :is(#upload,#networkResolve,#universalStart) {background:var(--text);color:var(--surface);border:0;min-height:44px;font:600 13px/1.4 var(--room-sans)}
 .social-panel .voice-dock {padding:14px;margin:4px 5px 0}
 .social-panel .voice-settings {margin-top:12px}
 .social-panel .voice-settings .tool-body label:first-child {margin-top:0}
@@ -251,6 +257,8 @@ html[data-appearance=night] .movie small.playback-risk {color:#ffa6ac}
   border-radius:50%; font-size:22px; backdrop-filter:blur(3px);
 }
 .playback-notice span {max-width:30em; padding:10px 16px; border-radius:var(--inset-radius); background:#0009}
+/* The only interactive part of the notice: opens the library tool for this film. */
+.playback-notice button {pointer-events:auto; min-height:44px; padding-inline:18px; border:0; border-radius:999px; background:#fff; color:#000; font:600 14px/1.4 var(--room-sans)}
 /* One video-processing job: name, kind and quality, progress, then time left or queue. */
 .social-panel .conversion-job {
   margin:12px 0; padding:10px 12px; overflow-wrap:anywhere; border:1px solid var(--group-line);
