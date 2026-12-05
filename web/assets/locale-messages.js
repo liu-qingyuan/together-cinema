@@ -167,7 +167,7 @@ globalThis.CinemaMessages = {
   "player.enableSound": {"zh-CN":"已连接，请点击播放器播放按钮开启声音。","en":"Connected. Click play to enable sound."},
   "player.pausedHost": {"zh-CN":"已暂停 · 你控制大家的播放进度","en":"Paused · You control everyone’s playback"},
   "player.pausedGuest": {"zh-CN":"已同步暂停 · 等待房主播放","en":"Paused in sync · Waiting for the host"},
-  "player.decodeFailed": {"zh-CN":"当前浏览器无法解码该影片。原画 H.265 需要系统支持，请尝试更新 Safari / Chrome 或选择兼容版本。","en":"This browser cannot decode the film. H.265 needs system support; update Safari / Chrome or choose a compatible version."},
+  "player.decodeFailed": {"zh-CN":"你的设备无法解码这部片的视频编码，所以画面无法显示。可以换用其他设备或浏览器观看。","en":"Your device cannot decode this film’s video format, so the picture cannot be shown. Try watching on another device or browser."},
   "player.boostHost": {"zh-CN":"同步快进由房主控制；需要时先点“接管播放控制”。","en":"Only the host controls synchronized speed. Take control first if needed."},
   "player.boostPlayFirst": {"zh-CN":"先开始播放，再长按同步快进。","en":"Start playback, then hold to speed up in sync."},
   "player.forward": {"zh-CN":"前进 5 秒","en":"Forward 5 seconds"},

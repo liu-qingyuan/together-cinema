@@ -240,3 +240,12 @@
  #together .poem{font-size:14px}#memoryCaption{margin-top:8px}.memory-kicker{margin:0}}
 @media(max-height:530px){.memory-intro{padding-inline:3vw}.memory-book{padding-block:52px 8px}
  #together .poem{display:none}.memory-window{height:42svh}.memory-foot{padding-top:0}#memoryHeading{font-size:24px}}
+.playback-notice {
+  position:absolute; inset:0; z-index:3; display:grid; place-content:center; justify-items:center; gap:14px;
+  padding:24px; text-align:center; pointer-events:none; color:#fff; font:500 15px/1.6 var(--room-sans);
+}
+.playback-notice::before {
+  content:"!"; display:grid; place-items:center; width:56px; height:56px; border:1px solid #fff9;
+  border-radius:50%; font-size:22px; backdrop-filter:blur(3px);
+}
+.playback-notice span {max-width:30em; padding:10px 16px; border-radius:var(--inset-radius); background:#0009}
