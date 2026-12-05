@@ -5,6 +5,11 @@ app with temporary generated media; never reads a deployment or personal library
 Desktop Chrome decodes H.264/HEVC/AV1/VP9, so the undecodable samples use
 MPEG-4 Part 2 video: with an AAC track Chrome drops the video and plays sound
 over a black picture (videoWidth 0); without audio the element fires `error`.
+The HLS sample is fMP4 MPEG-4 Part 2 relayed from https://media.example, whose
+transport alone is mapped to a local fixture; hls.js cannot buffer it and fails
+fatally. A background tab is simulated with an init script that reports
+`document.hidden` and zero decoded frames while "hidden", as Chrome does when it
+suspends video decoding in a hidden tab, and fires `visibilitychange`.
 """
 import argparse
 import asyncio
@@ -13,9 +18,15 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
+from urllib.parse import urlsplit
 
+from aiohttp import web
 from aiohttp.test_utils import TestServer
 from playwright.async_api import async_playwright, expect
+from yarl import URL
+
+from cinema.external_media import ExternalMedia, public_url
 from cinema.server import create_app
 
 SOURCE = ['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10', '-f', 'lavfi', '-i', 'sine=frequency=440', '-t', '30']
@@ -24,20 +35,36 @@ SAMPLES = {
     'sound-only-mpeg4.mp4': ['-c:v', 'mpeg4', '-c:a', 'aac'],
     'error-mpeg4.mp4': ['-c:v', 'mpeg4', '-an'],
 }
+HLS = ['-c:v', 'mpeg4', '-an', '-f', 'hls', '-hls_time', '4', '-hls_segment_type', 'fmp4', '-hls_playlist_type', 'vod']
 NO_FRAMES = """HTMLVideoElement.prototype.getVideoPlaybackQuality=function(){
   return {totalVideoFrames:0,droppedVideoFrames:0,creationTime:performance.now()}}"""
+BACKGROUND = """window.pageHidden=false;
+Object.defineProperty(Document.prototype,'hidden',{configurable:true,get(){return window.pageHidden}});
+Object.defineProperty(Document.prototype,'visibilityState',{configurable:true,get(){return window.pageHidden?'hidden':'visible'}});
+const quality=HTMLVideoElement.prototype.getVideoPlaybackQuality;
+HTMLVideoElement.prototype.getVideoPlaybackQuality=function(){
+  const real=quality.call(this);return window.pageHidden?{totalVideoFrames:0,droppedVideoFrames:0,creationTime:real.creationTime}:real};
+window.setPageHidden=hidden=>{window.pageHidden=hidden;document.dispatchEvent(new Event('visibilitychange'))};"""
+UI = {
+    'zh-CN': {'online': '在线', 'library': '片库', 'play': '播放',
+              'local': ['无法解码', '在电脑上', 'H.264 MP4', '重新上传'],
+              'network': ['无法解码', '网络片源'], 'not_network': '重新上传'},
+    'en-US': {'online': 'online', 'library': 'Library', 'play': 'Play',
+              'local': ['cannot decode', 'on a computer', 'H.264 MP4', 'upload it again'],
+              'network': ['cannot decode', 'online video'], 'not_network': 'upload'},
+}
 
 
-async def open_room(browser, server, errors, init_script=None):
-    context = await browser.new_context(locale='zh-CN')
+async def open_room(browser, server, errors, init_script=None, locale='zh-CN'):
+    context = await browser.new_context(locale=locale)
     if init_script:
         await context.add_init_script(init_script)
     page = await context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
     await page.goto(str(server.make_url('/?room=DEC21')))
-    await expect(page.locator('#connection')).to_contain_text('在线')
+    await expect(page.locator('#connection')).to_contain_text(UI[locale]['online'])
     await page.locator('#roomLabel').click()  # Real audio activation.
-    await page.get_by_role('tab', name='片库', exact=True).click()
+    await page.get_by_role('tab', name=UI[locale]['library'], exact=True).click()
     return page
 
 
@@ -46,75 +73,136 @@ async def choose(page, name):
     await expect(page.locator('#title')).to_contain_text(name.removesuffix('.mp4'))
 
 
-async def play(page):
+async def play(page, locale='zh-CN'):
     await page.locator('#videoStage').hover()
-    await page.get_by_label('播放', exact=True).click()
+    await page.get_by_label(UI[locale]['play'], exact=True).click()
     await page.wait_for_function("!document.querySelector('#video').paused && document.querySelector('#video').currentTime>4")
+
+
+async def expect_notice(overlay, locale, kind):
+    await expect(overlay).to_be_visible()
+    for text in UI[locale][kind]:
+        await expect(overlay).to_contain_text(text)
+    if kind == 'network':
+        await expect(overlay).not_to_contain_text(UI[locale]['not_network'])
+    await expect(overlay.get_by_role('button')).to_have_count(0)
 
 
 async def run(args):
     with tempfile.TemporaryDirectory(prefix='cinema-decode-') as directory:
         root = Path(directory)
-        app = create_app(root, 'decode-synthetic-secret', secure=False)
-        for name, codec in SAMPLES.items():
-            subprocess.run(['ffmpeg', '-v', 'error', *SOURCE, *codec, str(root / 'media' / name)],
-                           check=True, capture_output=True)
-        async with TestServer(app, host='127.0.0.1') as server, async_playwright() as playwright:
-            browser = await playwright.chromium.launch(channel='chrome')
-            errors, evidence = [], {}
-            notice = '无法解码'
-            try:
-                page = await open_room(browser, server, errors)
-                overlay = page.locator('#playbackNotice')
-                await expect(overlay).to_be_hidden()
+        (root / 'origin').mkdir()
+        subprocess.run(['ffmpeg', '-v', 'error', *SOURCE[:4], '-t', '12', *HLS, str(root / 'origin' / 'bad.m3u8')],
+                       check=True, capture_output=True)
 
-                await choose(page, 'decodable-h264.mp4')
-                await play(page)
-                await expect(overlay).to_be_hidden()
-                evidence['decodable-h264'] = await page.locator('#video').evaluate(
-                    "v=>({width:v.videoWidth,frames:v.getVideoPlaybackQuality().totalVideoFrames,notice:false})")
-                assert evidence['decodable-h264']['frames'] > 0, evidence
+        async def origin_file(request):
+            return web.FileResponse(root / 'origin' / request.match_info['name'])
 
-                await choose(page, 'sound-only-mpeg4.mp4')
-                await expect(overlay).to_be_visible()
-                await expect(overlay).to_contain_text(notice)
-                await expect(overlay.get_by_role('button')).to_have_count(0)
-                await expect(page.locator('.library-tools')).not_to_contain_text('通用版本')
-                evidence['sound-only-mpeg4'] = await page.locator('#video').evaluate(
-                    "v=>({width:v.videoWidth,error:v.error?.code??null,notice:true})")
-                if args.artifacts:
-                    args.artifacts.mkdir(parents=True, exist_ok=True)
-                    await page.locator('#videoStage').screenshot(path=args.artifacts / 'decode-notice.png')
+        origin_app = web.Application()
+        origin_app.router.add_get('/{name}', origin_file)
+        async with TestServer(origin_app, host='127.0.0.1') as origin:
+            class FixtureTransport(ExternalMedia):
+                async def request(self, url, method='GET', headers=None):
+                    public_url(url)
+                    assert urlsplit(url).hostname == 'media.example'
+                    response = await self.session.request(method, origin.make_url(urlsplit(url).path),
+                                                          headers=headers, allow_redirects=False)
+                    response._url = URL(url)
+                    return response
 
-                await choose(page, 'error-mpeg4.mp4')
-                await expect(overlay).to_be_visible()
-                await expect(overlay).to_contain_text(notice)
-                evidence['error-mpeg4'] = await page.locator('#video').evaluate(
-                    "v=>({width:v.videoWidth,error:v.error?.code??null,notice:true})")
-                assert evidence['error-mpeg4']['error'] is not None, evidence
+            with patch('cinema.server.ExternalMedia', return_value=FixtureTransport('http://127.0.0.1:9', 'decode-secret')):
+                app = create_app(root / 'data', 'decode-synthetic-secret', secure=False)
+            for name, codec in SAMPLES.items():
+                subprocess.run(['ffmpeg', '-v', 'error', *SOURCE, *codec, str(root / 'data' / 'media' / name)],
+                               check=True, capture_output=True)
+            async with TestServer(app, host='127.0.0.1') as server, async_playwright() as playwright:
+                browser = await playwright.chromium.launch(channel='chrome')
+                errors, evidence = [], {}
+                try:
+                    page = await open_room(browser, server, errors)
+                    overlay = page.locator('#playbackNotice')
+                    await expect(overlay).to_be_hidden()
 
-                await choose(page, 'decodable-h264.mp4')
-                await expect(overlay).to_be_hidden()
-                await page.context.close()
+                    await choose(page, 'decodable-h264.mp4')
+                    await play(page)
+                    await expect(overlay).to_be_hidden()
+                    evidence['decodable-h264'] = await page.locator('#video').evaluate(
+                        "v=>({width:v.videoWidth,frames:v.getVideoPlaybackQuality().totalVideoFrames,notice:false})")
+                    assert evidence['decodable-h264']['frames'] > 0, evidence
 
-                # No synthetic file reaches Chrome with metadata but zero decoded
-                # frames, so this case stubs the frame counter on a real H.264 play.
-                page = await open_room(browser, server, errors, NO_FRAMES)
-                await choose(page, 'decodable-h264.mp4')
-                await play(page)
-                await expect(page.locator('#playbackNotice')).to_contain_text(notice)
-                evidence['zero-frames-stubbed-h264'] = {'notice': True}
-                await page.context.close()
-                assert not errors, errors
-                result = {'chrome': browser.version, 'samples': evidence, 'browser_errors': errors,
-                          'not_verified': ['real files that play with zero decoded frames',
-                                           'Safari / mobile browsers', 'network sources']}
-                print(json.dumps(result, ensure_ascii=False, indent=2))
-                if args.output:
-                    args.output.parent.mkdir(parents=True, exist_ok=True)
-                    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
-            finally:
-                await browser.close()
+                    await choose(page, 'sound-only-mpeg4.mp4')
+                    await expect_notice(overlay, 'zh-CN', 'local')
+                    await expect(page.locator('.library-tools')).not_to_contain_text('通用版本')
+                    evidence['sound-only-mpeg4'] = await page.locator('#video').evaluate(
+                        "v=>({width:v.videoWidth,error:v.error?.code??null,notice:true})")
+                    evidence['notice-zh-CN'] = await overlay.inner_text()
+                    if args.artifacts:
+                        args.artifacts.mkdir(parents=True, exist_ok=True)
+                        await page.locator('#videoStage').screenshot(path=args.artifacts / 'decode-notice.png')
+
+                    await choose(page, 'error-mpeg4.mp4')
+                    await expect_notice(overlay, 'zh-CN', 'local')
+                    evidence['error-mpeg4'] = await page.locator('#video').evaluate(
+                        "v=>({width:v.videoWidth,error:v.error?.code??null,notice:true})")
+                    assert evidence['error-mpeg4']['error'] is not None, evidence
+
+                    await choose(page, 'decodable-h264.mp4')
+                    await expect(overlay).to_be_hidden()
+
+                    # HLS network source: hls.js reports a fatal error instead of a media element error.
+                    await page.locator('details.network-video summary').click()
+                    await page.locator('#networkUrl').fill('https://media.example/bad.m3u8')
+                    await page.locator('#networkResolve').click()
+                    await page.locator('#networkResults button').first.click()
+                    await expect(page.locator('#title')).to_contain_text('bad.m3u8')
+                    await expect_notice(overlay, 'zh-CN', 'network')
+                    evidence['hls-mpeg4'] = {'notice': await overlay.inner_text()}
+                    await page.context.close()
+
+                    page = await open_room(browser, server, errors, locale='en-US')
+                    await choose(page, 'sound-only-mpeg4.mp4')
+                    await expect_notice(page.locator('#playbackNotice'), 'en-US', 'local')
+                    evidence['notice-en'] = await page.locator('#playbackNotice').inner_text()
+                    await page.context.close()
+
+                    # No synthetic file reaches Chrome with metadata but zero decoded
+                    # frames, so this case stubs the frame counter on a real H.264 play.
+                    page = await open_room(browser, server, errors, NO_FRAMES)
+                    await choose(page, 'decodable-h264.mp4')
+                    await play(page)
+                    await expect_notice(page.locator('#playbackNotice'), 'zh-CN', 'local')
+                    evidence['zero-frames-stubbed-h264'] = {'notice': True}
+                    await page.context.close()
+
+                    # Background tab: zero frames while hidden is not a decode failure, and
+                    # playback is checked again once the tab is visible.
+                    page = await open_room(browser, server, errors, BACKGROUND)
+                    overlay = page.locator('#playbackNotice')
+                    await choose(page, 'decodable-h264.mp4')
+                    played_for_4s = "t=>document.querySelector('#video').currentTime>t+4"
+                    await page.evaluate('setPageHidden(true)')
+                    await play(page)  # The room may resume past 4 s, so wait past the 3 s check explicitly.
+                    before = await page.locator('#video').evaluate('v=>v.currentTime')
+                    await page.wait_for_function(played_for_4s, arg=before)
+                    await expect(overlay).to_be_hidden()
+                    await page.evaluate('setPageHidden(false)')
+                    before = await page.locator('#video').evaluate('v=>v.currentTime')
+                    await page.wait_for_function(played_for_4s, arg=before)
+                    await expect(overlay).to_be_hidden()
+                    evidence['background-tab-h264'] = await page.locator('#video').evaluate(
+                        "v=>({paused:v.paused,frames:v.getVideoPlaybackQuality().totalVideoFrames,notice:false})")
+                    await page.context.close()
+                    assert not errors, errors
+                    result = {'chrome': browser.version, 'samples': evidence, 'browser_errors': errors,
+                              'not_verified': ['real files that play with zero decoded frames',
+                                               'a real hidden tab (visibility is simulated)',
+                                               'Safari / mobile browsers', 'real online HLS providers']}
+                    print(json.dumps(result, ensure_ascii=False, indent=2))
+                    if args.output:
+                        args.output.parent.mkdir(parents=True, exist_ok=True)
+                        args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+                finally:
+                    await browser.close()
 
 
 if __name__ == '__main__':

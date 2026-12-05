@@ -92,6 +92,9 @@ class PublicGuide(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue(page.styles)
                         for stylesheet in page.styles:
                             self.assertEqual((await client.get(stylesheet)).status, 200)
+                        # Undecodable films are converted locally: the server never re-encodes video.
+                        for method in ['HandBrake', 'ffmpeg -i input.mkv -c:v libx264', '-c:a aac', 'output.mp4']:
+                            self.assertIn(method, source)
                 self.assertEqual((await client.get('/api/library')).status, 401)
                 for url in ['/help/server.py', '/help/index.html', '/help/%2e%2e/server.py']:
                     self.assertEqual((await client.get(url)).status, 404)

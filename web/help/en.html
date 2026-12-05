@@ -30,6 +30,12 @@
 <h2>Example one: choose a library film</h2>
 <p>The host pauses any current film, opens “Library” and clicks an existing film. If it is empty, use “Add video” to upload a file you have permission to watch together. MP4 / M4V / WebM / MKV / AVI are supported; MKV and AVI appear after background processing completes. MP4 / M4V / WebM uploads are checked automatically: ordinary H.264 is kept unchanged; legacy video such as MPEG-4 Part 2 appears after conversion to H.264. HEVC, AV1, VP8 and VP9 are kept as uploaded and require a compatible device; SDR HEVC inside MKV / AVI is only remuxed and stays HEVC. HDR video is not converted automatically. An upload never selects the film for the room. Check storage and processing status. Each viewer chooses from the available subtitle tracks in the player.</p>
 <p>Each library film shows its format (such as <code>H.265 · 1080p · AAC</code>) and “May not play on this device” when your device may not decode it. If the picture cannot be decoded during playback, the player explains why instead of showing a black screen.</p>
+<p id="convert">If a film cannot be decoded or its upload is rejected, convert it on your own computer to an MP4 with H.264 video and AAC audio, then upload it again. This server never re-encodes video. Use either method:</p>
+<ul>
+<li><strong>HandBrake</strong> (free, Mac / Windows / Linux): open the film, choose the preset “General → Fast 1080p30”, check in “Summary” that the format is MP4, the “Video” encoder is H.264 (x264) and the “Audio” codec is AAC, then click “Start Encode”.</li>
+<li><strong>ffmpeg</strong> (command line): replace <code>input.mkv</code> with your file name and run:<br><code>ffmpeg -i input.mkv -c:v libx264 -preset medium -crf 20 -pix_fmt yuv420p -c:a aac -b:a 192k -ac 2 -sn -movflags +faststart output.mp4</code></li>
+</ul>
+<p>Conversion re-encodes the whole film, so how long it takes depends on your computer. Add subtitles to the new file separately; danmaku and subtitles of the old library film are not moved to the new file.</p>
 <p>Library media is sent by this cinema to each viewer; viewers do not need access to a third-party origin. The library is shared across the site, not private to each room. Do not upload private or unauthorized content.</p>
 </section>
 <section id="network">
