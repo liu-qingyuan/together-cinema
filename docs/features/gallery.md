@@ -47,7 +47,7 @@
     "scripts/conversion_eta_smoke.py",
     "scripts/universal_tool_smoke.py"
   ],
-  "fingerprint": "sha256:7fa04f9b25c193129346969eb6c16967acbc7bcafe9e6946e5551ee2145f2a46"
+  "fingerprint": "sha256:0bc918cc2b40652fc26cf11955e66a7756fb0b37ed1cba4fd23898a4f937e47e"
 }
 ---
 

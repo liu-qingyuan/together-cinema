@@ -56,8 +56,12 @@ class Library:
         probing = [probe for probe in formats.values() if not probe.done()]
         if probing:
             await asyncio.wait(probing, timeout=PROBE_WAIT)
-        return [{'name': name, 'bytes': size, 'format': probe.result() if probe.done() else None}
-                for (name, size, _), probe in formats.items()]
+        failed = {key for key, probe in formats.items() if probe.done() and probe.exception()}
+        if failed:  # an unexpected probe error is retried by the next request
+            self._formats = {key: probe for key, probe in self._formats.items() if key not in failed}
+        return [{'name': name, 'bytes': size,
+                 'format': probe.result() if probe.done() and (name, size, mtime) not in failed else None}
+                for (name, size, mtime), probe in formats.items()]
 
     def replace_original(self, job, universal):
         """Replace the original of universal job `job` with the MP4 at `universal`; return its name.

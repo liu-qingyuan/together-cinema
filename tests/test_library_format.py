@@ -121,6 +121,19 @@ class LibraryFormat(unittest.IsolatedAsyncioTestCase):
             files = await asyncio.wait_for(self.entries(), 10)
         self.assertEqual(files['slow.mp4']['format']['label'], 'H.264 · 180p · AAC')
 
+    async def test_failed_probe_is_retried_instead_of_failing_the_library(self):
+        film(self.media / 'film.mp4', '-c:v', 'libx264', '-c:a', 'aac')
+        read, failures = playback_policy.read, [OSError('Resource temporarily unavailable')]
+
+        def flaky_read(path):
+            if failures:
+                raise failures.pop()
+            return read(path)
+
+        with mock.patch.object(playback_policy, 'read', flaky_read):
+            self.assertIsNone((await self.entries())['film.mp4']['format'])
+            self.assertEqual((await self.entries())['film.mp4']['format']['label'], 'H.264 · 180p · AAC')
+
 
 if __name__ == '__main__':
     unittest.main()
