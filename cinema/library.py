@@ -11,6 +11,8 @@ from .subtitles import rename_subtitles
 
 # Containers a published film may have.
 EXTENSIONS = {'.mp4', '.m4v', '.webm'}
+# Seconds a library request waits for formats still being probed.
+PROBE_WAIT = 2
 
 
 class Library:
@@ -31,7 +33,6 @@ class Library:
         self.media = data_dir / 'media'
         self.comments = comments
         self._formats = {}
-        self._probing = asyncio.Lock()
         self._thread = ThreadPoolExecutor(1, thread_name_prefix='library-format')
 
     def files(self):
@@ -41,17 +42,22 @@ class Library:
                 and p.suffix.lower() in EXTENSIONS}
 
     async def entries(self):
-        """`[{'name', 'bytes', 'format'}]` sorted by name; waits for films not yet probed."""
+        """`[{'name', 'bytes', 'format'}]` sorted by name.
+
+        Waits at most PROBE_WAIT seconds for films still being probed; those are listed with
+        format None this time and keep probing for later requests.
+        """
         films = [(name, path, path.stat()) for name, path in sorted(self.files().items())]
         keys = [(name, stat.st_size, stat.st_mtime_ns) for name, _, stat in films]
         loop = asyncio.get_running_loop()
-        async with self._probing:
-            for key, (_, path, _) in zip(keys, films):
-                if key not in self._formats:
-                    self._formats[key] = await loop.run_in_executor(self._thread, _format, path)
-            self._formats = {key: self._formats[key] for key in keys}
-            return [{'name': name, 'bytes': size, 'format': self._formats[(name, size, mtime)]}
-                    for name, size, mtime in keys]
+        formats = {key: self._formats.get(key) or loop.run_in_executor(self._thread, _format, path)
+                   for key, (_, path, _) in zip(keys, films)}
+        self._formats = formats
+        probing = [probe for probe in formats.values() if not probe.done()]
+        if probing:
+            await asyncio.wait(probing, timeout=PROBE_WAIT)
+        return [{'name': name, 'bytes': size, 'format': probe.result() if probe.done() else None}
+                for (name, size, _), probe in formats.items()]
 
     def replace_original(self, job, universal):
         """Replace the original of universal job `job` with the MP4 at `universal`; return its name.
@@ -92,5 +98,5 @@ class Library:
 def _format(path):
     try:
         return playback_policy.describe(playback_policy.read(path))
-    except (ValueError, subprocess.TimeoutExpired):
+    except (ValueError, KeyError, ZeroDivisionError, subprocess.TimeoutExpired):
         return None

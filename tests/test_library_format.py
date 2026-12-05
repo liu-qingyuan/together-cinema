@@ -1,11 +1,15 @@
 """`/api/library` entries carry the playback policy `format` of each published film."""
+import asyncio
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from aiohttp.test_utils import TestClient, TestServer
 
+from cinema import playback_policy
 from cinema.server import create_app
 
 
@@ -75,6 +79,47 @@ class LibraryFormat(unittest.IsolatedAsyncioTestCase):
         film(path.with_name('next.mp4'), '-c:v', 'libx265', '-x265-params', 'log-level=error', '-c:a', 'aac')
         path.with_name('next.mp4').replace(path)
         self.assertEqual((await self.entries())['film.mp4']['format']['label'], 'H.265 · 180p · AAC')
+
+    async def test_film_with_odd_metadata_is_listed_with_null_format(self):
+        for name in ('good.mp4', 'no-size.mp4', 'no-rate.mp4'):
+            film(self.media / name, '-c:v', 'libx264', '-c:a', 'aac')
+        read = playback_policy.read
+
+        def odd_read(path):
+            metadata = read(path)
+            video = next(s for s in metadata['streams'] if s['codec_type'] == 'video')
+            if path.name == 'no-size.mp4':
+                del video['width'], video['height']
+            if path.name == 'no-rate.mp4':
+                video['avg_frame_rate'] = video['r_frame_rate'] = '0/0'
+            return metadata
+
+        with mock.patch.object(playback_policy, 'read', odd_read):
+            files = await self.entries()
+        self.assertIsNone(files['no-size.mp4']['format'])
+        self.assertIsNone(files['no-rate.mp4']['format'])
+        self.assertEqual(files['good.mp4']['format']['label'], 'H.264 · 180p · AAC')
+
+    async def test_slow_film_does_not_hold_up_library_requests(self):
+        film(self.media / 'fast.mp4', '-c:v', 'libx264', '-c:a', 'aac')
+        film(self.media / 'slow.mp4', '-c:v', 'libx264', '-c:a', 'aac')
+        read = playback_policy.read
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def slow_read(path):
+            if path.name == 'slow.mp4':
+                release.wait()
+            return read(path)
+
+        with mock.patch.object(playback_policy, 'read', slow_read):
+            first, second = await asyncio.wait_for(asyncio.gather(self.entries(), self.entries()), 10)
+            for files in (first, second):
+                self.assertIsNone(files['slow.mp4']['format'])
+                self.assertEqual(files['fast.mp4']['format']['label'], 'H.264 · 180p · AAC')
+            release.set()
+            files = await asyncio.wait_for(self.entries(), 10)
+        self.assertEqual(files['slow.mp4']['format']['label'], 'H.264 · 180p · AAC')
 
 
 if __name__ == '__main__':
