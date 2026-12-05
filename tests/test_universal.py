@@ -56,10 +56,10 @@ class UniversalVersion(unittest.IsolatedAsyncioTestCase):
     async def submit(self, name, quality='720p'):
         return await self.client.post(f'/api/library/{name}/universal', json={'quality': quality})
 
-    async def run_worker(self):
+    async def run_worker(self, **env):
         process = await asyncio.create_subprocess_exec(
             sys.executable, '-m', 'cinema.conversion', '--once', '--data-dir', str(self.root),
-            stderr=asyncio.subprocess.PIPE)
+            stderr=asyncio.subprocess.PIPE, env={**os.environ, **env})
         _, stderr = await process.communicate()
         self.assertEqual(process.returncode, 0, stderr)
 
@@ -247,17 +247,15 @@ class UniversalVersion(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((self.media / name).read_bytes(), original)
 
     async def test_failed_conversion_leaves_the_original(self):
-        path = self.media / 'broken.mp4'
-        film(path, *HEVC, '-c:a', 'aac', '-movflags', '+faststart', seconds=2)
-        data = bytearray(path.read_bytes())
-        # 0xFF, not zeros: every FFmpeg build rejects the resulting NAL sizes, while some skip zeroed ones.
-        data[len(data) // 3:-200] = b'\xff' * (len(data) - 200 - len(data) // 3)
-        path.write_bytes(data)
-        submitted = await (await self.submit('broken.mp4')).json()
-        await self.run_worker()
+        path = self.media / 'hevc.mp4'
+        film(path, *HEVC, '-c:a', 'aac')
+        original = path.read_bytes()
+        submitted = await (await self.submit('hevc.mp4')).json()
+        # FFmpeg builds differ in which corrupt inputs they reject; a disk reserve no disk meets fails everywhere.
+        await self.run_worker(RESERVE_BYTES=str(2**62))
         job = await self.job(submitted['id'])
         self.assertEqual(job['status'], 'failed', job)
-        self.assert_untouched('broken.mp4', bytes(data))
+        self.assert_untouched('hevc.mp4', original)
 
     async def test_cancel_before_conversion_leaves_the_original(self):
         film(self.media / 'hevc.mp4', *HEVC, '-c:a', 'aac')
