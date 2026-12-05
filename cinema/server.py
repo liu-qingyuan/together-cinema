@@ -16,7 +16,8 @@ from pathlib import Path
 from aiohttp import ClientError, WSMsgType, web
 from .parallel_upload import ParallelUploads
 from . import playback_policy
-from .conversion import CONVERSION_EXTENSIONS, PENDING, commit_verified, enqueue, enqueue_universal, list_jobs
+from .conversion import (CONVERSION_EXTENSIONS, PENDING, commit_verified, enqueue, enqueue_universal, estimate,
+                         list_jobs, media_duration)
 from .danmaku import DanmakuStore
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
@@ -436,10 +437,11 @@ def create_app(data_dir=None, password=None, secure=None):
         if any(j.get('source') == name and j['status'] in PENDING for j in jobs):
             raise web.HTTPConflict(text='这部影片已在转换中')
         check_conversion_capacity(jobs)
-        return web.json_response(enqueue_universal(data_dir, name, quality, stat), status=202)
+        return web.json_response(enqueue_universal(data_dir, name, quality, stat, media_duration(metadata)), status=202)
 
     async def publish_upload(temporary, original, total):
         convert = Path(original).suffix.lower() in CONVERSION_EXTENSIONS
+        duration = None
         if not convert:
             try:
                 metadata = await asyncio.to_thread(playback_policy.read, temporary)
@@ -449,12 +451,13 @@ def create_app(data_dir=None, password=None, secure=None):
                 convert = playback_policy.classify(metadata, playback_policy.Upload(original)).mode != 'keep'
             except playback_policy.Rejected as error:
                 raise web.HTTPUnprocessableEntity(text=str(error)) from error
+            duration = media_duration(metadata)
         name = secrets.token_hex(4) + '-' + original
         if convert:
             check_conversion_capacity()
             if not has_room(media, total * 1.25, reserve):
                 raise web.HTTPInsufficientStorage(text='空间不足：视频处理需同时容纳原文件和输出文件，并保留 2 GiB')
-            return web.json_response(enqueue(data_dir, temporary, original), status=202)
+            return web.json_response(enqueue(data_dir, temporary, original, duration), status=202)
         temporary.chmod(0o644)
         temporary.replace(media / name)
         await library_changed()
@@ -504,11 +507,13 @@ def create_app(data_dir=None, password=None, secure=None):
         return web.json_response({'ok': True})
 
     async def conversions(request):
-        jobs = list_jobs(data_dir)[:30]
+        jobs = list_jobs(data_dir)
+        speeds = estimate(jobs)
+        jobs = jobs[:30]
         for job in jobs:
             if job.get('error'):
                 job['error_code'] = 'conversion_failed'
-        return web.json_response({'jobs': jobs}, headers={'Cache-Control': 'no-store'})
+        return web.json_response({'jobs': jobs, 'speeds': speeds}, headers={'Cache-Control': 'no-store'})
 
     async def cancel_conversion(request):
         job = next((j for j in list_jobs(data_dir) if j['id'] == request.match_info['id']), None)

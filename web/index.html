@@ -606,18 +606,21 @@ $('upload').onclick=async()=>{
 };
 async function conversions(){
  const data=await api('/api/conversions');
- const pending=data.jobs.filter(job=>['queued','running','failed'].includes(job.status));
+ const pending=data.jobs.filter(job=>['queued','running','verified','failed'].includes(job.status));
  $('conversionPanel').hidden=!pending.length;
- const labels={queued:'conversion.queued',running:'conversion.running',failed:'conversion.failed'};
+ const labels={queued:'conversion.queued',running:'conversion.running',verified:'conversion.verified',failed:'conversion.failed'};
  $('conversions').replaceChildren();let refresh=false;
  for(const job of data.jobs)if(job.status==='done'&&!completedJobs.has(job.id)){completedJobs.add(job.id);refresh=true}
  for(const job of pending){
-  const row=document.createElement('div');row.style.cssText='margin:12px 0;overflow-wrap:anywhere';
-  const title=document.createElement('div');title.textContent=job.name;row.append(title);
-  const detail=document.createElement('small');L.text(detail,labels[job.status]?m(labels[job.status]):job.status);row.append(detail);
-  if(job.status==='running'){const bar=document.createElement('progress');bar.max=100;bar.value=job.progress;row.append(bar);const percent=document.createElement('small');percent.textContent=job.progress+'%';row.append(percent)}
+  const universal=job.kind==='universal';
+  const row=document.createElement('div');row.className='conversion-job';
+  const title=document.createElement('div');title.className='conversion-name';title.textContent=job.name;row.append(title);
+  const detail=document.createElement('small');L.text(detail,m('conversion.detail',{kind:universal?m('conversion.universal',{quality:job.quality}):m('conversion.upload'),status:m(labels[job.status])}));row.append(detail);
+  // Times come from this server's measured speeds; null means no number is shown.
+  if(job.status==='running'){const bar=document.createElement('progress');bar.max=100;bar.value=job.progress;row.append(bar);const line=document.createElement('small');L.text(line,job.eta_seconds===null?job.progress+'%':m('upload.timeline',{progress:job.progress+'%',eta:m('upload.eta',{time:CinemaUpload.clock(job.eta_seconds)})}));row.append(line)}
+  if(job.status==='queued'&&job.queue_position>0){const line=document.createElement('small');L.text(line,job.starts_in_seconds===null?m('conversion.ahead',{count:job.queue_position}):m('conversion.startsIn',{count:job.queue_position,time:CinemaUpload.clock(job.starts_in_seconds)}));row.append(line)}
   if(job.error){const error=document.createElement('div');error.className='error';L.text(error,L.error({code:job.error_code,message:job.error}));row.append(error)}
-  if(['queued','running','failed'].includes(job.status)){const button=document.createElement('button');button.style.cssText='display:block;font-size:12px;padding:6px 9px;margin-top:6px';L.text(button,m(job.status==='failed'?'conversion.cleanup':'conversion.cancel'));button.onclick=async()=>{if(!confirm(t('conversion.confirm')))return;try{await api('/api/conversions/'+job.id+'/cancel',{method:'POST'});button.disabled=true;await conversions()}catch(e){status(L.error(e),true)}};row.append(button)}
+  if(['queued','running','verified','failed'].includes(job.status)){const button=document.createElement('button');L.text(button,m(job.status!=='failed'?'conversion.cancel':universal?'conversion.dismiss':'conversion.cleanup'));button.onclick=async()=>{if(!confirm(t(universal?'conversion.confirmUniversal':'conversion.confirm')))return;try{await api('/api/conversions/'+job.id+'/cancel',{method:'POST'});button.disabled=true;await conversions()}catch(e){status(L.error(e),true)}};row.append(button)}
   $('conversions').append(row);
  }
  if(refresh)await library();

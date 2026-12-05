@@ -5,6 +5,7 @@ ever changing it, stop at `verified` with a hidden MP4, and from then on only th
 writes the job (`commit_verified`).
 """
 import json
+import math
 import os
 import secrets
 import subprocess
@@ -39,22 +40,64 @@ def list_jobs(data_dir):
     return sorted(jobs, key=lambda j: j['created_at'], reverse=True)
 
 
-def enqueue(data_dir, source, original):
-    """Take ownership of an uploaded video and return its persisted queued job."""
+def estimate(jobs):
+    """Estimate time left from this server's own conversions; return the speed of each quality.
+
+    A quality's speed is media seconds per wall-clock second over its finished transcodes,
+    or None without any. Every job gains `eta_seconds`; queued jobs also `queue_position`
+    (jobs ahead of it in the converter) and `starts_in_seconds` (their time left summed).
+    Anything that cannot be estimated is None. Records older than these fields have none.
+    """
+    measured = [j for j in jobs if j['status'] in ('verified', 'done') and j.get('mode') == 'transcode'
+                and j.get('finished_at') and j.get('media_duration')]
+    speeds = {}
+    for quality in playback_policy.QUALITIES:
+        runs = [j for j in measured if j['quality'] == quality]
+        elapsed = sum(j['finished_at'] - j['started_at'] for j in runs)
+        speeds[quality] = sum(j['media_duration'] for j in runs) / elapsed if elapsed > 0 else None
+
+    def seconds(duration, speed):
+        return math.ceil(duration / speed) if duration and speed else None
+
+    for job in jobs:
+        job.update(eta_seconds=None, queue_position=None, starts_in_seconds=None)
+    ahead = [j for j in jobs if j['status'] == 'running']
+    for job in ahead:
+        duration = job.get('media_duration')
+        job['eta_seconds'] = seconds(duration and duration * (100 - job['progress']) / 100, job.get('speed'))
+    for job in sorted((j for j in jobs if j['status'] == 'queued'), key=lambda j: j['created_at']):
+        waits = [j['eta_seconds'] for j in ahead]
+        job.update(eta_seconds=seconds(job.get('media_duration'), speeds.get(job.get('quality'))),
+                   queue_position=len(ahead), starts_in_seconds=None if None in waits else sum(waits))
+        ahead.append(job)
+    return speeds
+
+
+def media_duration(metadata):
+    """The film's length in seconds as read by the playback policy, or None when unknown."""
+    return float(metadata['format'].get('duration', 0)) or None
+
+
+def enqueue(data_dir, source, original, duration=None):
+    """Take ownership of an uploaded video and return its persisted queued job.
+
+    `duration` is the film's length when the upload was already read; MKV/AVI are read only
+    once their conversion starts.
+    """
     data_dir = Path(data_dir)
     incoming = data_dir / 'incoming'
     incoming.mkdir(parents=True, exist_ok=True)
     ident = secrets.token_hex(8)
     job = {'id': ident, 'kind': 'upload', 'name': original, 'bytes': source.stat().st_size,
            'quality': playback_policy.DEFAULT_QUALITY, 'status': 'queued', 'progress': 0, 'mode': None,
-           'created_at': time.time(), 'output': None, 'error': None}
+           'media_duration': duration, 'created_at': time.time(), 'output': None, 'error': None}
     # Fixed private spool suffix preserves old jobs; ffprobe detects container bytes.
     source.replace(incoming / (ident + '.mkv'))
     write_job(data_dir, job)
     return job
 
 
-def enqueue_universal(data_dir, name, quality, stat):
+def enqueue_universal(data_dir, name, quality, stat, duration):
     """Queue converting library film `name` (whose current `os.stat` is `stat`) at `quality`.
 
     The original stays in place and in use; the job records its size and mtime (ns) so the
@@ -63,7 +106,7 @@ def enqueue_universal(data_dir, name, quality, stat):
     job = {'id': secrets.token_hex(8), 'kind': 'universal', 'name': name, 'bytes': stat.st_size,
            'source': name, 'source_size': stat.st_size, 'source_mtime': stat.st_mtime_ns,
            'quality': quality, 'status': 'queued', 'progress': 0, 'mode': None,
-           'created_at': time.time(), 'output': None, 'error': None}
+           'media_duration': duration, 'created_at': time.time(), 'output': None, 'error': None}
     write_job(data_dir, job)
     return job
 
@@ -145,7 +188,8 @@ def process_job(data_dir, job, reserve):
     cancelled = '已取消转换，原片保持不变' if universal else '已取消处理，并清理服务器上的源文件'
     process = None
     output_name = None
-    job.update(status='running', progress=0, error=None, attempts=job.get('attempts', 0) + 1)
+    job.update(status='running', progress=0, error=None, attempts=job.get('attempts', 0) + 1,
+               started_at=time.time(), finished_at=None, speed=None)
     write_job(data_dir, job)
     try:
         if source.is_symlink() or not source.is_file():
@@ -160,9 +204,9 @@ def process_job(data_dir, job, reserve):
             output_name = job['id'] + '-' + stem + '.mp4'
             plan = playback_policy.classify(metadata, playback_policy.Upload(job['name']))
         command = conversion_command(source, temporary, progress, plan)
-        job.update(mode=plan.mode, output=output_name)
+        duration = media_duration(metadata)
+        job.update(mode=plan.mode, output=output_name, media_duration=duration)
         write_job(data_dir, job)
-        duration = float(metadata.get('format', {}).get('duration', 0) or 0)
         with error_log.open('wb') as errors:
             process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=errors)
             while process.poll() is None:
@@ -170,13 +214,17 @@ def process_job(data_dir, job, reserve):
                     raise InterruptedError('已取消处理，并清理服务器上的源文件')
                 if not has_room(data_dir, 0, reserve):
                     raise ValueError('转换中空间不足，已停止处理以保留系统余量')
-                if duration > 0 and progress.exists():
+                if duration and progress.exists():
                     with progress.open('rb') as f:
                         f.seek(max(0, progress.stat().st_size - 4096))
                         values = f.read().decode(errors='replace').splitlines()
                     positions = [float(x.split('=', 1)[1]) for x in values if x.startswith('out_time_us=') and x[12:].lstrip('-').isdigit()]
+                    # FFmpeg reports `speed=1.23x`, or `speed=N/A` before it can measure.
+                    rates = [float(x[6:].strip()[:-1]) for x in values if x.startswith('speed=') and x.endswith('x')]
                     if positions:
                         job['progress'] = max(0, min(99, int(positions[-1] / 1e6 / duration * 100)))
+                        if rates:
+                            job['speed'] = rates[-1]
                         write_job(data_dir, job)
                 time.sleep(.5)
         if process.returncode:
@@ -187,7 +235,7 @@ def process_job(data_dir, job, reserve):
         if universal:
             if cancel.exists():
                 raise InterruptedError(cancelled)
-            job.update(status='verified', progress=100)
+            job.update(status='verified', progress=100, finished_at=time.time())
             write_job(data_dir, job)
             return
         remove_subtitles(data_dir, output_name)
@@ -197,7 +245,7 @@ def process_job(data_dir, job, reserve):
         temporary.replace(media / output_name)
         job['subtitle_count'] = len(subtitle_manifest['tracks'])
         job['unsupported_subtitle_count'] = subtitle_manifest['unsupported_count']
-        job.update(status='done', progress=100)
+        job.update(status='done', progress=100, finished_at=time.time())
         write_job(data_dir, job)
         source.unlink(missing_ok=True)
     except (ValueError, OSError, subprocess.TimeoutExpired, InterruptedError) as error:
@@ -208,7 +256,8 @@ def process_job(data_dir, job, reserve):
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-        job.update(status='cancelled' if isinstance(error, InterruptedError) else 'failed', error=str(error))
+        job.update(status='cancelled' if isinstance(error, InterruptedError) else 'failed', error=str(error),
+                   finished_at=time.time())
         write_job(data_dir, job)
         if isinstance(error, InterruptedError) and not universal:
             source.unlink(missing_ok=True)
