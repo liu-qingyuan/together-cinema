@@ -78,38 +78,43 @@ def classify(metadata, target):
 
     Upload: MP4/M4V/WebM keep H.264 4:2:0 and HEVC/AV1/VP8/VP9 originals as uploaded; MKV/AVI
     (and anything not kept) remux universal H.264 or SDR HEVC Main up to 1080p, otherwise
-    transcode at 720p. Universal: the result must be a universal version at the chosen quality;
-    an already universal MP4 is rejected. HDR is never processed automatically.
+    transcode at 720p. Universal: the result must be a universal version within the chosen
+    quality tier (size and frame rate), so video is copied only if it already fits; an already
+    universal MP4 is rejected. HDR is never processed automatically.
     """
     video, audio = _video(metadata), _audio(metadata)
     if isinstance(target, Upload):
         if Path(target.name).suffix.lower() in KEPT_CONTAINERS and _original_video(video):
             return Plan('keep', video, audio, True)
         copy_video = _universal_video(video) or _hevc_main(video)
-        quality = DEFAULT_QUALITY
+        limits = QUALITIES[DEFAULT_QUALITY]
     else:
         if is_universal(metadata):
             raise Rejected('已是通用版本')
-        copy_video = _universal_video(video)
-        quality = target.quality
+        limits = QUALITIES[target.quality]
+        copy_video = _universal_video(video) and _within(video, *limits)
     if video.get('color_transfer') in HDR_TRANSFERS:
         raise Rejected('HDR 视频暂不自动转换，请先在电脑上转换为 SDR 视频')
     copy_audio = _universal_audio(audio)
     if not copy_video:
-        return Plan('transcode', video, audio, copy_audio, *QUALITIES[quality])
-    return Plan('remux' if copy_audio else 'audio', video, audio, copy_audio)
+        return Plan('transcode', video, audio, copy_audio, *limits)
+    mode = 'remux' if copy_audio else 'audio'
+    if isinstance(target, Upload):
+        return Plan(mode, video, audio, copy_audio)
+    return Plan(mode, video, audio, copy_audio, *limits)
 
 
 def verify(output, plan):
-    """Raise Rejected unless the produced MP4 metadata matches what `plan` promised."""
+    """Raise Rejected unless the produced MP4 metadata matches what `plan` promised,
+    including its size and frame-rate limits when the plan has them."""
     video, audio = _video(output), _audio(output)
     expected_video = 'h264' if plan.mode == 'transcode' else plan.video['codec_name']
     ok = video.get('codec_name') == expected_video
     if plan.audio:
         expected_audio = plan.audio['codec_name'] if plan.copy_audio else 'aac'
         ok = ok and audio is not None and audio.get('codec_name') == expected_audio
-    if plan.mode == 'transcode':
-        ok = ok and video['width'] <= plan.max_width and video['height'] <= plan.max_height
+    if plan.max_width:
+        ok = ok and _within(video, plan.max_width, plan.max_height, plan.max_fps)
     if not ok:
         raise Rejected('输出文件检查失败，没有加入片库')
 
@@ -130,16 +135,13 @@ def describe(metadata):
     if audio:
         label.append(CODEC_LABELS.get(audio['codec_name'], audio['codec_name'].upper()))
     bitrate = video.get('bit_rate') or metadata['format'].get('bit_rate') or 0
-    rate = video.get('avg_frame_rate', '0/0')
-    if rate.endswith('/0'):
-        rate = video.get('r_frame_rate', '0/1')
     return {
         'label': ' · '.join(label),
         'video_type': f'video/{container}; codecs="{_video_codec(video)}"',
         'audio_type': f'audio/{container}; codecs="{_audio_codec(audio)}"' if audio else None,
         'width': width,
         'height': height,
-        'framerate': round(float(Fraction(rate)), 3),
+        'framerate': round(float(_framerate(video)), 3),
         'bitrate': int(bitrate),
         'media_duration': float(metadata['format'].get('duration', 0)),
         'universal': is_universal(metadata),
@@ -182,6 +184,17 @@ def _universal_video(v):
 def _hevc_main(v):
     return (v['codec_name'] == 'hevc' and v.get('profile') == 'Main' and v.get('pix_fmt') == 'yuv420p'
             and v.get('width', 0) <= 1920 and v.get('height', 0) <= 1080)
+
+
+def _framerate(v):
+    rate = v.get('avg_frame_rate', '0/0')
+    if rate.endswith('/0'):
+        rate = v.get('r_frame_rate', '0/1')
+    return Fraction(rate)
+
+
+def _within(v, max_width, max_height, max_fps):
+    return v['width'] <= max_width and v['height'] <= max_height and _framerate(v) <= max_fps
 
 
 def _universal_audio(a):

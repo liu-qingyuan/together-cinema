@@ -2,9 +2,10 @@
 {
   "paths": [
     "cinema/danmaku.py",
-    "tests/test_interactive.py"
+    "tests/test_interactive.py",
+    "tests/test_universal.py"
   ],
-  "fingerprint": "sha256:2162f9b524e1b5d86a6ebc588f0e56c640fbfbdd5ed266a1ed88ce2db45662cc"
+  "fingerprint": "sha256:9349760a3d579085ecba15b45efc6962b1198146ed7ed87a5c992e585b8b3bb7"
 }
 ---
 
@@ -12,7 +13,7 @@
 
 ## 当前行为
 
-弹幕按房间与影片保存为纯文本，并按影片时间和序号读取；重开放映室后仍能读取。删除影片时清除该影片的弹幕。
+弹幕按房间与影片保存为纯文本，并按影片时间和序号读取；重开放映室后仍能读取。删除影片时清除该影片的弹幕。影片转为通用版本时弹幕保留；`.webm`／`.m4v` 原片改名为 `.mp4` 时，所有房间的该片弹幕在同一事务中迁移到新名，旧名不再可读。
 
 ## 限制与剩余
 

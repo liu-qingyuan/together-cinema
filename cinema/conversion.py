@@ -1,4 +1,9 @@
-"""Durable video ingestion: queue privately, publish only completed MP4 files."""
+"""Durable video ingestion and universal versions: queue privately, publish only checked MP4 files.
+
+Upload jobs are published by the converter. Universal jobs read the original in `media/` without
+ever changing it, stop at `verified` with a hidden MP4, and from then on only the watch process
+writes the job (`commit_verified`).
+"""
 import json
 import os
 import secrets
@@ -10,6 +15,8 @@ from .storage import has_room
 from .subtitles import extract_subtitles, remove_subtitles
 
 CONVERSION_EXTENSIONS = {'.mkv', '.avi'}
+# Statuses that hold one of the shared conversion slots and block resubmitting the same film.
+PENDING = ('queued', 'running', 'verified')
 
 
 def write_job(data_dir, job):
@@ -38,13 +45,61 @@ def enqueue(data_dir, source, original):
     incoming = data_dir / 'incoming'
     incoming.mkdir(parents=True, exist_ok=True)
     ident = secrets.token_hex(8)
-    job = {'id': ident, 'name': original, 'bytes': source.stat().st_size,
-           'status': 'queued', 'progress': 0, 'mode': None,
+    job = {'id': ident, 'kind': 'upload', 'name': original, 'bytes': source.stat().st_size,
+           'quality': playback_policy.DEFAULT_QUALITY, 'status': 'queued', 'progress': 0, 'mode': None,
            'created_at': time.time(), 'output': None, 'error': None}
     # Fixed private spool suffix preserves old jobs; ffprobe detects container bytes.
     source.replace(incoming / (ident + '.mkv'))
     write_job(data_dir, job)
     return job
+
+
+def enqueue_universal(data_dir, name, quality, stat):
+    """Queue converting library film `name` (whose current `os.stat` is `stat`) at `quality`.
+
+    The original stays in place and in use; the job records its size and mtime (ns) so the
+    watch process replaces it only if it is still the same file.
+    """
+    job = {'id': secrets.token_hex(8), 'kind': 'universal', 'name': name, 'bytes': stat.st_size,
+           'source': name, 'source_size': stat.st_size, 'source_mtime': stat.st_mtime_ns,
+           'quality': quality, 'status': 'queued', 'progress': 0, 'mode': None,
+           'created_at': time.time(), 'output': None, 'error': None}
+    write_job(data_dir, job)
+    return job
+
+
+def processing_path(data_dir, job):
+    """Hidden in-progress (and, for universal jobs, verified) output of `job` inside `media/`."""
+    return Path(data_dir) / 'media' / ('.' + job['id'] + '.processing.mp4')
+
+
+def commit_verified(data_dir, replace):
+    """Finish every verified universal job; call only from the watch process.
+
+    A cancelled job is discarded. Otherwise `replace(job, path)` must replace the original
+    `job['source']` with the verified MP4 at `path` and return the film's name afterwards, or
+    raise ValueError/OSError to fail the job. The verified file never survives this call.
+    Returns the jobs that became `done` (their `output` is the new name).
+    """
+    folder = Path(data_dir) / 'conversions'
+    done = []
+    for job in list_jobs(data_dir):
+        if job['status'] != 'verified':
+            continue
+        verified = processing_path(data_dir, job)
+        cancel = folder / (job['id'] + '.cancel')
+        try:
+            if cancel.exists():
+                job.update(status='cancelled', error='已取消，原片保持不变')
+            else:
+                job.update(status='done', output=replace(job, verified))
+                done.append(job)
+        except (ValueError, OSError) as error:
+            job.update(status='failed', error=str(error))
+        write_job(data_dir, job)
+        verified.unlink(missing_ok=True)
+        cancel.unlink(missing_ok=True)
+    return done
 
 
 def conversion_command(source, output, progress, plan):
@@ -71,29 +126,39 @@ def conversion_command(source, output, progress, plan):
 
 
 def process_job(data_dir, job, reserve):
-    """Process one queued job; the final MP4 becomes visible only after success."""
+    """Process one queued job.
+
+    Upload: the final MP4 becomes visible only after success. Universal: the original is only
+    read; a checked output stays hidden and the job becomes `verified` for the watch process.
+    """
     data_dir = Path(data_dir)
     media = data_dir / 'media'
     media.mkdir(exist_ok=True)
     folder = data_dir / 'conversions'
-    source = data_dir / 'incoming' / (job['id'] + '.mkv')
-    temporary = media / ('.' + job['id'] + '.processing.mp4')
+    # Jobs written before universal versions existed have no kind: they are uploads.
+    universal = job.get('kind') == 'universal'
+    source = media / job['source'] if universal else data_dir / 'incoming' / (job['id'] + '.mkv')
+    temporary = processing_path(data_dir, job)
     progress = folder / (job['id'] + '.progress')
     error_log = folder / (job['id'] + '.log')
     cancel = folder / (job['id'] + '.cancel')
+    cancelled = '已取消转换，原片保持不变' if universal else '已取消处理，并清理服务器上的源文件'
     process = None
     output_name = None
     job.update(status='running', progress=0, error=None, attempts=job.get('attempts', 0) + 1)
     write_job(data_dir, job)
     try:
         if source.is_symlink() or not source.is_file():
-            raise ValueError('上传的源文件不存在')
+            raise ValueError('原片不存在或已经删除' if universal else '上传的源文件不存在')
         if not has_room(data_dir, 0, reserve):
             raise ValueError('可用空间不足，已保留系统磁盘余量')
         metadata = playback_policy.read(source)
-        stem = Path(job['name']).stem.replace('\\', '_').encode('utf-8')[:160].decode('utf-8', errors='ignore')
-        output_name = job['id'] + '-' + stem + '.mp4'
-        plan = playback_policy.classify(metadata, playback_policy.Upload(job['name']))
+        if universal:
+            plan = playback_policy.classify(metadata, playback_policy.Universal(job['quality']))
+        else:
+            stem = Path(job['name']).stem.replace('\\', '_').encode('utf-8')[:160].decode('utf-8', errors='ignore')
+            output_name = job['id'] + '-' + stem + '.mp4'
+            plan = playback_policy.classify(metadata, playback_policy.Upload(job['name']))
         command = conversion_command(source, temporary, progress, plan)
         job.update(mode=plan.mode, output=output_name)
         write_job(data_dir, job)
@@ -117,12 +182,18 @@ def process_job(data_dir, job, reserve):
         if process.returncode:
             raise ValueError('转码失败，文件可能损坏或编码不受支持；可清理任务后重新上传')
         if cancel.exists():
-            raise InterruptedError('已取消处理，并清理服务器上的源文件')
+            raise InterruptedError(cancelled)
         playback_policy.verify(playback_policy.read(temporary), plan)
+        if universal:
+            if cancel.exists():
+                raise InterruptedError(cancelled)
+            job.update(status='verified', progress=100)
+            write_job(data_dir, job)
+            return
         remove_subtitles(data_dir, output_name)
         subtitle_manifest = extract_subtitles(data_dir, source, output_name, metadata)
         if cancel.exists():
-            raise InterruptedError('已取消处理，并清理服务器上的源文件')
+            raise InterruptedError(cancelled)
         temporary.replace(media / output_name)
         job['subtitle_count'] = len(subtitle_manifest['tracks'])
         job['unsupported_subtitle_count'] = subtitle_manifest['unsupported_count']
@@ -139,14 +210,16 @@ def process_job(data_dir, job, reserve):
                 process.wait()
         job.update(status='cancelled' if isinstance(error, InterruptedError) else 'failed', error=str(error))
         write_job(data_dir, job)
-        if isinstance(error, InterruptedError):
+        if isinstance(error, InterruptedError) and not universal:
             source.unlink(missing_ok=True)
     finally:
         if output_name and job['status'] != 'done':
             remove_subtitles(data_dir, output_name)
-        temporary.unlink(missing_ok=True)
+        # A verified file and any later cancel request now belong to the watch process.
+        if job['status'] != 'verified':
+            temporary.unlink(missing_ok=True)
+            cancel.unlink(missing_ok=True)
         progress.unlink(missing_ok=True)
-        cancel.unlink(missing_ok=True)
         # Failure details are the bounded user-facing message, not unbounded codec logs.
         error_log.unlink(missing_ok=True)
 
@@ -156,9 +229,12 @@ def work_once(data_dir, reserve):
     for job in reversed(list_jobs(data_dir)):
         cancel = folder / (job['id'] + '.cancel')
         if cancel.exists() and job['status'] in ('queued', 'failed'):
-            (Path(data_dir) / 'incoming' / (job['id'] + '.mkv')).unlink(missing_ok=True)
+            if job.get('kind') == 'universal':
+                job.update(status='cancelled', error='已取消转换，原片保持不变')
+            else:
+                (Path(data_dir) / 'incoming' / (job['id'] + '.mkv')).unlink(missing_ok=True)
+                job.update(status='cancelled', error='已取消并清理服务器源文件')
             cancel.unlink(missing_ok=True)
-            job.update(status='cancelled', error='已取消并清理服务器源文件')
             write_job(data_dir, job)
         elif job['status'] == 'queued':
             process_job(data_dir, job, reserve)

@@ -16,7 +16,7 @@ from pathlib import Path
 from aiohttp import ClientError, WSMsgType, web
 from .parallel_upload import ParallelUploads
 from . import playback_policy
-from .conversion import CONVERSION_EXTENSIONS, enqueue, list_jobs
+from .conversion import CONVERSION_EXTENSIONS, PENDING, commit_verified, enqueue, enqueue_universal, list_jobs
 from .danmaku import DanmakuStore
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
@@ -105,6 +105,13 @@ class Room:
         self.reset_boost()
         self.file, self.paused, self.position = None, True, 0.0
         return True
+
+    def rename_source(self, old, new):
+        """A film was renamed in the library: keep playing it under its new name."""
+        if self.file == old:
+            self.file = new
+        if self.remembered_file == old:
+            self.remembered_file = new
 
     def set_boost(self, actor, active, file):
         if actor != self.host or not isinstance(active, bool) or file != self.file or not file:
@@ -210,7 +217,7 @@ def create_app(data_dir=None, password=None, secure=None):
         raise ValueError('UPLOAD_HTTP1_PORT must be an unprivileged TCP port')
     parallel_uploads = ParallelUploads(media, max_upload, reserve)
     covers = SharedCovers(data_dir, reserve)
-    films = Library(media)
+    films = Library(data_dir, comments)
 
     def available():
         return set(films.files()) | {'net:'+key for key in network.sources}
@@ -403,9 +410,33 @@ def create_app(data_dir=None, password=None, secure=None):
         if Path(original).suffix.lower() in CONVERSION_EXTENSIONS:
             check_conversion_capacity()
 
-    def check_conversion_capacity():
-        if sum(j['status'] in ('queued', 'running') for j in list_jobs(data_dir)) >= 3:
+    def check_conversion_capacity(jobs=None):
+        if sum(j['status'] in PENDING for j in jobs or list_jobs(data_dir)) >= 3:
             raise web.HTTPConflict(text='已有 3 个待处理任务，请等待处理完成')
+
+    async def universal_conversion(request):
+        name = request.match_info['name']
+        try:
+            quality = (await request.clone(client_max_size=4096).json()).get('quality')
+        except (ValueError, AttributeError):
+            raise web.HTTPBadRequest(text='无效请求')
+        if quality not in playback_policy.QUALITIES:
+            raise web.HTTPBadRequest(text='画质档位只能是 720p 或 1080p')
+        path = films.files().get(name)
+        if path is None:
+            raise web.HTTPNotFound(text='影片不存在或已经删除')
+        stat = path.stat()
+        try:
+            metadata = await asyncio.to_thread(playback_policy.read, path)
+            playback_policy.classify(metadata, playback_policy.Universal(quality))
+        except ValueError as error:
+            raise web.HTTPUnprocessableEntity(text=str(error)) from error
+        # No await from here on: the checks and the new job are one step for the event loop.
+        jobs = list_jobs(data_dir)
+        if any(j.get('source') == name and j['status'] in PENDING for j in jobs):
+            raise web.HTTPConflict(text='这部影片已在转换中')
+        check_conversion_capacity(jobs)
+        return web.json_response(enqueue_universal(data_dir, name, quality, stat), status=202)
 
     async def publish_upload(temporary, original, total):
         convert = Path(original).suffix.lower() in CONVERSION_EXTENSIONS
@@ -483,7 +514,7 @@ def create_app(data_dir=None, password=None, secure=None):
         job = next((j for j in list_jobs(data_dir) if j['id'] == request.match_info['id']), None)
         if job is None:
             raise web.HTTPNotFound(text='任务不存在')
-        if job['status'] not in ('queued', 'running', 'failed'):
+        if job['status'] not in ('queued', 'running', 'verified', 'failed'):
             raise web.HTTPConflict(text='已完成或已清理的任务不能取消')
         (data_dir / 'conversions' / (job['id'] + '.cancel')).write_text('cancel')
         return web.json_response({'ok': True}, status=202)
@@ -680,6 +711,24 @@ def create_app(data_dir=None, password=None, secure=None):
         with suppress(asyncio.CancelledError):
             await task
 
+    async def commit_universal(app):
+        # About once a second (the first pass also commits jobs verified while watch was down),
+        # replace originals with their verified universal versions and refresh every room.
+        async def run():
+            while True:
+                await asyncio.sleep(1)
+                done = commit_verified(data_dir, films.replace_original)
+                for job in done:
+                    for room in rooms.values():
+                        room.rename_source(job['source'], job['output'])
+                if done:
+                    await library_changed()
+        task = asyncio.create_task(run())
+        yield
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
     async def network_lifecycle(app):
         await network.start()
         try:
@@ -691,6 +740,7 @@ def create_app(data_dir=None, password=None, secure=None):
     app.cleanup_ctx.append(films.lifecycle)
     app.cleanup_ctx.append(network_lifecycle)
     app.cleanup_ctx.append(boost_watchdog)
+    app.cleanup_ctx.append(commit_universal)
     app.router.add_get('/', index)
     app.router.add_get('/help/{name}', guide)
     async def health(request):
@@ -717,6 +767,7 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/api/subtitles/{name}/{track}.{extension}', subtitle_track)
     app.router.add_get('/api/danmaku/{name}', danmaku_history)
     app.router.add_delete('/api/library/{name}', delete_video)
+    app.router.add_post('/api/library/{name}/universal', universal_conversion)
     app.router.add_post('/api/uploads', upload_start)
     app.router.add_put('/api/uploads/{id}/{index}', upload_chunk)
     app.router.add_post('/api/uploads/{id}/complete', upload_complete)
