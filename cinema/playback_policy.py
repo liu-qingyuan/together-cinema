@@ -58,15 +58,19 @@ def read(path):
     MP4/MOV, Matroska/WebM and AVI demuxers (detected from content, not the extension;
     MOV external references stay disabled by the demuxer default).
     """
-    result = subprocess.run(
-        ['ffprobe', '-v', 'error', '-max_alloc', '33554432', '-protocol_whitelist', 'file',
-         '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi', '-max_streams', '64',
-         '-probesize', '4194304', '-analyzeduration', '3000000',
-         '-show_streams', '-show_format', '-of', 'json', str(path)],
-        capture_output=True, text=True, timeout=45)
-    if result.returncode:
-        raise Rejected('upload_unreadable', '无法读取这个视频文件，可能已损坏或格式不受支持；' + CONVERT_LOCALLY)
-    return json.loads(result.stdout)
+    unreadable = Rejected('upload_unreadable', '无法读取这个视频文件，可能已损坏或格式不受支持；' + CONVERT_LOCALLY)
+    try:
+        result = subprocess.run(
+            ['ffprobe', '-v', 'error', '-max_alloc', '33554432', '-protocol_whitelist', 'file',
+             '-format_whitelist', 'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi', '-max_streams', '64',
+             '-probesize', '4194304', '-analyzeduration', '3000000',
+             '-show_streams', '-show_format', '-of', 'json', str(path)],
+            capture_output=True, text=True, timeout=45)
+        if result.returncode:
+            raise unreadable
+        return json.loads(result.stdout)
+    except (subprocess.TimeoutExpired, json.JSONDecodeError) as error:
+        raise unreadable from error
 
 
 def classify(metadata, upload):

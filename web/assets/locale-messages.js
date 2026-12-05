@@ -14,7 +14,7 @@ globalThis.CinemaMessages = {
   "error.upload_unreadable": {"zh-CN":"无法读取这个视频文件，可能已损坏或格式不受支持。请在电脑上转成 H.264 MP4 后重新上传，方法见使用指南。","en":"This video file could not be read; it may be damaged or in an unsupported format. Convert it to an H.264 MP4 on your computer and upload it again; the guide explains how."},
   "error.upload_needs_reencode": {"zh-CN":"这个视频的编码需要重新编码才能播放，服务器不转码。请在电脑上转成 H.264 MP4 后重新上传，方法见使用指南。","en":"This video's codec would need re-encoding to play, and the server does not re-encode video. Convert it to an H.264 MP4 on your computer and upload it again; the guide explains how."},
   "error.upload_hdr": {"zh-CN":"HDR 视频换封装后可能无法正确播放，服务器不转码。请在电脑上转成 H.264 MP4 后重新上传，方法见使用指南。","en":"HDR video may not play correctly after remuxing, and the server does not re-encode video. Convert it to an H.264 MP4 on your computer and upload it again; the guide explains how."},
-  "error.conversion_failed": {"zh-CN":"视频处理失败，可清理源文件后重试或选择兼容版本。","en":"Video processing failed. Remove the source and retry, or choose a compatible version."},
+  "error.conversion_failed": {"zh-CN":"视频处理失败，可清理源文件后重试，或在电脑上转成 H.264 MP4 后重新上传。","en":"Video processing failed. Remove the source and retry, or convert it to an H.264 MP4 on a computer and upload it again."},
   "error.http_400": {"zh-CN":"请求无效，请检查输入后重试。","en":"Invalid request. Check your input and try again."},
   "error.http_401": {"zh-CN":"会话失效，请重新进入房间。","en":"Session expired. Enter the room again."},
   "error.http_403": {"zh-CN":"没有操作权限，请重新连接放映室。","en":"Permission denied. Reconnect to the room."},

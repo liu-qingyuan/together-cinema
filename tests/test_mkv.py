@@ -5,8 +5,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from aiohttp.test_utils import TestClient, TestServer
+from cinema import playback_policy
 from cinema.server import create_app
 from tests.media_fixture import av1_args, clip
 from tests.upload_client import upload
@@ -168,6 +170,15 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         for name in ['broken.mkv', 'broken.avi', 'broken.mp4']:
             with self.subTest(name=name):
                 await self.assert_rejected(await upload(self.client, name, b'not a real video'), 'upload_unreadable')
+
+    async def test_file_whose_probe_times_out_is_rejected_as_unreadable(self):
+        def slow(command, **kwargs):
+            raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+
+        film = clip('matroska', '-c:v', 'libx264', audio='aac')
+        with mock.patch.object(playback_policy.subprocess, 'run', slow):
+            response = await upload(self.client, 'slow.mkv', film)
+        await self.assert_rejected(response, 'upload_unreadable')
 
 
 if __name__ == '__main__':
