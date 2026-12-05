@@ -251,3 +251,12 @@ html[data-appearance=night] .movie small.playback-risk {color:#ffa6ac}
   border-radius:50%; font-size:22px; backdrop-filter:blur(3px);
 }
 .playback-notice span {max-width:30em; padding:10px 16px; border-radius:var(--inset-radius); background:#0009}
+/* One video-processing job: name, kind and quality, progress, then time left or queue. */
+.social-panel .conversion-job {
+  margin:12px 0; padding:10px 12px; overflow-wrap:anywhere; border:1px solid var(--group-line);
+  border-radius:var(--inset-radius); background:var(--group-fill);
+}
+.social-panel .conversion-name {font-weight:600}
+.social-panel .conversion-job small {display:block; color:var(--secondary)}
+.social-panel .conversion-job progress {margin-block:6px 2px}
+.social-panel .conversion-job button {display:block; font-size:12px; padding:6px 9px; margin-top:6px}

@@ -42,9 +42,11 @@
     "cinema/library.py",
     "tests/test_library_format.py",
     "scripts/library_format_smoke.py",
-    "scripts/source_replaced_smoke.py"
+    "scripts/source_replaced_smoke.py",
+    "tests/test_conversion_estimates.py",
+    "scripts/conversion_eta_smoke.py"
   ],
-  "fingerprint": "sha256:2aaca9fcd2d1b6b43711fce81150f7c51a0011e66f6ae35ac3cd8fccc4a2706b"
+  "fingerprint": "sha256:45fb396d2334616ebca2e93d3da392cc7dceb10f5541bd56e714afe9407fd9c9"
 }
 ---
 
@@ -103,6 +105,8 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 服务端可把片库原片转为通用版本：`POST /api/library/{name}/universal`（`{"quality": "720p" | "1080p"}`）提交后进入与上传共用的转换队列（`queued`／`running`／`verified` 合计最多 3 个，同一部片不能重复提交；影片不存在 `404`，已是通用版本、HDR 或无法读取 `422`）。转换只读原片，输出 H.264 + AAC 且不超过所选档位的分辨率与 30fps，校验后为 `verified`；watch 约每秒（含启动时）提交，原片仍是入队时的文件且未取消才原子替换并刷新各房间片库。`.mp4` 文件名不变、字幕和弹幕保留；`.webm`／`.m4v` 改为同名 `.mp4`，字幕、弹幕、房间当前片与记忆片随之改名，旧名不再可用。正在播放该片的房间先收到 `{"type": "source_replaced", "from": <旧名>, "to": <新名>}`，再收到进度、播放／暂停状态与倍速不变的房间快照；成员即使文件名相同也重新加载视频（字幕、弹幕随之重载），回到快照进度并保持原播放状态。这不是删除路径（不清空、不暂停）；未播放该片的房间只刷新片库。失败、取消（含 `verified` 后）、原片被删除或已变化时原片和字幕不变、结果被丢弃。`tests/test_universal.py` 经 HTTP、双成员 WebSocket 与真实转换子进程验证。`scripts/source_replaced_smoke.py` 用两个独立 Chrome 上下文与现场生成的 VP9 样片，经真实转换子进程验证播放中的 `.mp4` 同名替换、暂停中的 `.webm` 改名后两端都重新加载并回到原进度、播放／暂停状态不变。
 
+视频处理面板每行显示影片名、类型与档位（“转为通用版本 · 720p”／“上传处理”）和状态，处理中显示进度条与“百分比 · 预计剩余”，排队中显示“前面还有 N 个，约 X 后开始”，`verified` 显示“即将完成，正在替换原片”并可取消（转为通用版本的取消确认说明原片不变）。时间全部来自本服务器的真实转换：任务记录保存 `media_duration`、`started_at`、`finished_at` 与 ffmpeg `-progress` 的当前 `speed`；`/api/conversions` 的 `speeds` 为各档位已完成转码（`verified`／`done` 且 `mode` 为 `transcode`）的片长之和 ÷ 用时之和，每个任务的 `eta_seconds`（进行中 = 剩余片长 ÷ 当前倍速，排队中按档位历史倍速）、`queue_position`（前面的任务数）与 `starts_in_seconds`（前面任务剩余时间之和）在缺数据时为 `null`，界面此时不显示数字。MKV／AVI 上传入队时不读取片长，排在它后面的任务无法估算开始时间。行样式在 `room-groups.css`，复用组内圆角与颜色。`tests/test_conversion_estimates.py` 经 HTTP 与真实转换子进程验证，`scripts/conversion_eta_smoke.py` 用本机 Chrome 与合成任务记录验证中英文面板。
+
 片库上传提示说明 MP4 按视频编码分流；双语指南说明 MP4 / M4V / WebM 同一规则：兼容的原样入库，旧编码后台转 H.264，MKV / AVI 中的 SDR HEVC 只换封装，HDR 不自动转换；上传不切换房间片源。
 
 ## 限制与剩余
@@ -113,6 +117,6 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 “本设备可能无法播放”是浏览器 `MediaCapabilities` 的预判，只用本机 Chrome 与合成样片验证，与 Safari、手机真机的实际播放结果是否一致尚未验收；新上传或改动的影片在首次打开片库时才探测，片库较大时首次加载会等待探测完成。
 
-转为通用版本目前只有服务端接口：放映室还没有提交入口和档位、预计耗时显示，处理面板对 `verified` 只显示原状态名。换源续播只用本机 Chrome 与合成短片验证，Safari 与手机未验收；旧客户端不认识 `source_replaced`，`.mp4` 同名替换后不会自动重载。改名的目标 `.mp4` 已属于另一部片时不覆盖，任务失败。
+转为通用版本目前只有服务端接口与处理面板显示：放映室还没有提交入口、档位选择和开始前的预计耗时。换源续播只用本机 Chrome 与合成短片验证，Safari 与手机未验收；旧客户端不认识 `source_replaced`，`.mp4` 同名替换后不会自动重载。改名的目标 `.mp4` 已属于另一部片时不覆盖，任务失败。
 
 浏览器测试需要可选的 Playwright、Chrome（或已安装的 Chromium）和 ffmpeg；不纳入无浏览器依赖的 unittest 默认命令。390×844／320×568 模拟、偏好模拟及移除可选增强规则的基础 CSS 检查，不构成手机实机或实际无滤镜引擎验收。
