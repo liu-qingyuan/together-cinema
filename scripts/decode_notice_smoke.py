@@ -78,6 +78,8 @@ async def run(args):
                 await choose(page, 'sound-only-mpeg4.mp4')
                 await expect(overlay).to_be_visible()
                 await expect(overlay).to_contain_text(notice)
+                await expect(overlay.get_by_role('button')).to_have_count(0)
+                await expect(page.locator('.library-tools')).not_to_contain_text('通用版本')
                 evidence['sound-only-mpeg4'] = await page.locator('#video').evaluate(
                     "v=>({width:v.videoWidth,error:v.error?.code??null,notice:true})")
                 if args.artifacts:

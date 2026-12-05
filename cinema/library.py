@@ -1,13 +1,10 @@
-"""Shared film library of the watch process: published films, their browser format, and
-replacing an original with its universal version."""
+"""Shared film library of the watch process: published films and their browser format."""
 import asyncio
-import os
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 
 from . import playback_policy
-from .subtitles import rename_subtitles
 
 # Containers a published film may have.
 EXTENSIONS = {'.mp4', '.m4v', '.webm'}
@@ -23,15 +20,10 @@ class Library:
     time on the library's own thread and kept in memory per (name, size, mtime), so a changed
     file is probed again; nothing is persisted. Add `lifecycle` to the app's cleanup context:
     it warms the cache at startup and stops the probe thread at shutdown.
-
-    `replace_original()` is the only way an original becomes its universal version; it moves
-    the film's subtitles and danmaku (`comments`, a DanmakuStore) along when the name changes.
     """
 
-    def __init__(self, data_dir, comments):
-        self.data_dir = data_dir
+    def __init__(self, data_dir):
         self.media = data_dir / 'media'
-        self.comments = comments
         self._formats = {}
         self._thread = ThreadPoolExecutor(1, thread_name_prefix='library-format')
 
@@ -62,33 +54,6 @@ class Library:
         return [{'name': name, 'bytes': size,
                  'format': probe.result() if probe.done() and (name, size, mtime) not in failed else None}
                 for (name, size, mtime), probe in formats.items()]
-
-    def replace_original(self, job, universal):
-        """Replace the original of universal job `job` with the MP4 at `universal`; return its name.
-
-        Only while the original `job['source']` is still the file that was queued (same size and
-        mtime). An `.mp4` keeps its name; `.webm`/`.m4v` become the same name with `.mp4`, and
-        their subtitles and danmaku move to the new name (renaming rooms is the caller's job).
-        Raises ValueError and leaves the library unchanged when the original is gone or changed,
-        or when the new name already belongs to another film.
-        """
-        path = self.files().get(job['source'])
-        stat = path.stat() if path else None
-        if stat is None or (stat.st_size, stat.st_mtime_ns) != (job['source_size'], job['source_mtime']):
-            raise ValueError('原片已删除或已变化，转换结果已丢弃')
-        if path.suffix.lower() == '.mp4':
-            universal.replace(path)
-            return path.name
-        target = path.with_suffix('.mp4')
-        try:
-            os.link(universal, target)  # never overwrites another film
-        except FileExistsError:
-            raise ValueError('片库已有同名 MP4 影片，转换结果已丢弃') from None
-        path.unlink()
-        universal.unlink()
-        rename_subtitles(self.data_dir, path.name, target.name)
-        self.comments.rename(path.name, target.name)
-        return target.name
 
     async def lifecycle(self, app):
         warmup = asyncio.create_task(self.entries())

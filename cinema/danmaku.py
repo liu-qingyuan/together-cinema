@@ -36,9 +36,3 @@ class DanmakuStore:
         with closing(sqlite3.connect(self.path, timeout=3)) as db, db:
             db.execute('DELETE FROM comments WHERE file=?', (file,))
             db.execute('DELETE FROM room_comments WHERE file=?',(file,))
-
-    def rename(self, old, new):
-        """Move every room's comments on film `old` to film `new` in one transaction."""
-        with closing(sqlite3.connect(self.path, timeout=3)) as db, db:
-            db.execute('UPDATE comments SET file=? WHERE file=?', (new, old))
-            db.execute('UPDATE room_comments SET file=? WHERE file=?', (new, old))
