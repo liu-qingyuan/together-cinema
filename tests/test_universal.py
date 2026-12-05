@@ -250,7 +250,8 @@ class UniversalVersion(unittest.IsolatedAsyncioTestCase):
         path = self.media / 'broken.mp4'
         film(path, *HEVC, '-c:a', 'aac', '-movflags', '+faststart', seconds=2)
         data = bytearray(path.read_bytes())
-        data[len(data) // 3:-200] = bytes(len(data) - 200 - len(data) // 3)
+        # 0xFF, not zeros: every FFmpeg build rejects the resulting NAL sizes, while some skip zeroed ones.
+        data[len(data) // 3:-200] = b'\xff' * (len(data) - 200 - len(data) // 3)
         path.write_bytes(data)
         submitted = await (await self.submit('broken.mp4')).json()
         await self.run_worker()
