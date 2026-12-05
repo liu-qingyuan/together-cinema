@@ -39,3 +39,13 @@ test('stable error IDs localize while unknown and legacy responses remain readab
   assert.throws(() => locale.t('missing.key'), /Missing translation/);
   assert.equal(locale.t('network.filmTitle', {title: '<original> 中文', mode: locale.message('network.direct')}), '<original> 中文 · Direct');
 });
+
+test('upload rejections explain local conversion in English', async () => {
+  const {locale} = language(['en']);
+  for (const code of ['upload_unreadable', 'upload_needs_reencode', 'upload_hdr']) {
+    const rejected = await locale.responseError({text: async () => '请在电脑上转成 H.264 MP4 后重新上传', headers: {get: () => code}});
+    const text = locale.t(locale.error(rejected).key);
+    assert.match(text, /Convert it to an H\.264 MP4 on your computer/);
+    assert.doesNotMatch(text, /[一-鿿]/);
+  }
+});

@@ -1,6 +1,6 @@
 import hashlib,tempfile,unittest,io
 from pathlib import Path
-from tests.media_fixture import mp4
+from tests.media_fixture import clip,mp4
 from aiohttp.test_utils import TestClient,TestServer
 from cinema.server import create_app
 class ParallelUploadTests(unittest.IsolatedAsyncioTestCase):
@@ -29,7 +29,7 @@ class ParallelUploadTests(unittest.IsolatedAsyncioTestCase):
  async def test_cancel_and_one_upload_at_a_time(self):
   s=await self.start('cancel.mp4',4);self.assertEqual((await self.client.post('/api/uploads',json={'filename':'other.mp4','size':1})).status,409);self.assertEqual((await self.client.delete('/api/uploads/'+s['id'])).status,200);self.assertEqual(list((self.root/'media').glob('.upload-parallel-*')),[]);self.assertEqual((await self.put(s,0,b'data')).status,404);self.assertEqual((await self.client.post('/api/uploads',json={'filename':'next.mp4','size':1})).status,201)
  async def test_avi_enters_same_private_conversion_queue(self):
-  s=await self.start('source.avi',4);self.assertEqual((await self.put(s,0,b'data')).status,200);r=await self.client.post('/api/uploads/'+s['id']+'/complete');self.assertEqual(r.status,202);j=await r.json();self.assertEqual((self.root/'incoming'/(j['id']+'.mkv')).read_bytes(),b'data');self.assertEqual((await(await self.client.get('/api/library')).json())['files'],[])
+  data=clip('avi','-c:v','libx264','-bf','0','-pix_fmt','yuv420p');s=await self.start('source.avi',len(data));self.assertEqual((await self.put(s,0,data)).status,200);r=await self.client.post('/api/uploads/'+s['id']+'/complete');self.assertEqual(r.status,202);j=await r.json();self.assertEqual((self.root/'incoming'/(j['id']+'.mkv')).read_bytes(),data);self.assertEqual((await(await self.client.get('/api/library')).json())['files'],[])
  async def test_metadata_auth_origin_size_and_name(self):
   for body,code in [({'filename':'x.mp4','size':True},400),({'filename':'x.mp4','size':0},400),({'filename':'../x.mp4','size':1},400),({'filename':'x.txt','size':1},400),({'filename':'x.mp4','size':8*1024**3+1},413)]:
    r=await self.client.post('/api/uploads',json=body);self.assertEqual(r.status,code,await r.text())

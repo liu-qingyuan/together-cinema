@@ -49,8 +49,16 @@ class PlaybackPolicy(unittest.TestCase):
         plan = classify(self.hevc, Upload('hevc.mkv'))
         self.assertEqual(plan.mode, 'remux')
         verify(self.hevc, plan)
-        with self.assertRaisesRegex(Rejected, '输出文件检查失败'):
+        with self.assertRaisesRegex(ValueError, '输出文件检查失败'):
             verify(self.h264, plan)
+
+    def test_upload_container_is_judged_by_content(self):
+        self.assertEqual(classify(self.hdr, Upload('hdr.mp4')).mode, 'keep')
+        self.assertEqual(classify(self.h264, Upload('mp4-content.webm')).mode, 'remux')
+        self.assertEqual(classify(self.vp9, Upload('vp9.webm')).mode, 'keep')
+        with self.assertRaises(Rejected) as rejected:
+            classify(self.hdr, Upload('hdr.mkv'))
+        self.assertEqual(rejected.exception.code, 'upload_hdr')
 
 
 if __name__ == '__main__':

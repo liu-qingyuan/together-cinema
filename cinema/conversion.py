@@ -65,16 +65,9 @@ def conversion_command(source, output, progress, plan):
                '-map', '0:' + str(plan.video['index']), '-map_metadata', '-1', '-map_chapters', '-1', '-sn']
     if plan.audio:
         command += ['-map', '0:' + str(plan.audio['index'])]
-    if plan.mode == 'transcode':
-        level = '3.1' if plan.max_height <= 720 else '4.0'
-        command += ['-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast', '-crf', '23',
-                    '-profile:v', 'high', '-level:v', level, '-fpsmax', str(plan.max_fps),
-                    '-vf', f"scale=w='min({plan.max_width},iw)':h='min({plan.max_height},ih)'"
-                           ":force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p"]
-    else:
-        command += ['-c:v', 'copy']
-        if plan.video['codec_name'] == 'hevc':
-            command += ['-tag:v', 'hvc1']
+    command += ['-c:v', 'copy']
+    if plan.video['codec_name'] == 'hevc':
+        command += ['-tag:v', 'hvc1']
     if plan.audio:
         command += ['-c:a', 'copy'] if plan.copy_audio else ['-c:a', 'aac', '-ac', '2', '-b:a', '128k']
     command += ['-movflags', '+faststart', '-progress', str(progress), '-nostats', '-y', str(output)]
@@ -127,7 +120,7 @@ def process_job(data_dir, job, reserve):
                         write_job(data_dir, job)
                 time.sleep(.5)
         if process.returncode:
-            raise ValueError('转码失败，文件可能损坏或编码不受支持；可清理任务后重新上传')
+            raise ValueError('视频处理失败，文件可能损坏；可清理任务后重新上传')
         if cancel.exists():
             raise InterruptedError(cancelled)
         playback_policy.verify(playback_policy.read(temporary), plan)

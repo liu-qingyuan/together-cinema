@@ -50,6 +50,11 @@ class TranslationContract(unittest.TestCase):
         for path in [ROOT / 'cinema/server.py', ROOT / 'cinema/external_media.py']:
             for code in re.findall(r"['\"](?:X-Cinema-Error|code|error_code)['\"]\s*[:=]\s*['\"]([\w]+)['\"]", path.read_text()):
                 self.assertIn('error.' + code, messages)
+        # Upload rejections carry the playback policy's stable reason as X-Cinema-Error.
+        codes = re.findall(r"Rejected\('(\w+)'", (ROOT / 'cinema/playback_policy.py').read_text())
+        self.assertEqual(set(codes), {'upload_unreadable', 'upload_needs_reencode', 'upload_hdr'})
+        for code in codes:
+            self.assertIn('error.' + code, messages)
 
     def test_missing_language_and_mismatched_interpolation_are_rejected(self):
         for broken in [{'key': {'zh-CN': '中文'}}, {'key': {'zh-CN': '{name}', 'en': '{other}'}}]:

@@ -71,7 +71,8 @@ async def main():
                                     'testsrc2=size=160x90:rate=10', '-f', 'lavfi', '-i',
                                     'sine=frequency=440', '-i', str(root / 'caption.srt'),
                                     '-t', '60', '-map', '0:v', '-map', '1:a', '-map', '2:s',
-                                    '-c:v', 'mpeg4', '-q:v', '8', '-c:a', 'ac3', '-c:s', 'srt',
+                                    '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+                                    '-c:a', 'ac3', '-c:s', 'srt',
                                     '-metadata:s:s:0', 'language=eng', str(clip)], check=True)
                     response = await upload(page.request, clip.name, clip.read_bytes())
                     assert response.status == 202, await response.text()
@@ -86,7 +87,7 @@ async def main():
                                 name = uploaded = job['output']
                                 break
                             await asyncio.sleep(.25)  # Poll the public job status, not browser timing.
-                    assert job['mode'] == 'transcode', job
+                    assert job['mode'] == 'audio', job
             await page.get_by_role('tab', name='片库', exact=True).click()
             await page.locator('#library').get_by_role('button', name=re.compile(re.escape(name.split('-', 1)[1]))).click()
             await page.wait_for_function("document.querySelector('#video').readyState >= 2")

@@ -51,7 +51,7 @@ flowchart TB
 | --- | --- | --- |
 | **同步控制** | 浏览器向 `/ws` 发送操作；服务端校验房主后广播片源、进度、暂停与倍速快照，各端自行播放并校准。聊天、弹幕也走房间消息，但影片字节不走这里。 | [`control()` / `apply()`](../../web/index.html)、[`Room` / `websocket()`](../../cinema/server.py) |
 | **媒体流** | 本地影片由 `watch` 的 `/media/{name}` 提供；网络片源先解析并选择候选，再按直连／中转模式取流（见下）。 | [`setPlaybackSource()`](../../web/index.html)、[`ExternalMedia`](../../cinema/external_media.py) |
-| **后台转换** | 需处理的上传（MKV / AVI 及需转换的 MP4 / M4V / WebM）进入持久队列，独立 `converter` 调用 FFmpeg；成功后发布到片库，浏览器查询任务状态。视频处理面板只显示影片名、状态和进度，不估算耗时。转换不占用房间同步流程，也不代表所有格式都要重编码。 | [`publish_upload()`](../../cinema/server.py)、[`enqueue()` / `work_once()` / `process_job()`](../../cinema/conversion.py) |
+| **后台转换** | watch 在上传完成时按内容读取每个文件并分类：需要只换封装或只转音轨的上传（MKV / AVI 及改了扩展名的同类文件）进入持久队列，独立 `converter` 调用 FFmpeg 复制视频；成功后发布到片库，浏览器查询任务状态。需要重新编码的视频、需换封装的 HDR 和无法读取的文件当场以 422 拒绝，不进队列。视频处理面板只显示影片名、状态和进度，不估算耗时。转换不占用房间同步流程，服务器从不重新编码视频。 | [`publish_upload()`](../../cinema/server.py)、[`enqueue()` / `work_once()` / `process_job()`](../../cinema/conversion.py) |
 | **个人偏好** | 简中／英文界面语言、日夜外观、私人风景与字幕／弹幕显示等只影响本机；部分保存在浏览器存储，亮度、对比度与文字字幕字号仅在当前页面生效。它们不会改变朋友的画面。 | [`locale.js`](../../web/assets/locale.js)、[`appearance.js`](../../web/assets/appearance.js)、[`room-atlas-v2.js`](../../web/assets/room-atlas-v2.js)、[页面设置](../../web/index.html) |
 
 ## 直连还是中转
