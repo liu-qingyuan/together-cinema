@@ -1,8 +1,8 @@
-"""Playback compatibility policy: the only owner of what a universal version is.
+"""Playback compatibility policy: the only owner of which formats the library takes as they are.
 
-Callers read media metadata here, ask `classify()` what an upload or a universal
-conversion needs, `verify()` the produced file against that plan, and use
-`describe()` for the browser-facing format. They never inspect codecs themselves.
+Callers read media metadata here, ask `classify()` what an upload needs, `verify()` the
+produced file against that plan, and use `describe()` for the browser-facing format.
+They never inspect codecs themselves.
 """
 import json
 import subprocess
@@ -28,12 +28,6 @@ class Rejected(ValueError):
 class Upload:
     """Target for an upload; `name` is the uploaded file name (its extension is the container)."""
     name: str
-
-
-@dataclass(frozen=True)
-class Universal:
-    """Target for converting a library original into the universal version."""
-    quality: str = DEFAULT_QUALITY
 
 
 @dataclass(frozen=True)
@@ -73,35 +67,22 @@ def read(path):
     return json.loads(result.stdout)
 
 
-def classify(metadata, target):
-    """Return the Plan for `target` (Upload or Universal), or raise Rejected with the reason.
+def classify(metadata, upload):
+    """Return the Plan for an Upload, or raise Rejected with the reason.
 
-    Upload: MP4/M4V/WebM keep H.264 4:2:0 and HEVC/AV1/VP8/VP9 originals as uploaded; MKV/AVI
+    MP4/M4V/WebM keep H.264 4:2:0 and HEVC/AV1/VP8/VP9 originals as uploaded; MKV/AVI
     (and anything not kept) remux universal H.264 or SDR HEVC Main up to 1080p, otherwise
-    transcode at 720p. Universal: the result must be a universal version within the chosen
-    quality tier (size and frame rate), so video is copied only if it already fits; an already
-    universal MP4 is rejected. HDR is never processed automatically.
+    transcode at 720p. HDR is never processed automatically.
     """
     video, audio = _video(metadata), _audio(metadata)
-    if isinstance(target, Upload):
-        if Path(target.name).suffix.lower() in KEPT_CONTAINERS and _original_video(video):
-            return Plan('keep', video, audio, True)
-        copy_video = _universal_video(video) or _hevc_main(video)
-        limits = QUALITIES[DEFAULT_QUALITY]
-    else:
-        if is_universal(metadata):
-            raise Rejected('已是通用版本')
-        limits = QUALITIES[target.quality]
-        copy_video = _universal_video(video) and _within(video, *limits)
+    if Path(upload.name).suffix.lower() in KEPT_CONTAINERS and _original_video(video):
+        return Plan('keep', video, audio, True)
     if video.get('color_transfer') in HDR_TRANSFERS:
         raise Rejected('HDR 视频暂不自动转换，请先在电脑上转换为 SDR 视频')
     copy_audio = _universal_audio(audio)
-    if not copy_video:
-        return Plan('transcode', video, audio, copy_audio, *limits)
-    mode = 'remux' if copy_audio else 'audio'
-    if isinstance(target, Upload):
-        return Plan(mode, video, audio, copy_audio)
-    return Plan(mode, video, audio, copy_audio, *limits)
+    if not (_universal_video(video) or _hevc_main(video)):
+        return Plan('transcode', video, audio, copy_audio, *QUALITIES[DEFAULT_QUALITY])
+    return Plan('remux' if copy_audio else 'audio', video, audio, copy_audio)
 
 
 def verify(output, plan):
@@ -117,12 +98,6 @@ def verify(output, plan):
         ok = ok and _within(video, plan.max_width, plan.max_height, plan.max_fps)
     if not ok:
         raise Rejected('输出文件检查失败，没有加入片库')
-
-
-def is_universal(metadata):
-    """True when the file already is a universal version (H.264 + AAC-LC MP4)."""
-    return (metadata['format']['format_name'].startswith('mov,mp4')
-            and _universal_video(_video(metadata)) and _universal_audio(_audio(metadata)))
 
 
 def describe(metadata):
@@ -144,7 +119,6 @@ def describe(metadata):
         'framerate': round(float(_framerate(video)), 3),
         'bitrate': int(bitrate),
         'media_duration': float(metadata['format'].get('duration', 0)),
-        'universal': is_universal(metadata),
     }
 
 

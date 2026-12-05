@@ -32,6 +32,25 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         library = await (await self.client.get('/api/library')).json()
         self.assertEqual(library['files'], [])
 
+    async def test_conversions_report_progress_without_estimates(self):
+        fixture = Path(self.tmp.name) / 'estimate.mkv'
+        generated = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                                    'testsrc2=size=160x90:rate=10', '-t', '1', '-c:v', 'libx264',
+                                    '-pix_fmt', 'yuv420p', '-y', str(fixture)], capture_output=True)
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        await upload(self.client, 'estimate.mkv', fixture.read_bytes())
+        await upload(self.client, 'queued.mkv', b'pending-mkv-data')
+        estimates = {'speeds', 'eta_seconds', 'queue_position', 'starts_in_seconds', 'media_duration',
+                     'started_at', 'finished_at', 'speed', 'kind', 'quality'}
+        for statuses in (['queued', 'queued'], ['queued', 'done']):
+            data = await (await self.client.get('/api/conversions')).json()
+            self.assertEqual(set(data), {'jobs'})
+            self.assertEqual([j['status'] for j in data['jobs']], statuses)
+            for job in data['jobs']:
+                self.assertFalse(estimates & set(job), job)
+            if statuses[-1] == 'queued':
+                await self.run_worker()
+
     async def test_partial_conversion_output_stays_private(self):
         media = Path(self.tmp.name) / 'media'
         (media / '.partial.processing.mp4').write_bytes(b'incomplete')

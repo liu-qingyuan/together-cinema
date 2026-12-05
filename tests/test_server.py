@@ -62,6 +62,13 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn((await self.client.post('/api/upload',data=body)).status,(404,405))
         self.assertEqual([p.name for p in self.media.iterdir()],['clip.mp4'])
 
+    async def test_universal_conversion_is_gone(self):
+        await self.login()
+        r=await self.client.post('/api/library/clip.mp4/universal',json={'quality':'720p'})
+        self.assertIn(r.status,(404,405))
+        self.assertEqual((await (await self.client.get('/api/conversions')).json())['jobs'],[])
+        self.assertEqual((self.media/'clip.mp4').read_bytes(),b'0123456789')
+
     async def test_upload_space_limit_removes_partial_file(self):
         await self.login()
         class FullDisk:

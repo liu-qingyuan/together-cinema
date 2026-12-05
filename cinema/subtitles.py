@@ -57,13 +57,6 @@ def remove_subtitles(data_dir, video_name):
         shutil.rmtree(folder)
 
 
-def rename_subtitles(data_dir, old, new):
-    """Move the subtitle tracks of film `old` to film `new`; a film without subtitles is a no-op."""
-    folder = _folder(data_dir, old)
-    if folder.exists():
-        folder.rename(_folder(data_dir, new))
-
-
 def extract_subtitles(data_dir, source, video_name, metadata):
     """Preserve PGS images as SUP and convert text tracks to WebVTT; no OCR/burn-in."""
     streams = [s for s in metadata.get('streams', []) if s.get('codec_type') == 'subtitle']

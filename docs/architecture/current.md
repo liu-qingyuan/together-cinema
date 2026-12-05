@@ -27,11 +27,11 @@ flowchart TB
   end
   subgraph host["自托管部署"]
     watch["watch · Python / aiohttp<br/>房间控制、HTTP 媒体与片源生命周期"]
-    converter["converter · Python / FFmpeg<br/>独立进程处理待转换上传与转为通用版本"]
+    converter["converter · Python / FFmpeg<br/>独立进程处理待转换上传"]
     data[("持久数据 · media 数据卷<br/>片库、字幕、转换队列与记录")]
     extractor["可选 extractor · Python / Chromium<br/>network profile 动态网页探测"]
     watch -->|文件 I/O：写入上传与队列、读取片库| data
-    converter -->|文件 I/O：读取队列与原片、发布可播文件或写出待提交的通用版本| data
+    converter -->|文件 I/O：读取队列与上传源文件、发布可播文件| data
     watch -->|内部 HTTP：请求动态候选| extractor
   end
   origin["外部媒体原站"]
@@ -51,7 +51,7 @@ flowchart TB
 | --- | --- | --- |
 | **同步控制** | 浏览器向 `/ws` 发送操作；服务端校验房主后广播片源、进度、暂停与倍速快照，各端自行播放并校准。聊天、弹幕也走房间消息，但影片字节不走这里。 | [`control()` / `apply()`](../../web/index.html)、[`Room` / `websocket()`](../../cinema/server.py) |
 | **媒体流** | 本地影片由 `watch` 的 `/media/{name}` 提供；网络片源先解析并选择候选，再按直连／中转模式取流（见下）。 | [`setPlaybackSource()`](../../web/index.html)、[`ExternalMedia`](../../cinema/external_media.py) |
-| **后台转换** | 需处理的上传（MKV / AVI 及需转换的 MP4 / M4V / WebM）进入持久队列，独立 `converter` 调用 FFmpeg；成功后发布到片库，浏览器查询任务状态。房间成员也可经 `POST /api/library/{name}/universal` 把原片转为通用版本（720p / 1080p，与上传共用 3 个名额）：`converter` 只读原片，输出校验后停在 `verified`；`watch` 约每秒（含启动时）提交，原片未删除、未变化且未取消才原子替换，`.webm` / `.m4v` 改名为 `.mp4` 并迁移字幕、弹幕与房间当前片；正在播放该片的房间先收到 `source_replaced` 事件（`from` / `to`）再收到房间快照，成员即使文件名不变也重新加载视频，从原进度、按原播放／暂停状态继续，与删除影片的清空并暂停不同。原片已删除、已变化或任务已取消时丢弃结果、原片不变（[ADR 0002](../adr/0002-universal-version-replaces-original.md)）。转换不占用房间同步流程，也不代表所有格式都要重编码。 | [`publish_upload()` / `universal_conversion()`](../../cinema/server.py)、[`enqueue()` / `enqueue_universal()` / `work_once()` / `process_job()` / `commit_verified()`](../../cinema/conversion.py)、[`Library.replace_original()`](../../cinema/library.py) |
+| **后台转换** | 需处理的上传（MKV / AVI 及需转换的 MP4 / M4V / WebM）进入持久队列，独立 `converter` 调用 FFmpeg；成功后发布到片库，浏览器查询任务状态。视频处理面板只显示影片名、状态和进度，不估算耗时。转换不占用房间同步流程，也不代表所有格式都要重编码。 | [`publish_upload()`](../../cinema/server.py)、[`enqueue()` / `work_once()` / `process_job()`](../../cinema/conversion.py) |
 | **个人偏好** | 简中／英文界面语言、日夜外观、私人风景与字幕／弹幕显示等只影响本机；部分保存在浏览器存储，亮度、对比度与文字字幕字号仅在当前页面生效。它们不会改变朋友的画面。 | [`locale.js`](../../web/assets/locale.js)、[`appearance.js`](../../web/assets/appearance.js)、[`room-atlas-v2.js`](../../web/assets/room-atlas-v2.js)、[页面设置](../../web/index.html) |
 
 ## 直连还是中转
@@ -67,7 +67,7 @@ flowchart TB
 
 - 房间共享片源与播放状态；状态主要在 `watch` 内存中，不保证跨重启保留。放映记录和弹幕另有持久化。
 - 片库与展厅封面是**全站共享**，不是各房间的私有文件夹。房间码不是密码；入房成员能访问和管理共享片库。私人风景则属于本机偏好，不能与共享封面混淆。
-- `watch` 与 `converter` 共用媒体数据卷；`converter` 不联网、不知道房间，替换片库原片只由 `watch` 提交。后台转换与网络中转是不同链路，中转不调用转换队列。
+- `watch` 与 `converter` 共用媒体数据卷；`converter` 不联网、不知道房间，只发布新上传的影片，不改动片库已有影片。后台转换与网络中转是不同链路，中转不调用转换队列。
 
 ## 文档与发行入口
 
