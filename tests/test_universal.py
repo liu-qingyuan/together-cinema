@@ -2,6 +2,7 @@
 the converter subprocess to the watch process replacing the original."""
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import tempfile
