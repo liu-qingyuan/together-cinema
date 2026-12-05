@@ -5,6 +5,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -90,6 +91,66 @@ class UniversalVersion(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await ws.receive_json(timeout=2))['type'], 'danmaku')
         return ws
 
+    async def pair(self, room):
+        """Connect a host and a guest to `room`; return both sockets once each has seen the other join."""
+        host = await self.client.ws_connect('/ws?room=' + room)
+        self.sockets.append(host)
+        await host.receive_json(timeout=2)
+        await host.receive_json(timeout=2)
+        guest = await self.client.ws_connect('/ws?room=' + room)
+        self.sockets.append(guest)
+        await guest.receive_json(timeout=2)
+        joined = await guest.receive_json(timeout=2)
+        self.assertEqual(await host.receive_json(timeout=2), joined)
+        return host, guest
+
+    async def play(self, pair, name, position, paused):
+        await pair[0].send_json({'type': 'control', 'file': name, 'position': position, 'paused': paused})
+        states = [await ws.receive_json(timeout=2) for ws in pair]
+        self.assertEqual(states[0]['file'], name)
+        return states[0]
+
+    async def replace_while_watching(self, name, paused):
+        """Room AB watches `name` at 12s while room CD watches other.mp4 paused at 7s; replace
+        `name` with its universal version and return (AB's next two messages per member, CD's next states)."""
+        film(self.media / 'other.mp4', '-c:v', 'libx264', '-c:a', 'aac')
+        watching, other = await self.pair('AB'), await self.pair('CD')
+        await self.play(other, 'other.mp4', 7, True)
+        await self.play(watching, name, 12, paused)
+        submitted = await (await self.submit(name)).json()
+        await self.run_worker()
+        job = await self.settled(submitted['id'])
+        self.assertEqual(job['status'], 'done', job)
+        messages = [[await ws.receive_json(timeout=2) for _ in range(2)] for ws in watching]
+        return messages, [await ws.receive_json(timeout=2) for ws in other]
+
+    def assert_other_room_untouched(self, states):
+        for state in states:
+            self.assertEqual(state['type'], 'state')
+            self.assertEqual((state['file'], state['paused'], state['position']), ('other.mp4', True, 7))
+
+    async def test_room_watching_an_mp4_resumes_from_the_same_position_after_replacement(self):
+        film(self.media / 'hevc.mp4', *HEVC, '-c:a', 'aac')
+        messages, other = await self.replace_while_watching('hevc.mp4', paused=True)
+        for replaced, state in messages:
+            self.assertEqual(replaced, {'type': 'source_replaced', 'from': 'hevc.mp4', 'to': 'hevc.mp4'})
+            self.assertEqual((state['type'], state['file'], state['paused'], state['position']),
+                             ('state', 'hevc.mp4', True, 12))
+        self.assertEqual(messages[0][1], messages[1][1])
+        self.assert_other_room_untouched(other)
+
+    async def test_room_watching_a_webm_keeps_playing_under_the_new_mp4_name(self):
+        film(self.media / 'ab12-晚安.webm', '-c:v', 'libvpx-vp9', '-c:a', 'libopus')
+        started = time.monotonic()
+        messages, other = await self.replace_while_watching('ab12-晚安.webm', paused=False)
+        elapsed = time.monotonic() - started
+        for replaced, state in messages:
+            self.assertEqual(replaced, {'type': 'source_replaced', 'from': 'ab12-晚安.webm', 'to': 'ab12-晚安.mp4'})
+            self.assertEqual((state['type'], state['file'], state['paused']), ('state', 'ab12-晚安.mp4', False))
+            self.assertGreaterEqual(state['position'], 12)
+            self.assertLessEqual(state['position'], 12 + elapsed)
+        self.assert_other_room_untouched(other)
+
     async def danmaku(self, name):
         response = await self.client.get(f'/api/danmaku/{name}?room=AB')
         return response.status, (await response.json())['comments'] if response.status == 200 else None
@@ -144,6 +205,7 @@ class UniversalVersion(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s['codec_name'] for s in streams(self.media / 'ab12-晚安.mp4')], ['h264', 'aac'])
         self.assertEqual([c['text'] for c in (await self.danmaku('ab12-晚安.mp4'))[1]], ['晚安'])
         self.assertEqual((await self.danmaku('ab12-晚安.webm'))[0], 404)
+        self.assertEqual((await host.receive_json(timeout=2))['type'], 'source_replaced')
         self.assertEqual((await host.receive_json(timeout=2))['file'], 'ab12-晚安.mp4')
 
     async def test_1080p60_h264_with_ac3_respects_the_720p_tier(self):

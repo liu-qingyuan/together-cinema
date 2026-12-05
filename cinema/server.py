@@ -713,13 +713,16 @@ def create_app(data_dir=None, password=None, secure=None):
 
     async def commit_universal(app):
         # About once a second (the first pass also commits jobs verified while watch was down),
-        # replace originals with their verified universal versions and refresh every room.
+        # replace originals with their verified universal versions and refresh every room;
+        # rooms watching a replaced film first get `source_replaced`, keeping position and pause state.
         async def run():
             while True:
                 await asyncio.sleep(1)
                 done = commit_verified(data_dir, films.replace_original)
                 for job in done:
-                    for room in rooms.values():
+                    for room in list(rooms.values()):
+                        if room.file == job['source']:
+                            await room.event({'type': 'source_replaced', 'from': job['source'], 'to': job['output']})
                         room.rename_source(job['source'], job['output'])
                 if done:
                     await library_changed()

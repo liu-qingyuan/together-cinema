@@ -41,9 +41,10 @@
     "scripts/decode_notice_smoke.py",
     "cinema/library.py",
     "tests/test_library_format.py",
-    "scripts/library_format_smoke.py"
+    "scripts/library_format_smoke.py",
+    "scripts/source_replaced_smoke.py"
   ],
-  "fingerprint": "sha256:60ded285ff219f7d6ce20adb861b775aed4fdc720789219ac2c6fad9296296a9"
+  "fingerprint": "sha256:2aaca9fcd2d1b6b43711fce81150f7c51a0011e66f6ae35ac3cd8fccc4a2706b"
 }
 ---
 
@@ -100,7 +101,7 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 放映室片库每部片的小字为“大小 · 格式标签”（如 `12.3 MiB · H.265 · 1080p · AAC`）。格式来自 watch 进程内的片库模块：经播放兼容策略在后台线程逐个探测，按文件名、大小和修改时间缓存在内存，不新增持久化文件；`/api/library` 条目的 `format` 给出标签、浏览器媒体类型、尺寸、帧率、码率、片长和是否通用版本。浏览器用 `MediaCapabilities.decodingInfo()`（`type: 'file'`）在本机判断，不支持时在条目下加“本设备可能无法播放”，API 不可用时退回 `canPlayType`；判断只在本机使用，不上报，条目不新增按钮。无法读取的文件 `format` 为 `null`，条目照常列出、只显示大小。`scripts/library_format_smoke.py` 用本机 Chrome、现场生成的 H.264 与 MPEG-4 Part 2 样片和一个损坏文件，验证标签、标记、`null` 条目以及去掉 `MediaCapabilities` 后的退回路径。
 
-服务端可把片库原片转为通用版本：`POST /api/library/{name}/universal`（`{"quality": "720p" | "1080p"}`）提交后进入与上传共用的转换队列（`queued`／`running`／`verified` 合计最多 3 个，同一部片不能重复提交；影片不存在 `404`，已是通用版本、HDR 或无法读取 `422`）。转换只读原片，输出 H.264 + AAC 且不超过所选档位的分辨率与 30fps，校验后为 `verified`；watch 约每秒（含启动时）提交，原片仍是入队时的文件且未取消才原子替换并刷新各房间片库。`.mp4` 文件名不变、字幕和弹幕保留；`.webm`／`.m4v` 改为同名 `.mp4`，字幕、弹幕、房间当前片与记忆片随之改名，旧名不再可用。失败、取消（含 `verified` 后）、原片被删除或已变化时原片和字幕不变、结果被丢弃。`tests/test_universal.py` 经 HTTP、WebSocket 与真实转换子进程验证。
+服务端可把片库原片转为通用版本：`POST /api/library/{name}/universal`（`{"quality": "720p" | "1080p"}`）提交后进入与上传共用的转换队列（`queued`／`running`／`verified` 合计最多 3 个，同一部片不能重复提交；影片不存在 `404`，已是通用版本、HDR 或无法读取 `422`）。转换只读原片，输出 H.264 + AAC 且不超过所选档位的分辨率与 30fps，校验后为 `verified`；watch 约每秒（含启动时）提交，原片仍是入队时的文件且未取消才原子替换并刷新各房间片库。`.mp4` 文件名不变、字幕和弹幕保留；`.webm`／`.m4v` 改为同名 `.mp4`，字幕、弹幕、房间当前片与记忆片随之改名，旧名不再可用。正在播放该片的房间先收到 `{"type": "source_replaced", "from": <旧名>, "to": <新名>}`，再收到进度、播放／暂停状态与倍速不变的房间快照；成员即使文件名相同也重新加载视频（字幕、弹幕随之重载），回到快照进度并保持原播放状态。这不是删除路径（不清空、不暂停）；未播放该片的房间只刷新片库。失败、取消（含 `verified` 后）、原片被删除或已变化时原片和字幕不变、结果被丢弃。`tests/test_universal.py` 经 HTTP、双成员 WebSocket 与真实转换子进程验证。`scripts/source_replaced_smoke.py` 用两个独立 Chrome 上下文与现场生成的 VP9 样片，经真实转换子进程验证播放中的 `.mp4` 同名替换、暂停中的 `.webm` 改名后两端都重新加载并回到原进度、播放／暂停状态不变。
 
 片库上传提示说明 MP4 按视频编码分流；双语指南说明 MP4 / M4V / WebM 同一规则：兼容的原样入库，旧编码后台转 H.264，MKV / AVI 中的 SDR HEVC 只换封装，HDR 不自动转换；上传不切换房间片源。
 
@@ -112,6 +113,6 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 “本设备可能无法播放”是浏览器 `MediaCapabilities` 的预判，只用本机 Chrome 与合成样片验证，与 Safari、手机真机的实际播放结果是否一致尚未验收；新上传或改动的影片在首次打开片库时才探测，片库较大时首次加载会等待探测完成。
 
-转为通用版本目前只有服务端接口：放映室还没有提交入口和档位、预计耗时显示，处理面板对 `verified` 只显示原状态名；正在播放的房间在替换后只更新文件名，尚无保持进度的换源事件。改名的目标 `.mp4` 已属于另一部片时不覆盖，任务失败。
+转为通用版本目前只有服务端接口：放映室还没有提交入口和档位、预计耗时显示，处理面板对 `verified` 只显示原状态名。换源续播只用本机 Chrome 与合成短片验证，Safari 与手机未验收；旧客户端不认识 `source_replaced`，`.mp4` 同名替换后不会自动重载。改名的目标 `.mp4` 已属于另一部片时不覆盖，任务失败。
 
 浏览器测试需要可选的 Playwright、Chrome（或已安装的 Chromium）和 ffmpeg；不纳入无浏览器依赖的 unittest 默认命令。390×844／320×568 模拟、偏好模拟及移除可选增强规则的基础 CSS 检查，不构成手机实机或实际无滤镜引擎验收。
