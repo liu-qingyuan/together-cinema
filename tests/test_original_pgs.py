@@ -4,6 +4,7 @@ from aiohttp.test_utils import TestClient,TestServer
 from cinema.server import create_app
 from cinema.subtitles import extract_subtitles,list_subtitles
 from cinema.conversion import conversion_command
+from cinema.playback_policy import Upload,classify
 FIXTURE=Path(__file__).parent/'fixtures/test.sup'
 class PGSHTTPTests(unittest.IsolatedAsyncioTestCase):
  async def test_private_original_track_selection(self):
@@ -23,8 +24,8 @@ class PGSHTTPTests(unittest.IsolatedAsyncioTestCase):
 class HEVCTests(unittest.TestCase):
  def test_hevc_main_preserved(self):
   meta={'streams':[{'index':0,'codec_type':'video','codec_name':'hevc','profile':'Main','pix_fmt':'yuv420p','width':1920,'height':1038,'level':120,'color_transfer':'bt709'},{'index':1,'codec_type':'audio','codec_name':'aac','profile':'LC','channels':2}]}
-  cmd,mode=conversion_command(Path('source.mkv'),Path('output.mp4'),Path('progress'),meta)
-  self.assertEqual(mode,'remux');self.assertEqual(cmd[cmd.index('-c:v')+1],'copy');self.assertEqual(cmd[cmd.index('-tag:v')+1],'hvc1');self.assertIn('-map_chapters',cmd)
+  plan=classify(meta,Upload('source.mkv'));cmd=conversion_command(Path('source.mkv'),Path('output.mp4'),Path('progress'),plan)
+  self.assertEqual(plan.mode,'remux');self.assertEqual(cmd[cmd.index('-c:v')+1],'copy');self.assertEqual(cmd[cmd.index('-tag:v')+1],'hvc1');self.assertIn('-map_chapters',cmd)
 class PGSExtractionTests(unittest.TestCase):
  def test_bitmap_track_survives_background_conversion(self):
   from cinema.conversion import enqueue,work_once,list_jobs

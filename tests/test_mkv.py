@@ -104,6 +104,47 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
                     ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(output)]))['streams']
                 self.assertEqual([s['codec_name'] for s in streams], ['h264', 'aac'])
 
+    async def run_worker(self):
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, '-m', 'cinema.conversion',
+            '--once', '--data-dir', self.tmp.name)
+        self.assertEqual(await process.wait(), 0)
+        return (await (await self.client.get('/api/conversions')).json())['jobs'][0]
+
+    async def test_sdr_hevc_main_mkv_is_remuxed_into_library_as_hevc(self):
+        fixture = Path(self.tmp.name) / 'hevc.mkv'
+        generated = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                                    'testsrc2=size=160x90:rate=10', '-f', 'lavfi', '-i',
+                                    'sine=frequency=440:sample_rate=48000', '-t', '1',
+                                    '-c:v', 'libx265', '-profile:v', 'main', '-pix_fmt', 'yuv420p',
+                                    '-x265-params', 'log-level=error', '-c:a', 'aac', '-y', str(fixture)],
+                                   capture_output=True)
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        await upload(self.client, 'hevc.mkv', fixture.read_bytes())
+        job = await self.run_worker()
+        self.assertEqual(job['status'], 'done', job)
+        self.assertEqual(job['mode'], 'remux')
+        library = await (await self.client.get('/api/library')).json()
+        self.assertEqual([f['name'] for f in library['files']], [job['output']])
+        output = Path(self.tmp.name) / 'media' / job['output']
+        streams = json.loads(subprocess.check_output(
+            ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(output)]))['streams']
+        self.assertEqual([(s['codec_name'], s.get('codec_tag_string')) for s in streams],
+                         [('hevc', 'hvc1'), ('aac', 'mp4a')])
+
+    async def test_hdr_mkv_is_rejected_without_publishing(self):
+        fixture = Path(self.tmp.name) / 'hdr.mkv'
+        generated = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
+                                    'testsrc2=size=160x90:rate=10', '-t', '0.5', '-vf',
+                                    'setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc',
+                                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', str(fixture)], capture_output=True)
+        self.assertEqual(generated.returncode, 0, generated.stderr)
+        await upload(self.client, 'hdr.mkv', fixture.read_bytes())
+        job = await self.run_worker()
+        self.assertEqual(job['status'], 'failed', job)
+        self.assertIn('HDR', job['error'])
+        self.assertEqual((await (await self.client.get('/api/library')).json())['files'], [])
+
     async def test_corrupt_mkv_reports_failure_without_publishing(self):
         submitted = await (await upload(self.client, 'broken.mkv', b'not a real video')).json()
         process = await asyncio.create_subprocess_exec(

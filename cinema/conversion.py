@@ -5,6 +5,7 @@ import secrets
 import subprocess
 import time
 from pathlib import Path
+from . import playback_policy
 from .storage import has_room
 from .subtitles import extract_subtitles, remove_subtitles
 
@@ -46,78 +47,27 @@ def enqueue(data_dir, source, original):
     return job
 
 
-def probe(path):
-    result = subprocess.run(
-        ['ffprobe', '-v', 'error', '-max_alloc', '134217728',
-         '-protocol_whitelist', 'file,pipe', '-show_streams', '-show_format',
-         '-of', 'json', str(path)], capture_output=True, text=True, timeout=45)
-    if result.returncode:
-        raise ValueError('无法识别视频，文件可能损坏或编码不受支持')
-    return json.loads(result.stdout)
-
-
-def mp4_needs_h264(path):
-    """Classify the first non-cover video, not the filename or an audio stream.
-
-    Common modern video remains untouched (HEVC/AV1 support varies by device).
-    Unrecognized legacy codecs and unusual H.264 chroma/bit depths use the worker.
-    Only inspect a local MOV/MP4 container; do not read external track references.
-    """
-    try:
-        result = subprocess.run(
-            ['ffprobe', '-v', 'error', '-max_alloc', '33554432', '-protocol_whitelist', 'file',
-             '-f', 'mov', '-enable_drefs', '0', '-max_streams', '64',
-             '-probesize', '4194304', '-analyzeduration', '3000000',
-             '-select_streams', 'V:0', '-show_entries', 'stream=codec_name,pix_fmt',
-             '-of', 'json', str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            timeout=15, check=True)
-        video = json.loads(result.stdout)['streams'][0]
-        codec = video['codec_name']
-    except (subprocess.SubprocessError, ValueError, KeyError, IndexError) as error:
-        raise ValueError('无法识别 MP4 的视频轨道；请检查源文件') from error
-    if codec == 'h264':
-        return video.get('pix_fmt') not in {'yuv420p', 'yuvj420p'}
-    return codec not in {'hevc', 'av1', 'vp8', 'vp9'}
-
-
-def conversion_command(source, output, progress, metadata):
-    videos = [s for s in metadata['streams'] if s['codec_type'] == 'video'
-              and not s.get('disposition', {}).get('attached_pic')]
-    audio = [s for s in metadata['streams'] if s['codec_type'] == 'audio']
-    if not videos:
-        raise ValueError('视频中没有可播放的视频轨道')
-    v = videos[0]
-    if v.get('color_transfer') in ('smpte2084', 'arib-std-b67'):
-        raise ValueError('HDR 视频暂不自动转换，请先在电脑上转换为 SDR 视频')
-    copy_video = (v.get('codec_name') == 'h264' and v.get('pix_fmt') == 'yuv420p'
-                  and v.get('profile') in ('Constrained Baseline', 'Baseline', 'Main', 'High')
-                  and v.get('width', 0) <= 1920 and v.get('height', 0) <= 1080
-                  and v.get('level', 99) <= 42)
-    hevc_copy = (v.get('codec_name') == 'hevc' and v.get('profile') == 'Main'
-                 and v.get('pix_fmt') == 'yuv420p' and v.get('width', 0) <= 1920
-                 and v.get('height', 0) <= 1080)
-    copy_video = copy_video or hevc_copy
-    copy_audio = (not audio or (audio[0].get('codec_name') == 'aac'
-                               and audio[0].get('profile') == 'LC'
-                               and audio[0].get('channels', 0) <= 2))
-    mode = 'transcode' if not copy_video else ('remux' if copy_audio else 'audio')
+def conversion_command(source, output, progress, plan):
+    """Assemble the FFmpeg command that carries out a playback-policy Plan into an MP4."""
     command = ['ffmpeg', '-v', 'error', '-nostdin', '-xerror', '-max_alloc', '134217728',
                '-threads', '1', '-filter_threads', '1', '-protocol_whitelist', 'file,pipe', '-i', str(source),
-               '-map', '0:' + str(v['index']), '-map_metadata', '-1', '-map_chapters', '-1', '-sn']
-    if audio:
-        command += ['-map', '0:' + str(audio[0]['index'])]
-    if copy_video:
-        command += ['-c:v', 'copy']
-        if hevc_copy:
-            command += ['-tag:v', 'hvc1']
-    else:
+               '-map', '0:' + str(plan.video['index']), '-map_metadata', '-1', '-map_chapters', '-1', '-sn']
+    if plan.audio:
+        command += ['-map', '0:' + str(plan.audio['index'])]
+    if plan.mode == 'transcode':
+        level = '3.1' if plan.max_height <= 720 else '4.0'
         command += ['-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast', '-crf', '23',
-                    '-profile:v', 'high', '-level:v', '3.1', '-r', '30',
-                    '-vf', "scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p"]
-    if audio:
-        command += ['-c:a', 'copy'] if copy_audio else ['-c:a', 'aac', '-ac', '2', '-b:a', '128k']
+                    '-profile:v', 'high', '-level:v', level, '-r', str(plan.max_fps),
+                    '-vf', f"scale=w='min({plan.max_width},iw)':h='min({plan.max_height},ih)'"
+                           ":force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p"]
+    else:
+        command += ['-c:v', 'copy']
+        if plan.video['codec_name'] == 'hevc':
+            command += ['-tag:v', 'hvc1']
+    if plan.audio:
+        command += ['-c:a', 'copy'] if plan.copy_audio else ['-c:a', 'aac', '-ac', '2', '-b:a', '128k']
     command += ['-movflags', '+faststart', '-progress', str(progress), '-nostats', '-y', str(output)]
-    return command, mode
+    return command
 
 
 def process_job(data_dir, job, reserve):
@@ -140,11 +90,12 @@ def process_job(data_dir, job, reserve):
             raise ValueError('上传的源文件不存在')
         if not has_room(data_dir, 0, reserve):
             raise ValueError('可用空间不足，已保留系统磁盘余量')
-        metadata = probe(source)
+        metadata = playback_policy.read(source)
         stem = Path(job['name']).stem.replace('\\', '_').encode('utf-8')[:160].decode('utf-8', errors='ignore')
         output_name = job['id'] + '-' + stem + '.mp4'
-        command, mode = conversion_command(source, temporary, progress, metadata)
-        job.update(mode=mode, output=output_name)
+        plan = playback_policy.classify(metadata, playback_policy.Upload(job['name']))
+        command = conversion_command(source, temporary, progress, plan)
+        job.update(mode=plan.mode, output=output_name)
         write_job(data_dir, job)
         duration = float(metadata.get('format', {}).get('duration', 0) or 0)
         with error_log.open('wb') as errors:
@@ -167,10 +118,7 @@ def process_job(data_dir, job, reserve):
             raise ValueError('转码失败，文件可能损坏或编码不受支持；可清理任务后重新上传')
         if cancel.exists():
             raise InterruptedError('已取消处理，并清理服务器上的源文件')
-        result = probe(temporary)
-        video = next((s for s in result['streams'] if s['codec_type'] == 'video'), {})
-        if video.get('codec_name') != 'h264' or temporary.stat().st_size == 0:
-            raise ValueError('输出文件检查失败，没有加入片库')
+        playback_policy.verify(playback_policy.read(temporary), plan)
         remove_subtitles(data_dir, output_name)
         subtitle_manifest = extract_subtitles(data_dir, source, output_name, metadata)
         if cancel.exists():

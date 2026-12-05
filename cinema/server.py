@@ -15,7 +15,8 @@ from pathlib import Path
 
 from aiohttp import ClientError, WSMsgType, web
 from .parallel_upload import ParallelUploads
-from .conversion import CONVERSION_EXTENSIONS, enqueue, list_jobs, mp4_needs_h264
+from . import playback_policy
+from .conversion import CONVERSION_EXTENSIONS, enqueue, list_jobs
 from .danmaku import DanmakuStore
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
@@ -412,13 +413,16 @@ def create_app(data_dir=None, password=None, secure=None):
             raise web.HTTPConflict(text='已有 3 个待处理任务，请等待处理完成')
 
     async def publish_upload(temporary, original, total):
-        ext = Path(original).suffix.lower()
-        convert = ext in CONVERSION_EXTENSIONS
-        if ext == '.mp4':
+        convert = Path(original).suffix.lower() in CONVERSION_EXTENSIONS
+        if not convert:
             try:
-                convert = await asyncio.to_thread(mp4_needs_h264, temporary)
+                metadata = await asyncio.to_thread(playback_policy.read, temporary)
             except ValueError as error:
                 raise web.HTTPUnprocessableEntity(text=str(error), headers={'X-Cinema-Error': 'mp4_video_invalid'}) from error
+            try:
+                convert = playback_policy.classify(metadata, playback_policy.Upload(original)).mode != 'keep'
+            except playback_policy.Rejected as error:
+                raise web.HTTPUnprocessableEntity(text=str(error)) from error
         name = secrets.token_hex(4) + '-' + original
         if convert:
             check_conversion_capacity()

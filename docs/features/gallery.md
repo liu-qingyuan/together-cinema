@@ -40,7 +40,7 @@
     "scripts/runtime_layout_smoke.py",
     "scripts/decode_notice_smoke.py"
   ],
-  "fingerprint": "sha256:00a122a20fb2e1ad02b76d03ef747c68470c7d62871e5d7f1e23d25eca0b5e9b"
+  "fingerprint": "sha256:cd6c59e592a8f78eac6af8ecdf2a10f10102878abf0bef461a205ba86ded29f0"
 }
 ---
 
@@ -95,7 +95,7 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 本设备无法解码正在播放的视频时（`error` 事件、元数据加载后 `videoWidth` 为 0，或开始播放约 3 秒后解码帧仍为 0），播放器上显示说明原因的提示层，而不是无说明的黑屏；本地片与网络片源都适用，网络片源的网络错误提示加载失败，换片或片源被移除时提示层清除。`scripts/decode_notice_smoke.py` 用本机 Chrome 与现场生成的 MPEG-4 Part 2 样片（带音轨时只有声音、无音轨时触发 `error`）验证提示层出现、H.264 样片不出现；解码帧为 0 的情形没有真实样片，以替换帧计数模拟，Safari 与手机未验收。
 
-片库上传提示与双语指南说明 MP4 按视频编码分流：兼容的原样入库，旧编码后台转 H.264；上传不切换房间片源。
+片库上传提示说明 MP4 按视频编码分流；双语指南说明 MP4 / M4V / WebM 同一规则：兼容的原样入库，旧编码后台转 H.264，MKV / AVI 中的 SDR HEVC 只换封装，HDR 不自动转换；上传不切换房间片源。
 
 ## 限制与剩余
 

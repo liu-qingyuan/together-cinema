@@ -1,14 +1,25 @@
 import asyncio
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 
-from cinema.conversion import probe, work_once
+from cinema.conversion import work_once
+from cinema.playback_policy import read
 from cinema.server import create_app
 from tests.media_fixture import mp4
 from tests.upload_client import upload
+
+
+def clip(codec, container):
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "clip"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=96x64:r=12", "-t", "0.5",
+                        "-pix_fmt", "yuv420p", "-c:v", codec, "-f", container, str(path)], check=True)
+        return path.read_bytes()
 
 
 class MP4Intake(unittest.IsolatedAsyncioTestCase):
@@ -33,10 +44,33 @@ class MP4Intake(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(old_files, set((self.root / "media").iterdir()))
         await asyncio.to_thread(work_once, self.root, 0)
         result, = set((self.root / "media").iterdir()) - old_files
-        streams = probe(result)["streams"]
+        streams = read(result)["streams"]
         self.assertEqual([s["codec_name"] for s in streams], ["h264", "aac"])
         self.assertEqual(streams[0]["pix_fmt"], "yuv420p")
         self.assertFalse(list((self.root / "incoming").iterdir()))
+
+    async def test_m4v_and_webm_follow_the_mp4_rules(self):
+        cases = [("kept.m4v", "libx264", "mp4", 201), ("legacy.m4v", "mpeg4", "mp4", 202),
+                 ("kept.webm", "libvpx-vp9", "webm", 201), ("legacy.webm", "mpeg4", "matroska", 202)]
+        for name, codec, container, status in cases:
+            with self.subTest(name=name):
+                data = clip(codec, container)
+                r = await upload(self.client, name, data)
+                self.assertEqual(r.status, status, await r.text())
+                if status == 201:
+                    self.assertEqual((self.root / "media" / (await r.json())["name"]).read_bytes(), data)
+                    continue
+                job = await r.json()
+                process = await asyncio.create_subprocess_exec(
+                    sys.executable, "-m", "cinema.conversion", "--once", "--data-dir", str(self.root))
+                self.assertEqual(await process.wait(), 0)
+                jobs = (await (await self.client.get("/api/conversions")).json())["jobs"]
+                done = next(j for j in jobs if j["id"] == job["id"])
+                self.assertEqual((done["status"], done["mode"]), ("done", "transcode"), done)
+                library = [f["name"] for f in (await (await self.client.get("/api/library")).json())["files"]]
+                self.assertIn(done["output"], library)
+                streams = read(self.root / "media" / done["output"])["streams"]
+                self.assertEqual(streams[0]["codec_name"], "h264")
 
     async def test_conversion_leaves_active_playback_running(self):
         playing = (await (await upload(self.client, "playing.mp4", mp4())).json())["name"]
