@@ -160,6 +160,11 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(name=name):
                 response = await upload(self.client, name, clip(muxer, '-c:v', 'mpeg4', audio='aac'))
                 await self.assert_rejected(response, 'upload_needs_reencode')
+        # Browsers rarely decode 10-bit H.264, unlike 10-bit HEVC.
+        for name, muxer in [('hi10.mkv', 'matroska'), ('hi10.mp4', 'mp4')]:
+            with self.subTest(name=name):
+                film = clip(muxer, '-c:v', 'libx264', '-pix_fmt', 'yuv420p10le', audio='aac')
+                await self.assert_rejected(await upload(self.client, name, film), 'upload_needs_reencode')
 
     async def test_hdr_mkv_is_rejected_at_upload(self):
         hdr = clip('matroska', '-vf', 'setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc',

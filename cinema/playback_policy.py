@@ -13,6 +13,9 @@ from pathlib import Path
 # Upload extensions the library serves as uploaded, with the ffprobe container family the
 # content must actually be; everything else becomes MP4.
 KEPT_CONTAINERS = {'.mp4': 'mov,mp4', '.m4v': 'mov,mp4', '.webm': 'matroska'}
+# ffprobe names Matroska and WebM alike; a `.webm` is WebM only when it holds WebM codecs.
+WEBM_VIDEO = {'vp8', 'vp9', 'av1'}
+WEBM_AUDIO = {'opus', 'vorbis'}
 ORIGINAL_VIDEO = {'hevc', 'av1', 'vp8', 'vp9'}
 HDR_TRANSFERS = {'smpte2084', 'arib-std-b67'}
 CONVERT_LOCALLY = '请在电脑上转成 H.264 MP4 后重新上传，方法见使用指南'
@@ -76,17 +79,20 @@ def read(path):
 def classify(metadata, upload):
     """Return the Plan for an Upload, or raise Rejected with the reason.
 
-    Original video is H.264 4:2:0, HEVC, AV1, VP8 or VP9 at any resolution and bit depth.
-    An upload named MP4/M4V/WebM whose content really is that container keeps such video
-    as uploaded. Anything else (MKV, AVI, renamed files) with original video is remuxed into
+    Original video is 8-bit H.264 4:2:0 (browsers rarely decode 10-bit H.264), or HEVC, AV1,
+    VP8 or VP9 at any resolution and bit depth. An upload named MP4/M4V/WebM whose content
+    really is that container (WebM: only WebM codecs) keeps such video as uploaded. Anything else (MKV, AVI, renamed files) with original video is remuxed into
     MP4, converting only audio that is not AAC-LC stereo; other video and HDR that would
     need remuxing are rejected, because the server never re-encodes video.
     """
     video, audio = _video(metadata), _audio(metadata)
     if not _original_video(video):
         raise Rejected('upload_needs_reencode', '这个视频的编码需要重新编码才能播放，服务器不转码；' + CONVERT_LOCALLY)
-    kept = KEPT_CONTAINERS.get(Path(upload.name).suffix.lower())
-    if kept and metadata['format']['format_name'].startswith(kept):
+    suffix = Path(upload.name).suffix.lower()
+    kept = KEPT_CONTAINERS.get(suffix)
+    if (kept and metadata['format']['format_name'].startswith(kept)
+            and (suffix != '.webm' or video['codec_name'] in WEBM_VIDEO
+                 and (audio is None or audio['codec_name'] in WEBM_AUDIO))):
         return Plan('keep', video, audio, True)
     if video.get('color_transfer') in HDR_TRANSFERS:
         raise Rejected('upload_hdr', 'HDR 视频换封装后可能无法正确播放，服务器不转码；' + CONVERT_LOCALLY)

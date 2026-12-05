@@ -542,7 +542,7 @@ video.addEventListener('loadedmetadata',()=>{if(video.videoWidth===0)showDecodeN
 // Browsers that cannot decode the video track often play its sound over a black picture without any error.
 let frameCheck=0;
 // A hidden tab may suspend video decoding, so zero frames only count while visible.
-function checkFrames(){clearTimeout(frameCheck);if(document.hidden)return;const source=video.currentSrc;frameCheck=setTimeout(()=>{if(video.currentSrc===source&&!video.paused&&video.getVideoPlaybackQuality().totalVideoFrames===0)showDecodeNotice()},3000)}
+function checkFrames(){clearTimeout(frameCheck);if(document.hidden)return;const source=video.currentSrc,start=video.currentTime;frameCheck=setTimeout(()=>{if(video.currentSrc===source&&!video.paused&&video.currentTime>start&&video.getVideoPlaybackQuality().totalVideoFrames===0)showDecodeNotice()},3000)}
 video.addEventListener('playing',checkFrames);document.addEventListener('visibilitychange',checkFrames);
 video.addEventListener('play',control);video.addEventListener('pause',control);video.addEventListener('seeked',control);video.addEventListener('ended',control);video.addEventListener('error',()=>{if(selected?.startsWith('net:')&&video.error.code===MediaError.MEDIA_ERR_NETWORK)showPlaybackNotice('network.loadFailed');else showDecodeNotice()});
 setInterval(()=>{if(isHost()&&selected&&video.readyState>=1&&Date.now()>suppressUntil)control();else send({type:'ping'})},2000);

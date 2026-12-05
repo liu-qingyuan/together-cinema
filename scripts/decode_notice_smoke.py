@@ -55,13 +55,15 @@ UI = {
 }
 
 
-async def open_room(browser, server, errors, init_script=None, locale='zh-CN'):
+async def open_room(browser, server, errors, init_script=None, locale='zh-CN', room='DEC21', hold=None):
     context = await browser.new_context(locale=locale)
     if init_script:
         await context.add_init_script(init_script)
+    if hold:
+        await context.route(*hold)
     page = await context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
-    await page.goto(str(server.make_url('/?room=DEC21')))
+    await page.goto(str(server.make_url('/?room=' + room)))
     await expect(page.locator('#connection')).to_contain_text(UI[locale]['online'])
     await page.locator('#roomLabel').click()  # Real audio activation.
     await page.get_by_role('tab', name=UI[locale]['library'], exact=True).click()
@@ -192,6 +194,31 @@ async def run(args):
                     evidence['background-tab-h264'] = await page.locator('#video').evaluate(
                         "v=>({paused:v.paused,frames:v.getVideoPlaybackQuality().totalVideoFrames,notice:false})")
                     await page.context.close()
+
+                    # A member back from a background tab while the playing film still buffers:
+                    # no frames yet is not a decode failure. The member's film bytes are held.
+                    host = await open_room(browser, server, errors, room='DEC22')
+                    await choose(host, 'decodable-h264.mp4')
+                    await play(host)
+                    held = asyncio.Event()
+
+                    async def hold(route):
+                        await held.wait()
+                        await route.continue_()
+                    page = await open_room(browser, server, errors, BACKGROUND + 'window.pageHidden=true;',
+                                           room='DEC22', hold=('**/media/decodable-h264.mp4', hold))
+                    overlay = page.locator('#playbackNotice')
+                    await page.wait_for_function("!document.querySelector('#video').paused")
+                    await page.evaluate('setPageHidden(false)')
+                    await page.wait_for_timeout(4500)
+                    await expect(overlay).to_be_hidden()
+                    held.set()
+                    before = await page.locator('#video').evaluate('v=>v.currentTime')
+                    await page.wait_for_function("t=>document.querySelector('#video').currentTime>t+2", arg=before)
+                    await expect(overlay).to_be_hidden()
+                    evidence['buffering-after-background-h264'] = {'notice': False}
+                    await page.context.close()
+                    await host.context.close()
                     assert not errors, errors
                     result = {'chrome': browser.version, 'samples': evidence, 'browser_errors': errors,
                               'not_verified': ['real files that play with zero decoded frames',

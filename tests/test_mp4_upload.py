@@ -51,6 +51,20 @@ class MP4Intake(unittest.IsolatedAsyncioTestCase):
                 else:
                     await self.assert_rejected(r, "upload_needs_reencode")
 
+    async def test_mkv_named_webm_is_remuxed_instead_of_kept(self):
+        # ffprobe names Matroska and WebM alike, so only WebM codecs make a `.webm` a WebM.
+        real = clip("webm", "-c:v", "libvpx-vp9", audio="libopus")
+        r = await upload(self.client, "real.webm", real)
+        self.assertEqual(r.status, 201, await r.text())
+        self.assertEqual((self.root / "media" / (await r.json())["name"]).read_bytes(), real)
+
+        r = await upload(self.client, "renamed.webm", clip(*H264_MKV, audio="aac"))
+        self.assertEqual(r.status, 202, await r.text())
+        await asyncio.to_thread(work_once, self.root, 0)
+        job = (await (await self.client.get("/api/conversions")).json())["jobs"][0]
+        self.assertEqual((job["status"], job["mode"]), ("done", "remux"), job)
+        self.assertTrue(job["output"].endswith(".mp4"), job)
+
     async def test_conversion_leaves_active_playback_running(self):
         playing = (await (await upload(self.client, "playing.mp4", mp4())).json())["name"]
         async with self.client.ws_connect("/ws?room=TEST") as ws:
