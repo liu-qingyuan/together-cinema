@@ -8,7 +8,10 @@ from pathlib import Path
 
 from aiohttp.test_utils import TestClient, TestServer
 from cinema.server import create_app
+from tests.media_fixture import av1_args, clip
 from tests.upload_client import upload
+
+H264_MKV = ('matroska', '-c:v', 'libx264', '-pix_fmt', 'yuv420p')
 
 
 class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
@@ -23,7 +26,7 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         self.tmp.cleanup()
 
     async def test_mkv_is_queued_and_not_exposed_before_conversion(self):
-        response = await upload(self.client, 'movie.mkv', b'pending-mkv-data')
+        response = await upload(self.client, 'movie.mkv', clip(*H264_MKV))
         self.assertEqual(response.status, 202)
         job = await response.json()
         self.assertEqual(job['status'], 'queued')
@@ -33,13 +36,8 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(library['files'], [])
 
     async def test_conversions_report_progress_without_estimates(self):
-        fixture = Path(self.tmp.name) / 'estimate.mkv'
-        generated = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                                    'testsrc2=size=160x90:rate=10', '-t', '1', '-c:v', 'libx264',
-                                    '-pix_fmt', 'yuv420p', '-y', str(fixture)], capture_output=True)
-        self.assertEqual(generated.returncode, 0, generated.stderr)
-        await upload(self.client, 'estimate.mkv', fixture.read_bytes())
-        await upload(self.client, 'queued.mkv', b'pending-mkv-data')
+        await upload(self.client, 'estimate.mkv', clip(*H264_MKV))
+        await upload(self.client, 'queued.mkv', clip(*H264_MKV))
         estimates = {'speeds', 'eta_seconds', 'queue_position', 'starts_in_seconds', 'media_duration',
                      'started_at', 'finished_at', 'speed', 'kind', 'quality'}
         for statuses in (['queued', 'queued'], ['queued', 'done']):
@@ -59,15 +57,12 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get('/media/.partial.processing.mp4')).status, 404)
 
     async def test_cancel_queued_mkv_cleans_only_its_source(self):
-        job = await (await upload(self.client, 'cancel.mkv', b'pending-data')).json()
+        job = await (await upload(self.client, 'cancel.mkv', clip(*H264_MKV))).json()
         sentinel = Path(self.tmp.name) / 'incoming' / 'keep.txt'
         sentinel.write_text('keep')
         response = await self.client.post('/api/conversions/' + job['id'] + '/cancel')
         self.assertEqual(response.status, 202)
-        process = await asyncio.create_subprocess_exec(
-            sys.executable, '-m', 'cinema.conversion',
-            '--once', '--data-dir', self.tmp.name)
-        self.assertEqual(await process.wait(), 0)
+        await self.run_worker()
         jobs = await (await self.client.get('/api/conversions')).json()
         self.assertEqual(jobs['jobs'][0]['status'], 'cancelled')
         self.assertEqual(sentinel.read_text(), 'keep')
@@ -99,29 +94,27 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([s['codec_name'] for s in streams], ['h264', 'aac'])
         self.assertFalse((Path(self.tmp.name) / 'incoming' / (job['id'] + '.mkv')).exists())
 
-    async def test_remux_and_video_transcode_paths(self):
-        for codec, mode in [('libx264', 'remux'), ('mpeg4', 'transcode')]:
-            with self.subTest(codec=codec):
-                fixture = Path(self.tmp.name) / (codec + '.mkv')
-                command = ['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                           'testsrc2=size=160x90:rate=10', '-f', 'lavfi', '-i',
-                           'sine=frequency=440:sample_rate=48000', '-t', '1',
-                           '-c:v', codec, '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-y', str(fixture)]
-                result = subprocess.run(command, capture_output=True)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                submitted = await (await upload(self.client, codec + '.mkv', fixture.read_bytes())).json()
-                process = await asyncio.create_subprocess_exec(
-                    sys.executable, '-m', 'cinema.conversion',
-                    '--once', '--data-dir', self.tmp.name)
-                self.assertEqual(await process.wait(), 0)
+    async def test_original_video_in_mkv_is_only_remuxed(self):
+        hevc = ('-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', 'log-level=error')
+        cases = [('h264', 'yuv420p', '96x64', ('-c:v', 'libx264', '-pix_fmt', 'yuv420p')),
+                 ('hevc', 'yuv420p10le', '96x64', hevc + ('-pix_fmt', 'yuv420p10le')),
+                 ('hevc', 'yuv420p', '3840x2160', hevc + ('-pix_fmt', 'yuv420p')),
+                 ('av1', 'yuv420p', '128x96', av1_args() + ('-pix_fmt', 'yuv420p'))]
+        for codec, pix_fmt, size, args in cases:
+            with self.subTest(codec=codec, pix_fmt=pix_fmt, size=size):
+                response = await upload(self.client, codec + '.mkv', clip('matroska', *args, size=size, audio='aac'))
+                self.assertEqual(response.status, 202, await response.text())
+                submitted = await response.json()
+                await self.run_worker()
                 jobs = await (await self.client.get('/api/conversions')).json()
                 job = next(j for j in jobs['jobs'] if j['id'] == submitted['id'])
-                self.assertEqual(job['status'], 'done', job)
-                self.assertEqual(job['mode'], mode)
+                self.assertEqual((job['status'], job['mode']), ('done', 'remux'), job)
                 output = Path(self.tmp.name) / 'media' / job['output']
-                streams = json.loads(subprocess.check_output(
+                video, audio = json.loads(subprocess.check_output(
                     ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(output)]))['streams']
-                self.assertEqual([s['codec_name'] for s in streams], ['h264', 'aac'])
+                self.assertEqual((video['codec_name'], video['pix_fmt'], f"{video['width']}x{video['height']}"),
+                                 (codec, pix_fmt, size))
+                self.assertEqual(audio['codec_name'], 'aac')
 
     async def run_worker(self):
         process = await asyncio.create_subprocess_exec(
@@ -151,50 +144,30 @@ class MkvUploadTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(s['codec_name'], s.get('codec_tag_string')) for s in streams],
                          [('hevc', 'hvc1'), ('aac', 'mp4a')])
 
-    async def test_hdr_mkv_is_rejected_without_publishing(self):
-        fixture = Path(self.tmp.name) / 'hdr.mkv'
-        generated = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                                    'testsrc2=size=160x90:rate=10', '-t', '0.5', '-vf',
-                                    'setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc',
-                                    '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-y', str(fixture)], capture_output=True)
-        self.assertEqual(generated.returncode, 0, generated.stderr)
-        await upload(self.client, 'hdr.mkv', fixture.read_bytes())
-        job = await self.run_worker()
-        self.assertEqual(job['status'], 'failed', job)
-        self.assertIn('HDR', job['error'])
-        self.assertEqual((await (await self.client.get('/api/library')).json())['files'], [])
+    async def assert_rejected(self, response, code):
+        self.assertEqual(response.status, 422, await response.text())
+        self.assertEqual(response.headers.get('X-Cinema-Error'), code)
+        self.assertIn('H.264 MP4', await response.text())
+        self.assertEqual((await (await self.client.get('/api/conversions')).json())['jobs'], [])
+        root = Path(self.tmp.name)
+        self.assertEqual(list(root.glob('incoming/*')), [])
+        self.assertEqual(list(root.glob('media/*')) + list(root.glob('media/.*')), [])
 
-    async def test_corrupt_mkv_reports_failure_without_publishing(self):
-        submitted = await (await upload(self.client, 'broken.mkv', b'not a real video')).json()
-        process = await asyncio.create_subprocess_exec(
-            sys.executable, '-m', 'cinema.conversion',
-            '--once', '--data-dir', self.tmp.name)
-        self.assertEqual(await process.wait(), 0)
-        jobs = await (await self.client.get('/api/conversions')).json()
-        self.assertEqual(jobs['jobs'][0]['status'], 'failed')
-        library = await (await self.client.get('/api/library')).json()
-        self.assertEqual(library['files'], [])
-        self.assertEqual((await self.client.post('/api/conversions/' + submitted['id'] + '/cancel')).status, 202)
+    async def test_video_that_needs_reencoding_is_rejected_at_upload(self):
+        for name, muxer in [('legacy.mkv', 'matroska'), ('legacy.avi', 'avi'), ('legacy.mp4', 'mp4')]:
+            with self.subTest(name=name):
+                response = await upload(self.client, name, clip(muxer, '-c:v', 'mpeg4', audio='aac'))
+                await self.assert_rejected(response, 'upload_needs_reencode')
 
-    async def test_portrait_transcode_respects_720p_height_limit(self):
-        fixture = Path(self.tmp.name) / 'portrait.mkv'
-        generated = subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i',
-                                    'color=size=720x1280:rate=5', '-t', '0.2',
-                                    '-c:v', 'mpeg4', '-y', str(fixture)], capture_output=True)
-        self.assertEqual(generated.returncode, 0, generated.stderr)
-        submitted = await (await upload(self.client, 'portrait.mkv', fixture.read_bytes())).json()
-        process = await asyncio.create_subprocess_exec(
-            sys.executable, '-m', 'cinema.conversion',
-            '--once', '--data-dir', self.tmp.name)
-        self.assertEqual(await process.wait(), 0)
-        jobs = await (await self.client.get('/api/conversions')).json()
-        job = next(j for j in jobs['jobs'] if j['id'] == submitted['id'])
-        self.assertEqual(job['status'], 'done', job)
-        output = Path(self.tmp.name) / 'media' / job['output']
-        streams = json.loads(subprocess.check_output(
-            ['ffprobe', '-v', 'error', '-show_streams', '-of', 'json', str(output)]))['streams']
-        self.assertLessEqual(streams[0]['width'], 1280)
-        self.assertLessEqual(streams[0]['height'], 720)
+    async def test_hdr_mkv_is_rejected_at_upload(self):
+        hdr = clip('matroska', '-vf', 'setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc',
+                   '-c:v', 'libx264', '-pix_fmt', 'yuv420p')
+        await self.assert_rejected(await upload(self.client, 'hdr.mkv', hdr), 'upload_hdr')
+
+    async def test_unreadable_file_is_rejected_at_upload(self):
+        for name in ['broken.mkv', 'broken.avi', 'broken.mp4']:
+            with self.subTest(name=name):
+                await self.assert_rejected(await upload(self.client, name, b'not a real video'), 'upload_unreadable')
 
 
 if __name__ == '__main__':

@@ -408,18 +408,14 @@ def create_app(data_dir=None, password=None, secure=None):
             raise web.HTTPConflict(text='已有 3 个待处理任务，请等待处理完成')
 
     async def publish_upload(temporary, original, total):
-        convert = Path(original).suffix.lower() in CONVERSION_EXTENSIONS
-        if not convert:
-            try:
-                metadata = await asyncio.to_thread(playback_policy.read, temporary)
-            except ValueError as error:
-                raise web.HTTPUnprocessableEntity(text=str(error), headers={'X-Cinema-Error': 'mp4_video_invalid'}) from error
-            try:
-                convert = playback_policy.classify(metadata, playback_policy.Upload(original)).mode != 'keep'
-            except playback_policy.Rejected as error:
-                raise web.HTTPUnprocessableEntity(text=str(error)) from error
+        try:
+            metadata = await asyncio.to_thread(playback_policy.read, temporary)
+            plan = playback_policy.classify(metadata, playback_policy.Upload(original))
+        except playback_policy.Rejected as error:
+            # The caller's upload session removes the temporary file; no job is created.
+            raise web.HTTPUnprocessableEntity(text=str(error), headers={'X-Cinema-Error': error.code}) from error
         name = secrets.token_hex(4) + '-' + original
-        if convert:
+        if plan.mode != 'keep':
             check_conversion_capacity()
             if not has_room(media, total * 1.25, reserve):
                 raise web.HTTPInsufficientStorage(text='空间不足：视频处理需同时容纳原文件和输出文件，并保留 2 GiB')

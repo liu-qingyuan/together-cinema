@@ -10,18 +10,23 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-# Quality tiers for transcoding: maximum width, height and frame rate.
-QUALITIES = {'720p': (1280, 720, 30), '1080p': (1920, 1080, 30)}
-DEFAULT_QUALITY = '720p'
-
-# Upload containers the library serves as uploaded; others always become MP4.
-KEPT_CONTAINERS = {'.mp4', '.m4v', '.webm'}
+# Upload extensions the library serves as uploaded, with the ffprobe container family the
+# content must actually be; everything else becomes MP4.
+KEPT_CONTAINERS = {'.mp4': 'mov,mp4', '.m4v': 'mov,mp4', '.webm': 'matroska'}
 ORIGINAL_VIDEO = {'hevc', 'av1', 'vp8', 'vp9'}
 HDR_TRANSFERS = {'smpte2084', 'arib-std-b67'}
+CONVERT_LOCALLY = '请在电脑上转成 H.264 MP4 后重新上传，方法见使用指南'
 
 
 class Rejected(ValueError):
-    """The policy will not process this media; the message is the user-facing reason."""
+    """The policy refuses this upload.
+
+    `code` is the stable reason (`upload_unreadable`, `upload_needs_reencode` or
+    `upload_hdr`); the message is the user-facing Chinese reason.
+    """
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -34,23 +39,20 @@ class Upload:
 class Plan:
     """What to do with a source.
 
-    `mode` is `keep` (publish as uploaded), `remux` (copy streams into MP4),
-    `audio` (copy video, convert audio to AAC) or `transcode` (H.264 + AAC MP4
-    within `max_width` x `max_height` at `max_fps`). `video` / `audio` are the
-    chosen source streams from the metadata (`audio` is None without audio);
-    `copy_audio` is False when the audio must become AAC-LC stereo.
+    `mode` is `keep` (publish as uploaded), `remux` (copy streams into MP4) or
+    `audio` (copy video, convert audio to AAC); video is never re-encoded.
+    `video` / `audio` are the chosen source streams from the metadata (`audio` is
+    None without audio); `copy_audio` is False when the audio must become AAC-LC stereo.
     """
     mode: str
     video: dict
     audio: dict | None
     copy_audio: bool
-    max_width: int | None = None
-    max_height: int | None = None
-    max_fps: int | None = None
 
 
 def read(path):
-    """Return ffprobe streams/format metadata; raise ValueError if it is not readable media.
+    """Return ffprobe streams/format metadata; raise Rejected(`upload_unreadable`) if it is
+    not readable media.
 
     Bounded probe: local files only, limited allocation, streams and probe size, and only
     MP4/MOV, Matroska/WebM and AVI demuxers (detected from content, not the extension;
@@ -63,41 +65,40 @@ def read(path):
          '-show_streams', '-show_format', '-of', 'json', str(path)],
         capture_output=True, text=True, timeout=45)
     if result.returncode:
-        raise ValueError('无法识别视频，文件可能损坏或编码不受支持')
+        raise Rejected('upload_unreadable', '无法读取这个视频文件，可能已损坏或格式不受支持；' + CONVERT_LOCALLY)
     return json.loads(result.stdout)
 
 
 def classify(metadata, upload):
     """Return the Plan for an Upload, or raise Rejected with the reason.
 
-    MP4/M4V/WebM keep H.264 4:2:0 and HEVC/AV1/VP8/VP9 originals as uploaded; MKV/AVI
-    (and anything not kept) remux universal H.264 or SDR HEVC Main up to 1080p, otherwise
-    transcode at 720p. HDR is never processed automatically.
+    Original video is H.264 4:2:0, HEVC, AV1, VP8 or VP9 at any resolution and bit depth.
+    An upload named MP4/M4V/WebM whose content really is that container keeps such video
+    as uploaded. Anything else (MKV, AVI, renamed files) with original video is remuxed into
+    MP4, converting only audio that is not AAC-LC stereo; other video and HDR that would
+    need remuxing are rejected, because the server never re-encodes video.
     """
     video, audio = _video(metadata), _audio(metadata)
-    if Path(upload.name).suffix.lower() in KEPT_CONTAINERS and _original_video(video):
+    if not _original_video(video):
+        raise Rejected('upload_needs_reencode', '这个视频的编码需要重新编码才能播放，服务器不转码；' + CONVERT_LOCALLY)
+    kept = KEPT_CONTAINERS.get(Path(upload.name).suffix.lower())
+    if kept and metadata['format']['format_name'].startswith(kept):
         return Plan('keep', video, audio, True)
     if video.get('color_transfer') in HDR_TRANSFERS:
-        raise Rejected('HDR 视频暂不自动转换，请先在电脑上转换为 SDR 视频')
+        raise Rejected('upload_hdr', 'HDR 视频换封装后可能无法正确播放，服务器不转码；' + CONVERT_LOCALLY)
     copy_audio = _universal_audio(audio)
-    if not (_universal_video(video) or _hevc_main(video)):
-        return Plan('transcode', video, audio, copy_audio, *QUALITIES[DEFAULT_QUALITY])
     return Plan('remux' if copy_audio else 'audio', video, audio, copy_audio)
 
 
 def verify(output, plan):
-    """Raise Rejected unless the produced MP4 metadata matches what `plan` promised,
-    including its size and frame-rate limits when the plan has them."""
+    """Raise ValueError unless the produced MP4 metadata has the codecs `plan` promised."""
     video, audio = _video(output), _audio(output)
-    expected_video = 'h264' if plan.mode == 'transcode' else plan.video['codec_name']
-    ok = video.get('codec_name') == expected_video
+    ok = video.get('codec_name') == plan.video['codec_name']
     if plan.audio:
         expected_audio = plan.audio['codec_name'] if plan.copy_audio else 'aac'
         ok = ok and audio is not None and audio.get('codec_name') == expected_audio
-    if plan.max_width:
-        ok = ok and _within(video, plan.max_width, plan.max_height, plan.max_fps)
     if not ok:
-        raise Rejected('输出文件检查失败，没有加入片库')
+        raise ValueError('输出文件检查失败，没有加入片库')
 
 
 def describe(metadata):
@@ -135,7 +136,7 @@ def _video(metadata):
     videos = [s for s in metadata['streams'] if s['codec_type'] == 'video'
               and not s.get('disposition', {}).get('attached_pic')]
     if not videos:
-        raise Rejected('视频中没有可播放的视频轨道')
+        raise Rejected('upload_unreadable', '视频中没有可播放的视频轨道；' + CONVERT_LOCALLY)
     return videos[0]
 
 
@@ -149,26 +150,11 @@ def _original_video(v):
     return v['codec_name'] in ORIGINAL_VIDEO
 
 
-def _universal_video(v):
-    return (v['codec_name'] == 'h264' and v.get('pix_fmt') == 'yuv420p'
-            and v.get('profile') in ('Constrained Baseline', 'Baseline', 'Main', 'High')
-            and v.get('width', 0) <= 1920 and v.get('height', 0) <= 1080 and v.get('level', 99) <= 42)
-
-
-def _hevc_main(v):
-    return (v['codec_name'] == 'hevc' and v.get('profile') == 'Main' and v.get('pix_fmt') == 'yuv420p'
-            and v.get('width', 0) <= 1920 and v.get('height', 0) <= 1080)
-
-
 def _framerate(v):
     rate = v.get('avg_frame_rate', '0/0')
     if rate.endswith('/0'):
         rate = v.get('r_frame_rate', '0/1')
     return Fraction(rate)
-
-
-def _within(v, max_width, max_height, max_fps):
-    return v['width'] <= max_width and v['height'] <= max_height and _framerate(v) <= max_fps
 
 
 def _universal_audio(a):
