@@ -38,9 +38,12 @@
     "scripts/gallery_smoke.py",
     "scripts/gallery_visual_smoke.py",
     "scripts/runtime_layout_smoke.py",
-    "scripts/decode_notice_smoke.py"
+    "scripts/decode_notice_smoke.py",
+    "cinema/library.py",
+    "tests/test_library_format.py",
+    "scripts/library_format_smoke.py"
   ],
-  "fingerprint": "sha256:cd6c59e592a8f78eac6af8ecdf2a10f10102878abf0bef461a205ba86ded29f0"
+  "fingerprint": "sha256:6a9d8405a020020bab40ca30fe12486a583e01751acfc9798362b3b944187177"
 }
 ---
 
@@ -95,6 +98,8 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 本设备无法解码正在播放的视频时（`error` 事件、元数据加载后 `videoWidth` 为 0，或开始播放约 3 秒后解码帧仍为 0），播放器上显示说明原因的提示层，而不是无说明的黑屏；本地片与网络片源都适用，网络片源的网络错误提示加载失败，换片或片源被移除时提示层清除。`scripts/decode_notice_smoke.py` 用本机 Chrome 与现场生成的 MPEG-4 Part 2 样片（带音轨时只有声音、无音轨时触发 `error`）验证提示层出现、H.264 样片不出现；解码帧为 0 的情形没有真实样片，以替换帧计数模拟，Safari 与手机未验收。
 
+放映室片库每部片的小字为“大小 · 格式标签”（如 `12.3 MiB · H.265 · 1080p · AAC`）。格式来自 watch 进程内的片库模块：经播放兼容策略在后台线程逐个探测，按文件名、大小和修改时间缓存在内存，不新增持久化文件；`/api/library` 条目的 `format` 给出标签、浏览器媒体类型、尺寸、帧率、码率、片长和是否通用版本。浏览器用 `MediaCapabilities.decodingInfo()`（`type: 'file'`）在本机判断，不支持时在条目下加“本设备可能无法播放”，API 不可用时退回 `canPlayType`；判断只在本机使用，不上报，条目不新增按钮。无法读取的文件 `format` 为 `null`，条目照常列出、只显示大小。`scripts/library_format_smoke.py` 用本机 Chrome、现场生成的 H.264 与 MPEG-4 Part 2 样片和一个损坏文件，验证标签、标记、`null` 条目以及去掉 `MediaCapabilities` 后的退回路径。
+
 片库上传提示说明 MP4 按视频编码分流；双语指南说明 MP4 / M4V / WebM 同一规则：兼容的原样入库，旧编码后台转 H.264，MKV / AVI 中的 SDR HEVC 只换封装，HDR 不自动转换；上传不切换房间片源。
 
 ## 限制与剩余
@@ -102,5 +107,7 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 语言只维护简中和英文，不提供站点级设置或翻译用户内容。浏览器／系统自有的文件选择、权限弹窗和原生校验提示仍由浏览器语言决定；旧服务器或未知错误的原始详情不保证译文。语言浏览器验收使用本机 Chrome 和合成媒体，不代表外网 provider、生产部署或手机实机验证。手机顶部使用 Chrome 视口与触摸模拟验证，不代表 iOS／Android 真机验收。
 
 展厅顶部两预设按钮仍只影响当前页预览；刷新恢复全站选择。共享封面写入仅限当前活动房间连接，不是管理员或个人封面账户。封面切换不向已打开的访客页面推送；需要刷新。自定义图不保留动画，不提供裁切编辑器或原图公开下载。两种正式素材与响应式构图已提供，但真机美术与实际不支持滤镜的引擎验收仍待人工补齐；本机历史配对 iPhone 当前不可用，因此 #4 保持 open。片库权限仍是受信任好友共享模型；房间码不是密码，也不是房间间的媒体隔离。片单在打开展厅时读取，不实时刷新。
+
+“本设备可能无法播放”是浏览器 `MediaCapabilities` 的预判，只用本机 Chrome 与合成样片验证，与 Safari、手机真机的实际播放结果是否一致尚未验收；新上传或改动的影片在首次打开片库时才探测，片库较大时首次加载会等待探测完成。
 
 浏览器测试需要可选的 Playwright、Chrome（或已安装的 Chromium）和 ffmpeg；不纳入无浏览器依赖的 unittest 默认命令。390×844／320×568 模拟、偏好模拟及移除可选增强规则的基础 CSS 检查，不构成手机实机或实际无滤镜引擎验收。

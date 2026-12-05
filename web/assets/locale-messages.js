@@ -210,6 +210,7 @@ globalThis.CinemaMessages = {
   "library.deleteLabel": {"zh-CN":"删除影片 {name}","en":"Delete film {name}"},
   "library.deleteConfirm": {"zh-CN":"删除《{name}》？\n将永久删除服务器上的影片，电脑上的原件不会被删除。","en":"Delete “{name}”?\nThis permanently deletes the server copy, not the original on your computer."},
   "library.deleted": {"zh-CN":"已删除影片：{name}","en":"Film deleted: {name}"},
+  "library.mayNotPlay": {"zh-CN":"本设备可能无法播放","en":"May not play on this device"},
   "library.empty": {"zh-CN":"还没有视频，先上传一个吧。","en":"No films yet. Upload one to get started."},
   "network.title": {"zh-CN":"网络视频 · 直连 / 中转","en":"Online video · Direct / Relay"},
   "network.url": {"zh-CN":"视频网页或 HTTPS 媒体地址","en":"Video webpage or HTTPS media URL"},

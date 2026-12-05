@@ -100,6 +100,8 @@
 .social-panel .voice-settings {margin-top:12px}
 .social-panel .voice-settings .tool-body label:first-child {margin-top:0}
 .social-panel .voice-person,.social-panel .movie {border-radius: 14px}
+.movie small.playback-risk {margin-top:3px;color:#a12d38}
+html[data-appearance=night] .movie small.playback-risk {color:#ffa6ac}
 #app .scroll-note[href="#together"] {
   width: fit-content; max-width: 100%; min-height: 44px; margin: 24px auto;
   padding: 10px 18px; border-radius: 999px; background: var(--surface);

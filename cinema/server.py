@@ -20,12 +20,12 @@ from .conversion import CONVERSION_EXTENSIONS, enqueue, list_jobs
 from .danmaku import DanmakuStore
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
+from .library import EXTENSIONS, Library
 from .external_media import ExternalMedia
 from .storage import free_bytes, has_room
 from .subtitles import list_subtitles, subtitle_path, remove_subtitles
 
 WEB_DIR = Path(__file__).resolve().parent.parent / 'web'
-EXTENSIONS = {'.mp4', '.m4v', '.webm'}
 RATES = (.5, .75, 1, 1.25, 1.5, 2)
 
 
@@ -210,14 +210,10 @@ def create_app(data_dir=None, password=None, secure=None):
         raise ValueError('UPLOAD_HTTP1_PORT must be an unprivileged TCP port')
     parallel_uploads = ParallelUploads(media, max_upload, reserve)
     covers = SharedCovers(data_dir, reserve)
-
-    def files():
-        return {p.name: p for p in media.iterdir()
-                if p.is_file() and not p.is_symlink() and not p.name.startswith('.')
-                and p.suffix.lower() in EXTENSIONS}
+    films = Library(media)
 
     def available():
-        return set(files()) | {'net:'+key for key in network.sources}
+        return set(films.files()) | {'net:'+key for key in network.sources}
 
     def signed(expiry):
         value = str(expiry)
@@ -347,14 +343,13 @@ def create_app(data_dir=None, password=None, secure=None):
             await room.broadcast()
 
     async def library(request):
-        return web.json_response({'files': [{'name': n, 'bytes': p.stat().st_size}
-                                           for n, p in sorted(files().items())],
+        return web.json_response({'files': await films.entries(),
                                   'free_bytes': free_bytes(media), 'reserve_bytes': reserve},
                                  headers={'Cache-Control': 'no-store'})
 
     async def stream(request):
         name = request.match_info['name']
-        p = files().get(name)
+        p = films.files().get(name)
         if p is None:
             raise web.HTTPNotFound()
         return web.FileResponse(p, headers={'Cache-Control': 'private, no-store',
@@ -362,13 +357,13 @@ def create_app(data_dir=None, password=None, secure=None):
 
     async def subtitle_list(request):
         name = request.match_info['name']
-        if name not in files():
+        if name not in films.files():
             raise web.HTTPNotFound(text='影片不存在')
         return web.json_response(list_subtitles(data_dir, name), headers={'Cache-Control': 'no-store'})
 
     async def subtitle_track(request):
         name = request.match_info['name']
-        if name not in files():
+        if name not in films.files():
             raise web.HTTPNotFound()
         path = subtitle_path(data_dir, name, request.match_info['track'])
         if path is None or path.suffix != '.' + request.match_info['extension']:
@@ -386,7 +381,7 @@ def create_app(data_dir=None, password=None, secure=None):
 
     async def delete_video(request):
         name = request.match_info['name']
-        path = files().get(name)
+        path = films.files().get(name)
         if path is None:
             raise web.HTTPNotFound(text='影片不存在或已经删除')
         try:
@@ -693,6 +688,7 @@ def create_app(data_dir=None, password=None, secure=None):
             await network.close()
 
     app.cleanup_ctx.append(parallel_uploads.lifecycle)
+    app.cleanup_ctx.append(films.lifecycle)
     app.cleanup_ctx.append(network_lifecycle)
     app.cleanup_ctx.append(boost_watchdog)
     app.router.add_get('/', index)
