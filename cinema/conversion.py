@@ -155,7 +155,7 @@ def conversion_command(source, output, progress, plan):
     if plan.mode == 'transcode':
         level = '3.1' if plan.max_height <= 720 else '4.0'
         command += ['-c:v', 'libx264', '-threads', '1', '-preset', 'veryfast', '-crf', '23',
-                    '-profile:v', 'high', '-level:v', level, '-r', str(plan.max_fps),
+                    '-profile:v', 'high', '-level:v', level, '-fpsmax', str(plan.max_fps),
                     '-vf', f"scale=w='min({plan.max_width},iw)':h='min({plan.max_height},ih)'"
                            ":force_original_aspect_ratio=decrease:force_divisible_by=2,format=yuv420p"]
     else:

@@ -5,7 +5,7 @@
     "tests/test_interactive.py",
     "tests/test_universal.py"
   ],
-  "fingerprint": "sha256:4345e19d66e32b2a3ab7a1cca59133ec37b5ed30713753d3664709bc052a659c"
+  "fingerprint": "sha256:a3230e380b8daebf63092143443f18f0640079f7da9f3aa1171978e10deeab99"
 }
 ---
 

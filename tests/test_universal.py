@@ -187,6 +187,7 @@ class UniversalVersion(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((video['codec_name'], audio['codec_name']), ('h264', 'aac'))
         self.assertLessEqual(video['width'], 1280)
         self.assertLessEqual(video['height'], 720)
+        self.assertEqual(video['avg_frame_rate'], '10/1')  # 30fps is a ceiling, not a target
         self.assertEqual((await (await self.client.get(f'/api/subtitles/{name}')).json())['tracks'], tracks)
         self.assertEqual([c['text'] for c in (await self.danmaku(name))[1]], ['还在吗'])
         self.assertEqual(sorted(p.name for p in self.media.iterdir()), [name])
