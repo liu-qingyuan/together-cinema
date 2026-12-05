@@ -40,8 +40,8 @@ services:
       RESERVE_BYTES: ${RESERVE_BYTES:-2147483648}
     depends_on:
       watch: {condition: service_healthy}
-    mem_limit: 384m
-    cpus: 0.25
+    mem_limit: ${CONVERTER_MEMORY:-384m}
+    cpus: ${CONVERTER_CPUS:-0.25}
     pids_limit: 64
   extractor:
     profiles: [network]

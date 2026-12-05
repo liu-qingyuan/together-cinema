@@ -75,6 +75,8 @@ ENV
   mv ".env.tmp.$$" .env
  fi
  chmod 600 .env
+ grep -q '^CONVERTER_MEMORY=' .env || set_value CONVERTER_MEMORY 384m
+ grep -q '^CONVERTER_CPUS=' .env || set_value CONVERTER_CPUS 0.25
  signing=$(get_value WATCH_PASSWORD); site=$(get_value SITE_PASSWORD)
  case "$signing:$site" in *CHANGE_ME*) fail 'Replace example secrets, or remove an unused example .env and rerun';; esac
  [ "${#signing}" -ge 32 ] && [ "$signing" != CHANGE_ME ] || fail 'WATCH_PASSWORD must be a unique secret, at least32 characters'
