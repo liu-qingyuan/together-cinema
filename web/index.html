@@ -132,7 +132,7 @@ body[data-view=entering] #gallery .login{display:block;max-width:420px;min-heigh
  </section></div>
  <div class="room-floor"><div class="room-content">
  <div class="grid room-grid"><section id="player">
-  <div class="screen" id="videoStage"><div id="artMount"></div><video id="video" playsinline preload="metadata" controlslist="noremoteplayback" disablepictureinpicture disableremoteplayback></video><div id="danmakuLayer" aria-hidden="true"></div><div id="boostBadge" data-i18n="player.boost" hidden>2× 同步快进</div><div id="empty" class="empty"><span data-i18n-html="player.empty">故事开始前，<br>先在这里相遇。</span><button id="chooseTonight" type="button" data-i18n="player.choose">打开片库 · 选择今晚的故事 ↗</button><b class="hero-seal" data-i18n="player.seal">不远千里 · 同看一幕</b></div></div>
+  <div class="screen" id="videoStage"><div id="artMount"></div><video id="video" playsinline preload="metadata" controlslist="noremoteplayback" disablepictureinpicture disableremoteplayback></video><div id="danmakuLayer" aria-hidden="true"></div><div id="boostBadge" data-i18n="player.boost" hidden>2× 同步快进</div><div id="empty" class="empty"><span data-i18n-html="player.empty">故事开始前，<br>先在这里相遇。</span><button id="chooseTonight" type="button" data-i18n="player.choose">打开片库 · 选择今晚的故事 ↗</button><b class="hero-seal" data-i18n="player.seal">不远千里 · 同看一幕</b></div><div id="playbackNotice" class="playback-notice" role="alert" hidden><span id="playbackNoticeText"></span></div></div>
   <section class="playback-info" aria-labelledby="title">
    <div class="playback-heading"><div class="now-playing"><h1 class="title" id="title" data-i18n="player.noFilm">还没有选择影片</h1><span id="hostHint" class="muted" data-i18n="player.hostControls">房主控制同步进度</span></div>
     <div class="room-link"><span id="roomLinkState" role="status" data-i18n="connection.connecting">连接中</span><button id="retry" type="button" hidden data-i18n="connection.retry" data-i18n-aria-label="connection.retryLabel" aria-label="重新连接放映室">重连</button></div></div>
@@ -413,8 +413,9 @@ async function hlsConstructor(){
  if(!hlsLibrary)hlsLibrary=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/assets/hls-1.7.4.js';script.onload=()=>resolve(window.Hls);script.onerror=()=>{script.remove();hlsLibrary=null;reject(L.failure('network.hlsFailed'))};document.head.append(script)});
  return hlsLibrary;
 }
+function showPlaybackNotice(key){L.text($('playbackNoticeText'),m(key));$('playbackNotice').hidden=false}
 async function setPlaybackSource(file){
- clearNetworkPlayback();const generation=networkGeneration;
+ clearNetworkPlayback();$('playbackNotice').hidden=true;const generation=networkGeneration;
  if(!file.startsWith('net:')){art.url='/media/'+encodeURIComponent(file);video.load();loadSubtitles(file);loadDanmaku(file);return}
  resetMedia();networkAbort=new AbortController();
  try{
@@ -503,7 +504,7 @@ videoStage.addEventListener('viewportchange',()=>stopBoost());
 video.addEventListener('seeked',()=>pgsRenderer?.renderAtTimestamp(video.currentTime));
 function send(data){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data))}
 function control(){if(isHost()&&Date.now()>suppressUntil&&selected)send({type:'control',file:selected,position:video.currentTime||0,paused:video.paused})}
-function apply(s){state=s;renderMembers(s);syncArtSpeed(s);if(holdActive&&(!isHost()||s.paused||s.file!==selected||(s.playback_rate===1&&Date.now()-holdStarted>750)))stopBoost(false);video.playbackRate=holdActive&&Date.now()-holdStarted<750?2:(s.playback_rate||1);updateInteractiveState();if(s.library_version!==undefined&&s.library_version!==libraryVersion){libraryVersion=s.library_version;library().catch(e=>status(L.error(e),true))}ui('connection',m(isHost()?'room.onlineHost':'room.onlineGuest',{count:s.online}));$('claim').disabled=isHost();if(!s.file){if(selected!==null){suppressUntil=Date.now()+700;selected=null;pendingSeek=null;clearNetworkPlayback();clearSubtitles();clearDanmaku();stopBoost(false);video.pause();video.removeAttribute('src');video.load();$('empty').hidden=false;ui('title',m('player.ready'));status(m('player.removed'))}return}const changing=selected!==s.file;if(changing){suppressUntil=Date.now()+700;selected=s.file;$('empty').hidden=true;ui('title',displayName(s.file));pendingSeek=s.position;setPlaybackSource(s.file);library().catch(e=>status(L.error(e),true))}const target=s.position;
+function apply(s){state=s;renderMembers(s);syncArtSpeed(s);if(holdActive&&(!isHost()||s.paused||s.file!==selected||(s.playback_rate===1&&Date.now()-holdStarted>750)))stopBoost(false);video.playbackRate=holdActive&&Date.now()-holdStarted<750?2:(s.playback_rate||1);updateInteractiveState();if(s.library_version!==undefined&&s.library_version!==libraryVersion){libraryVersion=s.library_version;library().catch(e=>status(L.error(e),true))}ui('connection',m(isHost()?'room.onlineHost':'room.onlineGuest',{count:s.online}));$('claim').disabled=isHost();if(!s.file){if(selected!==null){suppressUntil=Date.now()+700;selected=null;pendingSeek=null;clearNetworkPlayback();clearSubtitles();clearDanmaku();stopBoost(false);video.pause();video.removeAttribute('src');video.load();$('playbackNotice').hidden=true;$('empty').hidden=false;ui('title',m('player.ready'));status(m('player.removed'))}return}const changing=selected!==s.file;if(changing){suppressUntil=Date.now()+700;selected=s.file;$('empty').hidden=true;ui('title',displayName(s.file));pendingSeek=s.position;setPlaybackSource(s.file);library().catch(e=>status(L.error(e),true))}const target=s.position;
 if(video.readyState>=1&&(!isHost()||changing)&&Math.abs(video.currentTime-target)>.7){suppressUntil=Date.now()+500;video.currentTime=target}else if(video.readyState<1)pendingSeek=target;
 if(s.paused&&!video.paused){suppressUntil=Date.now()+500;video.pause()}else if(!s.paused&&video.paused){suppressUntil=Date.now()+500;video.play().then(()=>status(m('player.playing'))).catch(()=>status(m('player.enableSound')))}
 if(s.paused)status(m(isHost()?'player.pausedHost':'player.pausedGuest'));}
@@ -528,8 +529,11 @@ async function joinRoom(code){
 $('login').onsubmit=event=>{event.preventDefault();joinRoom($('entryRoomCode').value.trim().toUpperCase())};
 $('logout').onclick=async()=>{leaveVoice();clearNetworkPlayback();loggingOut=true;clearTimeout(reconnectTimer);clearInterval(conversionTimer);if(ws)ws.close();await api('/api/logout',{method:'POST'});location.assign('/')};
 $('claim').onclick=()=>send({type:'claim'});$('retry').onclick=()=>{if(ws)ws.onclose=null;ws?.close();connect()};
-video.addEventListener('loadedmetadata',()=>{if(pendingSeek!==null){suppressUntil=Date.now()+500;video.currentTime=pendingSeek;pendingSeek=null}});
-video.addEventListener('play',control);video.addEventListener('pause',control);video.addEventListener('seeked',control);video.addEventListener('ended',control);video.addEventListener('error',()=>status(m(selected?.startsWith('net:')?'network.loadFailed':'player.decodeFailed'),true));
+video.addEventListener('loadedmetadata',()=>{if(video.videoWidth===0)showPlaybackNotice('player.decodeFailed');if(pendingSeek!==null){suppressUntil=Date.now()+500;video.currentTime=pendingSeek;pendingSeek=null}});
+// Browsers that cannot decode the video track often play its sound over a black picture without any error.
+let frameCheck=0;
+video.addEventListener('playing',()=>{clearTimeout(frameCheck);const source=video.currentSrc;frameCheck=setTimeout(()=>{if(video.currentSrc===source&&!video.paused&&video.getVideoPlaybackQuality().totalVideoFrames===0)showPlaybackNotice('player.decodeFailed')},3000)});
+video.addEventListener('play',control);video.addEventListener('pause',control);video.addEventListener('seeked',control);video.addEventListener('ended',control);video.addEventListener('error',()=>showPlaybackNotice(selected?.startsWith('net:')&&video.error.code===MediaError.MEDIA_ERR_NETWORK?'network.loadFailed':'player.decodeFailed'));
 setInterval(()=>{if(isHost()&&selected&&video.readyState>=1&&Date.now()>suppressUntil)control();else send({type:'ping'})},2000);
 $('upload').onclick=async()=>{
  const file=$('file').files[0];if(!file)return ui('uploadStatus',m('upload.chooseFirst'));
