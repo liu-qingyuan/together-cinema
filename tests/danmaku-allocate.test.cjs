@@ -17,7 +17,7 @@ globalThis.document = {createElement: () => element(),
 const engine = import(pathToFileURL(path.join(__dirname, '../web/assets/danmaku-2.0.10.dom.js')).href);
 
 // A 1000x400 stage playing `comments` (25px high scrolling comments, `extra` adds e.g. `pinned` or
-// `mode`); `options` reach the engine (e.g. `reserve`, or `height` of the stage).
+// `mode`); `options` reach the engine (e.g. `speed`, or `height` of the stage).
 // `step(t)` draws the frame at media time t.
 async function stage(comments, {height = 400, ...options} = {}) {
   const {default: Danmaku} = await engine;
@@ -74,77 +74,68 @@ test('the collision records stay bounded while a dense stream overflows the stag
   assert.deepEqual(ranges, [...ranges].sort((a, b) => a - b), 'records out of order');
 });
 
-// #52: the top `reserve` pixels belong to pinned (member) comments.
+// #60: member (`pinned`) comments are drawn above external ones and share every row with them; with
+// no free row an external scrolling comment is dropped and a member one takes upstream's choice.
 const pinned = {pinned: true};
 
-test('pinned comments take the topmost free rows, then continue below the reserve', async () => {
-  const {danmaku, step} = await stage([[0.01, 200, 25, pinned], [0.01, 200, 25, pinned], [0.01, 200, 25, pinned],
-    [0.01, 200, 25, pinned], [0.01, 200, 25, pinned]], {reserve: 75});
-  step(0.02);
-  assert.deepEqual(danmaku.comments.map(cmt => cmt.y), [0, 25, 50, 75, 100]);
-});
-
-test('other scrolling comments spread below the reserve and leave it empty with no pinned comment', async () => {
-  const rows = [];
-  for (let run = 0; run < 100; run++) {
-    const {danmaku, step} = await stage([[0.01]], {reserve: 75});
-    step(0.02);
-    rows.push(danmaku.comments[0].y);
+test('member and external scrolling comments can both take the first row', async () => {
+  const random = Math.random;
+  try {
+    Math.random = () => 0;
+    for (const extra of [{}, pinned]) {
+      const {danmaku, step} = await stage([[0.01, 200, 25, extra]]);
+      step(0.02);
+      assert.equal(danmaku.comments[0].y, 0, JSON.stringify(extra));
+    }
+  } finally {
+    Math.random = random;
   }
-  assert.ok(rows.every(row => row >= 75 && row + 25 <= 400), rows.join());
-  assert.ok(rows.some(row => row < 200) && rows.some(row => row >= 200), rows.join());
 });
 
-test('top and bottom comments ignore the reserve', async () => {
-  const {danmaku, step} = await stage([[0.01, 200, 25, {mode: 'top'}], [0.01, 200, 25, {mode: 'bottom'}]],
-    {reserve: 75});
-  step(0.02);
-  assert.deepEqual(danmaku.comments.map(cmt => [cmt.mode, cmt.y]), [['top', 0], ['bottom', 375]]);
-});
-
-test('below a full stage other scrolling comments stay under the reserve', async () => {
+test('on a full stage an external scrolling comment is dropped and a member one takes upstream\'s row', async () => {
   const comments = [];
-  for (let n = 0; n < 40; n++) comments.push([0.01]);
-  const {danmaku, step} = await stage(comments, {reserve: 75});
+  // 15 rows of 25px fill the 400px stage: a free row ends above its last pixel
+  for (let n = 0; n < 15; n++) comments.push([0.01]);
+  comments.push([0.01], [0.01, 200, 25, pinned], [0.01], [0.01, 200, 25, pinned], [0.01]);
+  const {danmaku, step} = await stage(comments);
   step(0.02);
-  assert.ok(danmaku.comments.every(cmt => cmt.y >= 75 && cmt.y + 25 <= 400), danmaku.comments.map(cmt => cmt.y).join());
+  const running = danmaku._.runningList;
+  assert.equal(running.length, 17);
+  assert.equal(running.filter(cmt => cmt.pinned).length, 2);
+  assert.equal(danmaku._.stage.children.length, 17, 'a dropped comment left its node on the stage');
+  assert.ok(running.every(cmt => danmaku._.stage.children.includes(cmt.node)));
+  assert.equal(danmaku._.space.rtl.length, 17 + 2, 'a dropped comment took a row record');
+  const rows = running.filter(cmt => !cmt.pinned).map(cmt => cmt.y).sort((a, b) => a - b);
+  assert.deepEqual(rows, Array.from({length: 15}, (_, n) => n * 25));
+  // upstream: after the last colliding record (range 375, then 400), wrapped by height - 25
+  assert.deepEqual(running.filter(cmt => cmt.pinned).map(cmt => cmt.y), [0, 25]);
 });
 
-test('a stage too short below the reserve draws other scrolling comments on its last row', async () => {
-  const {danmaku, step} = await stage([[0.01], [0.01]], {reserve: 90, height: 100});
+test('top and bottom comments keep upstream\'s rows, also past a full stage', async () => {
+  const comments = [];
+  for (let n = 0; n < 17; n++) comments.push([0.01, 200, 25, {mode: 'top'}], [0.01, 200, 25, {mode: 'bottom'}]);
+  const {danmaku, step} = await stage(comments);
   step(0.02);
-  assert.deepEqual(danmaku.comments.map(cmt => cmt.y), [75, 75]);
+  const rows = mode => danmaku._.runningList.filter(cmt => cmt.mode === mode).map(cmt => cmt.y);
+  const edge = Array.from({length: 16}, (_, n) => n * 25);
+  assert.deepEqual(rows('top'), [...edge.slice(0, 15), 0, 25]);  // upstream wraps by height - 25
+  assert.deepEqual(rows('bottom'), [...edge.map(row => 375 - row), 375]);
+  assert.equal(danmaku._.stage.children.length, 34);
 });
 
-test('a reserve given as a function of the stage height follows a resize', async () => {
-  const reserve = height => (height >= 300 ? 75 : 25);
-  const tall = [], short = [];
-  for (let run = 0; run < 50; run++) {
-    const {danmaku, step} = await stage([[0.01]], {reserve});
-    step(0.02);
-    tall.push(danmaku.comments[0].y);
-    const resized = await stage([[0.01]], {reserve});
-    resized.danmaku.container.offsetHeight = 100;
-    resized.danmaku.resize();
-    resized.step(0.02);
-    short.push(resized.danmaku.comments[0].y);
-  }
-  assert.ok(tall.every(row => row >= 75 && row + 25 <= 400), tall.join());
-  assert.deepEqual([...new Set(short)].sort(), [25, 50], short.join());
-});
-
-test('the collision records stay bounded and ordered with pinned comments and a reserve', async () => {
+test('a dense mix of member and external comments keeps records bounded and no stray node', async () => {
   const rate = 21, seconds = 60, comments = [];
   for (let n = 0; n < rate * seconds; n++) comments.push([n / rate + 0.001, 200, 25, n % 7 ? {} : pinned]);
-  const {danmaku, step} = await stage(comments, {reserve: 75});
-  let longest = 0;
+  const {danmaku, step} = await stage(comments, {speed: 30});  // slow, so the stage stays full
+  let longest = 0, dropped = 0;
   for (let time = 0; time < seconds; time += 1 / 60) {
     step(time);
     longest = Math.max(longest, danmaku._.space.rtl.length);
-    for (const cmt of danmaku._.runningList) {
-      if (!cmt.pinned) assert.ok(cmt.y >= 75, `y ${cmt.y} at ${time}`);
-    }
+    assert.equal(danmaku._.stage.children.length, danmaku._.runningList.length, `stray nodes at ${time}`);
   }
+  dropped = danmaku.comments.filter(cmt => cmt.y === null).length;
+  assert.ok(dropped > 0, 'the stage never filled');
+  assert.ok(danmaku.comments.every(cmt => !cmt.pinned || cmt.y !== null), 'a member comment was dropped');
   assert.ok(longest < 200, `rtl records grew to ${longest}`);
   const ranges = danmaku._.space.rtl.map(cr => cr.range);
   assert.deepEqual(ranges, [...ranges].sort((a, b) => a - b), 'records out of order');

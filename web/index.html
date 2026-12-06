@@ -723,24 +723,22 @@ bindPlayerKeyboard(videoStage);
 let danmakuEngine=null,DanmakuEngine=null,danmakuRows=new Map(),externalRows=[],danmakuFile=null,danmakuGeneration=0,pendingDanmakuText=null;
 function clearDanmaku(){danmakuGeneration++;danmakuEngine?.destroy();danmakuEngine=null;danmakuRows=new Map();externalRows=[];danmakuFile=null;$('danmakuLayer').replaceChildren()}
 const danmakuStyle=color=>({fontSize:danmakuLook('danmakuSize'),fontWeight:'600',color,textShadow:'-1px -1px 2px #000,1px 1px 2px #000'});
-// Member danmaku: rainbow text flowing over a dark fill in a white and dark rectangle, pinned to the
-// layer's top rows (a row is its box: the line plus a 2px border above and below): 3 rows, but no
-// more than a third of the layer's current height, and at least 1.
+// Member danmaku: rainbow text flowing over a dark fill in a white and dark rectangle, on any row like
+// external danmaku but drawn above it; marked `pinned`, the engine never drops it on a full layer.
 const memberLine=()=>Math.round(parseFloat(danmakuLook('danmakuSize'))*1.25);
-const memberReserve=row=>height=>row*Math.max(1,Math.min(3,Math.floor(height/3/row)));
 const RAINBOW='linear-gradient(90deg,#ff5a5a,#ffb347,#fff25a,#5cff8d,#52d6ff,#a47bff,#ff6ad5,#ff5a5a,#ffb347,#fff25a,#5cff8d,#52d6ff,#a47bff,#ff6ad5,#ff5a5a)';
-const memberStyle=()=>({fontSize:danmakuLook('danmakuSize'),fontWeight:'600',lineHeight:memberLine()+'px',padding:'0 6px',border:'2px solid #fff',boxShadow:'0 0 0 1px #000a,inset 0 0 0 1px #000a',color:'transparent',textShadow:'none',backgroundImage:RAINBOW+',linear-gradient(#000a,#000a)',backgroundSize:'200% 100%,auto',backgroundClip:'text,padding-box',webkitBackgroundClip:'text,padding-box',animation:'danmaku-rainbow 3s linear infinite'});
+const memberStyle=()=>({fontSize:danmakuLook('danmakuSize'),fontWeight:'600',lineHeight:memberLine()+'px',padding:'0 6px',border:'2px solid #fff',boxShadow:'0 0 0 1px #000a,inset 0 0 0 1px #000a',color:'transparent',textShadow:'none',backgroundImage:RAINBOW+',linear-gradient(#000a,#000a)',backgroundSize:'200% 100%,auto',backgroundClip:'text,padding-box',webkitBackgroundClip:'text,padding-box',animation:'danmaku-rainbow 3s linear infinite',zIndex:'1'});
 const danmakuComment=row=>({text:row.name?row.name+'：'+row.text:row.text,time:row.time,mode:'rtl',pinned:true,style:memberStyle()});
 // External danmaku positions from /api/external-danmaku; colours keep their source value.
 const externalModes={scroll:'rtl',top:'top',bottom:'bottom'};
 const externalComment=row=>({text:row.text,time:row.time,mode:externalModes[row.mode],style:danmakuStyle(row.color)});
 // One engine draws member danmaku plus, unless switched off on this device, external danmaku.
-function drawDanmaku(){danmakuEngine?.destroy();$('danmakuLayer').replaceChildren();danmakuEngine=new DanmakuEngine({container:$('danmakuLayer'),media:video,comments:[...danmakuRows.values()].map(danmakuComment).concat($('externalDanmakuVisible').checked?externalRows.map(externalComment):[]),speed:danmakuLook('danmakuSpeed'),reserve:memberReserve(memberLine()+4)});if(!$('danmakuVisible').checked)danmakuEngine.hide()}
+function drawDanmaku(){danmakuEngine?.destroy();$('danmakuLayer').replaceChildren();danmakuEngine=new DanmakuEngine({container:$('danmakuLayer'),media:video,comments:[...danmakuRows.values()].map(danmakuComment).concat($('externalDanmakuVisible').checked?externalRows.map(externalComment):[]),speed:danmakuLook('danmakuSpeed')});if(!$('danmakuVisible').checked)danmakuEngine.hide()}
 const fetchExternalDanmaku=name=>api('/api/external-danmaku/'+encodeURIComponent(name)).catch(()=>null);
 // Redraws only when external rows appear or disappear; a failed read is skipped silently.
 function showExternalDanmaku(name,outside,generation){if(!outside||generation!==danmakuGeneration||selected!==name)return;$('externalDanmakuToggle').hidden=!outside.enabled;const drawn=externalRows.length;externalRows=outside.comments||[];if(danmakuEngine&&(drawn||externalRows.length)&&$('externalDanmakuVisible').checked)drawDanmaku()}
 async function reloadExternalDanmaku(name){const generation=danmakuGeneration;showExternalDanmaku(name,await fetchExternalDanmaku(name),generation)}
-async function loadDanmaku(name){clearDanmaku();danmakuFile=name;const generation=danmakuGeneration;const external=fetchExternalDanmaku(name);try{const [{default:Danmaku},data]=await Promise.all([import('/assets/danmaku-2.0.10.dom.js?v=4'),api('/api/danmaku/'+encodeURIComponent(name)+'?room='+encodeURIComponent(roomCode))]);if(generation!==danmakuGeneration||selected!==name)return;DanmakuEngine=Danmaku;for(const row of data.comments)if(!danmakuRows.has(row.id))danmakuRows.set(row.id,row);drawDanmaku()}catch(e){if(generation===danmakuGeneration)status(m('danmaku.failed',{error:L.error(e)}),true);return}
+async function loadDanmaku(name){clearDanmaku();danmakuFile=name;const generation=danmakuGeneration;const external=fetchExternalDanmaku(name);try{const [{default:Danmaku},data]=await Promise.all([import('/assets/danmaku-2.0.10.dom.js?v=5'),api('/api/danmaku/'+encodeURIComponent(name)+'?room='+encodeURIComponent(roomCode))]);if(generation!==danmakuGeneration||selected!==name)return;DanmakuEngine=Danmaku;for(const row of data.comments)if(!danmakuRows.has(row.id))danmakuRows.set(row.id,row);drawDanmaku()}catch(e){if(generation===danmakuGeneration)status(m('danmaku.failed',{error:L.error(e)}),true);return}
  showExternalDanmaku(name,await external,generation)}
 // Matches of the film this room shows changed (here or in another room): reload its external danmaku.
 function externalDanmakuChanged(file){if(file!==selected||file!==danmakuFile)return;reloadExternalDanmaku(file);refreshMatch();library().catch(e=>status(L.error(e),true))}
