@@ -167,6 +167,7 @@ async def run(args):
                     await expect(host.locator('html')).to_have_attribute('lang', 'en')
                     await host.locator('details.network-video summary').click()
                     await host.get_by_role('textbox', name='Video webpage or HTTPS media URL', exact=True).fill('https://media.example/clips')
+                    await expect(host.get_by_role('combobox', name='Online playback mode', exact=True)).to_have_value('direct')
                     await host.get_by_role('combobox', name='Online playback mode', exact=True).select_option('direct')
                     await host.get_by_role('button', name='Find videos', exact=True).click()
                     await expect(host.locator('#networkResults button')).to_have_count(2)
