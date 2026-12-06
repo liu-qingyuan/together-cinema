@@ -3,7 +3,7 @@
 Requires optional Playwright + local Chrome and ffmpeg. Starts a loopback-only app with
 a temporary generated film and the local fake danmu_api of tests/fake_danmu_api.py; never
 reads a deployment, a personal library or a real danmaku source. Checks in Chrome that
-external danmaku is drawn over member danmaku with its colour and top / bottom position,
+external danmaku is drawn with member danmaku with its colour and top / bottom position,
 that the "external danmaku" switch hides only external danmaku, the Chinese and English
 copy, and that nothing appears (and danmu_api sees no request) when it is not configured.
 A member danmaku sent from the page shows as "nickname：text" with the sender's room nickname,
@@ -779,8 +779,12 @@ async def space_key(browser, server, errors):
     # pauses, nothing is sent, and the host's next sync (every 2 s) plays it again.
     async def guest_pause(press):
         await guest.bring_to_front()
+        # The host's next sync can play the film again before a poll sees it paused, so wait for the
+        # pause event rather than for a paused film.
+        await guest.evaluate("""() => { window.guestPaused = false;
+          document.querySelector('#video').addEventListener('pause', () => { guestPaused = true; }, {once: true}); }""")
         await press()
-        await guest.wait_for_function(PAUSED)
+        await guest.wait_for_function('guestPaused')
         await host.wait_for_timeout(300)
         assert not await host.evaluate(PAUSED), 'a member who is not the host paused the room'
         await guest.wait_for_function(f'!{PAUSED}', timeout=5000)
