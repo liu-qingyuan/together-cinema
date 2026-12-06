@@ -649,7 +649,8 @@ def create_app(data_dir=None, password=None, secure=None):
                                 raise ValueError('请先选择正在观看的影片')
                             if now - last_comment.get(peer, -1000) < 1.0:
                                 raise ValueError('弹幕发送太快，每秒最多一条')
-                            comment = comments.add(name, data.get('text'), room.snapshot()['position'], room.code)
+                            comment = comments.add(name, data.get('text'), room.snapshot()['position'], room.code,
+                                                   room.members[peer]['name'])
                             last_comment[peer] = now
                             await room.event(dict(type='danmaku', file=name, comment=comment, sender=peer))
                         except ValueError as error:

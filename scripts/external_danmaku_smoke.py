@@ -6,6 +6,8 @@ reads a deployment, a personal library or a real danmaku source. Checks in Chrom
 external danmaku is drawn over member danmaku with its colour and top / bottom position,
 that the "external danmaku" switch hides only external danmaku, the Chinese and English
 copy, and that nothing appears (and danmu_api sees no request) when it is not configured.
+A member danmaku sent from the page shows as "nickname：text" with the sender's room nickname,
+while member danmaku saved before nicknames (#51) shows its text alone.
 For manual matching (#42) it checks the "unmatched" mark of a film the fake cannot match,
 that searching and choosing an episode in the library tool draws its external danmaku at
 once for the member who chose and for another member of the room, and that clearing the
@@ -56,6 +58,7 @@ UNMATCHED = 'b2c3d4e5-狂飙 第5集.mp4'  # the fake has no automatic match for
 QQ = 'https://v.qq.com/x/cover/mzc002007knmh3g/i0045u918s5.html'
 IQIYI = 'https://www.iqiyi.com/v_27d5ltb7u58.html'
 ROOM = 'EXT40'
+NICKNAME = '放映员'
 # Each kind repeats every half second, so some of each is always on screen while playing.
 EXTERNAL = {'scroll': (1, 16711680, '外部滚动红', 'rgb(255, 0, 0)'),
             'top': (5, 65280, '外部顶部绿', 'rgb(0, 255, 0)'),
@@ -533,7 +536,8 @@ async def run(args):
             browser = await playwright.chromium.launch(channel='chrome')
             try:
                 async with TestServer(apps['enabled'], host='127.0.0.1') as server:
-                    page = await open_room(browser, server, errors)
+                    page = await open_room(browser, server, errors,
+                                           init_script=f"localStorage.setItem('watchNickname', '{NICKNAME}')")
                     toggle = page.locator('#externalDanmakuToggle')
                     await expect(toggle).to_be_visible()
                     await expect(toggle).to_have_text(UI['zh-CN']['toggle'])
@@ -566,6 +570,17 @@ async def run(args):
                     assert samples['bottom']['bottom'] > .75, samples
                     assert not await drawn(page, '["'), 'mode 7 danmaku was drawn'
                     evidence['overlay'] = {'member': member, **samples}
+
+                    # #51: a newly sent member danmaku shows its sender's room nickname; the saved
+                    # ones from before nicknames show only their text.
+                    await page.get_by_role('textbox', name='弹幕内容', exact=True).fill('新成员弹幕')
+                    await page.get_by_role('button', name='发送弹幕', exact=True).click()
+                    await wait_drawn(page, f'{NICKNAME}：新成员弹幕')
+                    sent = (await drawn(page, f'{NICKNAME}：'))[0]
+                    assert sent['text'] == f'{NICKNAME}：新成员弹幕', sent
+                    legacy = await drawn(page, '成员弹幕')
+                    assert legacy and all(re.fullmatch(r'成员弹幕\d+', row['text']) for row in legacy), legacy
+                    evidence['member_nickname'] = {'sent': sent['text'], 'legacy': legacy[0]['text']}
                     if args.artifacts:
                         await page.locator('#videoStage').screenshot(path=args.artifacts / 'external-danmaku.png')
 

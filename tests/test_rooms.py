@@ -42,6 +42,13 @@ class RoomCommunication(Rooms):
  async def test_room_danmaku_legacy_and_delete(self):
   from cinema.danmaku import DanmakuStore
   store=DanmakuStore(self.data);store.add('fixture.mp4','legacy',1);store.add('fixture.mp4','AB only',2,'AB');self.assertEqual(store.list('fixture.mp4')[0]['text'],'legacy');self.assertEqual(store.list('fixture.mp4','AB')[0]['text'],'AB only');self.assertEqual(store.list('fixture.mp4','CD'),[]);store.remove('fixture.mp4');self.assertFalse(store.list('fixture.mp4'));self.assertFalse(store.list('fixture.mp4','AB'))
+ async def test_room_danmaku_carries_sender_room_nickname(self):
+  (self.data/'media/fixture.mp4').write_bytes(b'fixture');a,_,_=await self.connect('AB');b,_,_=await self.connect('AB')
+  await a.send_json({'type':'control','file':'fixture.mp4','position':3,'paused':True});await self.event(a,'state');await self.event(b,'state')
+  await b.send_json({'type':'danmaku','file':'fixture.mp4','text':'hi','name':'Impostor'});ea=await self.event(a,'danmaku');eb=await self.event(b,'danmaku')
+  self.assertEqual(ea,eb);self.assertEqual(ea['comment']['name'],'Tester')
+  history=await(await self.client.get('/api/danmaku/fixture.mp4?room=AB')).json();self.assertEqual(history['comments'],[ea['comment']])
+  await a.close();await b.close()
  async def test_room_file_delete_clears_all_rooms(self):
   (self.data/'media/fixture.mp4').write_bytes(b'fixture');a,_,_=await self.connect('AB');b,_,_=await self.connect('CD')
   for w in [a,b]:await w.send_json({'type':'control','file':'fixture.mp4','position':3,'paused':True});await self.event(w,'state')

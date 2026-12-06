@@ -21,6 +21,23 @@ class DanmakuPersistenceTests(unittest.TestCase):
    for text in ['', ' '*5, 'x'*121, 2]:
     with self.assertRaises(ValueError):store.add('clip.mp4',text,1)
    store.remove('clip.mp4');self.assertEqual(store.list('clip.mp4'),[])
+ def test_sender_nickname_saved_and_old_tables_migrated_in_place(self):
+  import sqlite3,tempfile
+  from contextlib import closing
+  from pathlib import Path
+  from cinema.danmaku import DanmakuStore
+  with tempfile.TemporaryDirectory() as tmp:
+   with closing(sqlite3.connect(Path(tmp)/'danmaku.sqlite3')) as db,db:
+    db.execute('CREATE TABLE comments (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL, time REAL NOT NULL, text TEXT NOT NULL)')
+    db.execute('CREATE TABLE room_comments (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, file TEXT NOT NULL, time REAL NOT NULL, text TEXT NOT NULL)')
+    db.execute("INSERT INTO comments(file,time,text) VALUES('clip.mp4',1.5,'旧默认')")
+    db.execute("INSERT INTO room_comments(room,file,time,text) VALUES('AB','clip.mp4',2.5,'旧房间')")
+   store=DanmakuStore(Path(tmp))
+   self.assertEqual(store.list('clip.mp4'),[dict(id=1,time=1.5,text='旧默认',name='')])
+   self.assertEqual(store.list('clip.mp4','AB'),[dict(id=1,time=2.5,text='旧房间',name='')])
+   for room in ['01','AB']:
+    row=store.add('clip.mp4','新的',9,room,'小明')
+    self.assertEqual(row['name'],'小明');self.assertEqual(DanmakuStore(Path(tmp)).list('clip.mp4',room)[-1],row)
 
 class InteractiveWebSocketTests(unittest.IsolatedAsyncioTestCase):
  async def asyncSetUp(self):
@@ -50,7 +67,7 @@ class InteractiveWebSocketTests(unittest.IsolatedAsyncioTestCase):
  async def test_private_persisted_broadcast_plaintext_rate_limit_and_delete(self):
   self.assertEqual((await self.client.get('/api/danmaku/clip.mp4')).status,401)
   a,b,_,_=await self.peers();await self.control(a,b);text='<img src=x onerror=alert(1)> 你好'
-  await b.send_json({'type':'danmaku','file':'clip.mp4','text':text});ea,eb=await a.receive_json(),await b.receive_json();self.assertEqual(ea,eb);self.assertEqual(ea['type'],'danmaku');self.assertEqual(ea['comment']['text'],text);self.assertGreaterEqual(ea['comment']['time'],3)
+  await b.send_json({'type':'danmaku','file':'clip.mp4','text':text,'name':'冒充'});ea,eb=await a.receive_json(),await b.receive_json();self.assertEqual(ea,eb);self.assertEqual(ea['type'],'danmaku');self.assertEqual(ea['comment']['text'],text);self.assertEqual(ea['comment']['name'],'朋友');self.assertGreaterEqual(ea['comment']['time'],3)
   history=await self.client.get('/api/danmaku/clip.mp4');self.assertEqual(history.status,200);self.assertEqual((await history.json())['comments'],[ea['comment']])
   await b.send_json({'type':'danmaku','file':'clip.mp4','text':'too fast'});self.assertEqual((await b.receive_json())['type'],'error')
   self.assertEqual((await self.client.get('/api/danmaku/missing.mp4')).status,404)
