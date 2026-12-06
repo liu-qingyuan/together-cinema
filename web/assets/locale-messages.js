@@ -179,7 +179,7 @@ globalThis.CinemaMessages = {
   "source.le": {"zh-CN":"乐视视频","en":"LeTV"},
   "source.360": {"zh-CN":"360","en":"360"},
   "source.douban": {"zh-CN":"豆瓣","en":"Douban"},
-  "danmaku.externalShow": {"zh-CN":"显示外部弹幕","en":"Show external timed comments"},
+  "danmaku.externalShow": {"zh-CN":"显示外部弹幕","en":"Show external comments"},
   "danmaku.settings": {"zh-CN":"弹幕","en":"Timed comments"},
   "danmaku.size": {"zh-CN":"字号","en":"Font size"},
   "danmaku.size.small": {"zh-CN":"小","en":"Small"},

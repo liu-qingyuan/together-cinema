@@ -31,7 +31,8 @@ speed 130), that its two switches and the danmaku bar's switches follow each oth
 choosing a font size, display area, opacity and speed changes the drawn danmaku, the layer
 and the engine without pausing the film, that the choices survive a reload, and the English
 copy; without external danmaku the menu has no external switch. With --artifacts it saves the
-open menu of each look.
+open menu of each look. In English (#61), on a computer and a phone, its "show external danmaku" item
+keeps the whole switch inside the menu with an unclipped label; --artifacts saves both menus.
 For the fullscreen button it checks that a computer uses element fullscreen by default and, with
 the player menu's "webpage fullscreen" switch on, fills the window with danmaku drawn and leaves
 on Escape; that an iPhone (simulated by an init script: no element fullscreen, a recording
@@ -73,7 +74,7 @@ EXTERNAL = {'scroll': (1, 16711680, '外部滚动红', 'rgb(255, 0, 0)'),
 UI = {'zh-CN': {'online': '在线', 'library': '片库', 'play': '播放', 'toggle': '外部弹幕', 'label': '显示外部弹幕',
                 'match': '弹幕匹配', 'search': '搜索', 'unmatched': '未匹配弹幕', 'clear': '清除'},
       'en-US': {'online': 'online', 'library': 'Library', 'play': 'Play', 'toggle': 'External',
-                'label': 'Show external timed comments', 'match': 'Comment matching', 'search': 'Search',
+                'label': 'Show external comments', 'match': 'Comment matching', 'search': 'Search',
                 'unmatched': 'No comment match', 'clear': 'Clear', 'cleared': 'Cleared the iQIYI match.'}}
 VISIBLE = """([layer, prefix]) => [...document.querySelectorAll('#danmakuLayer div:not(:has(div))')]
   .filter(node => node.textContent.startsWith(prefix)).map(node => {
@@ -285,7 +286,7 @@ MENU = {'zh-CN': {'menu': '弹幕', 'labels': ['显示弹幕', '显示外部弹�
                   'defaults': ['中', '半屏', '100%', '中'], 'chosen': ['大', '全屏', '50%', '快'],
                   'areas': ['1/4 屏', '半屏', '3/4 屏', '全屏']},
         'en-US': {'menu': 'Timed comments',
-                  'labels': ['Show timed comments', 'Show external timed comments', 'Font size', 'Display area',
+                  'labels': ['Show timed comments', 'Show external comments', 'Font size', 'Display area',
                              'Opacity', 'Scroll speed'],
                   'defaults': ['Medium', 'Half screen', '100%', 'Medium'],
                   'areas': ['Quarter screen', 'Half screen', 'Three-quarter screen', 'Full screen']}}
@@ -441,6 +442,39 @@ async def danmaku_settings(page, look, artifacts):
     panel = await danmaku_menu(page)
     assert await item_texts(panel, [name for name, _ in CHOICES], 'right') == ui['chosen'], look
     return {'defaults': before, 'chosen': after, 'reloaded': reloaded, 'member_rows': {'half': half, 'full': pinned}}
+
+
+# #61: where a danmaku panel item's label and switch sit, against the settings box that clips them.
+ITEM_FIT = """name => {
+  const settings = document.querySelector('.art-settings').getBoundingClientRect();
+  const item = document.querySelector(`.art-settings .art-setting-panel.art-current [data-name="${name}"]`);
+  const text = item.querySelector('.art-setting-item-left-text'), icon = item.querySelector('.art-setting-item-right-icon');
+  const box = node => { const r = node.getBoundingClientRect(); return {left: r.left, right: r.right}; };
+  return {settings: {left: settings.left, right: settings.right}, text: box(text), icon: box(icon),
+          clipped: text.scrollWidth > text.clientWidth, label: text.textContent};
+}"""
+
+
+async def english_external_switch(browser, server, errors, artifacts):
+    """#61: in English, on a computer and a phone, the danmaku panel's "show external danmaku" item
+    keeps its whole switch inside the menu and its label unclipped beside it."""
+    found = {}
+    for viewport, options in VIEWPORTS.items():
+        page = await open_room(browser, server, errors, 'en-US', room=f'ENSW{len(found)}', **options)
+        await play(page, 'en-US')
+        panel = await danmaku_menu(page)
+        await page.wait_for_function("document.querySelector('.art-settings').getAnimations().length === 0")
+        fit = await page.evaluate(ITEM_FIT, 'danmakuExternal')
+        assert fit['label'] == MENU['en-US']['labels'][1], (viewport, fit)
+        assert fit['settings']['left'] <= fit['icon']['left'] and fit['icon']['right'] <= fit['settings']['right'], \
+            (viewport, 'switch cut off', fit)
+        assert not fit['clipped'] and fit['text']['right'] <= fit['icon']['left'], (viewport, 'label clipped', fit)
+        if artifacts:
+            await page.locator('#videoStage').screenshot(path=artifacts / f'{viewport}-en-danmaku-menu.png')
+        await expect(panel.locator('[data-name="danmakuExternal"]')).to_be_visible()
+        found[viewport] = fit
+        await page.context.close()
+    return found
 
 
 # The player menu's "webpage fullscreen" switch: off sends the fullscreen button to the device's own
@@ -647,6 +681,8 @@ async def run(args):
 
                     if args.artifacts:
                         args.artifacts.mkdir(parents=True, exist_ok=True)
+                    evidence['english_external_switch'] = await english_external_switch(browser, server, errors,
+                                                                                        args.artifacts)
                     evidence['fullscreen'] = await fullscreen_choice(browser, server, errors, root / 'enabled',
                                                                      args.artifacts)
                     looks = await in_every_look(browser, server, errors,
