@@ -208,6 +208,7 @@ globalThis.CinemaMessages = {
   "player.closeOtherFullscreen": {"zh-CN":"请先退出当前的其他全屏窗口。","en":"Exit the other fullscreen window first."},
   "player.loadBeforeFullscreen": {"zh-CN":"请先选择影片，等待加载后再进入全屏。","en":"Choose a film and wait for it to load before entering fullscreen."},
   "player.webFullscreen": {"zh-CN":"浏览器未允许系统全屏，已改用保留字幕的网页全屏。","en":"System fullscreen was denied. Using webpage fullscreen with subtitles instead."},
+  "player.webFullscreenMode": {"zh-CN":"网页全屏","en":"Webpage fullscreen"},
   "player.region": {"zh-CN":"视频播放区域，方向键控制进度和音量","en":"Video playback area. Arrow keys control position and volume"},
   "player.speed": {"zh-CN":"同步速度","en":"Synchronized speed"},
   "player.snapshot": {"zh-CN":"截图","en":"Snapshot"},
@@ -414,5 +415,5 @@ globalThis.CinemaMessages = {
   "closing.copy": {"zh-CN":"下次见，也在这一束光里。","en":"See you again, in the same beam of light."},
   "closing.back": {"zh-CN":"回到放映中 ↑","en":"Back to the screening ↑"},
   "footer.title": {"zh-CN":"观看提示","en":"Viewing tips"},
-  "footer.copy": {"zh-CN":"播放时长按画面可同步快进，松开恢复。方向键短按左右跳转5秒、上下调音量；长按右键2倍速，左键连续后退。使用同一个全屏按钮进入或退出；图片字幕与弹幕保留，输入框留在画面外。语音需要麦克风权限，建议佩戴耳机。","en":"Hold the picture during playback to speed up in sync; release to restore speed. Tap Left / Right to skip 5 seconds, Up / Down for volume; hold Right for 2× or Left to rewind repeatedly. The fullscreen button toggles in and out, keeping image subtitles and comments; inputs stay outside. Voice needs microphone permission; headphones recommended."}
+  "footer.copy": {"zh-CN":"播放时长按画面可同步快进，松开恢复。方向键短按左右跳转5秒、上下调音量；长按右键2倍速，左键连续后退。使用同一个全屏按钮进入或退出；图片字幕与弹幕保留，输入框留在画面外。iPhone 默认使用系统全屏，不显示弹幕；在播放器设置中打开“网页全屏”可保留弹幕。语音需要麦克风权限，建议佩戴耳机。","en":"Hold the picture during playback to speed up in sync; release to restore speed. Tap Left / Right to skip 5 seconds, Up / Down for volume; hold Right for 2× or Left to rewind repeatedly. The fullscreen button toggles in and out, keeping image subtitles and comments; inputs stay outside. On iPhone it opens the system player without comments; turn on Webpage fullscreen in the player settings to keep them. Voice needs microphone permission; headphones recommended."}
 };
