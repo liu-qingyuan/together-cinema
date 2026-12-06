@@ -194,7 +194,7 @@ body[data-view=entering] #gallery .login{display:block;max-width:420px;min-heigh
     </div>
   </div>
 </section><section class="closing"><p data-i18n="closing.copy">下次见，也在这一束光里。</p><a href="#player" data-i18n="closing.back">回到放映中 ↑</a></section>
-<footer><span class="footer-wordmark">TOGETHER, EVEN FROM AFAR.</span><details><summary data-i18n="footer.title">观看提示</summary><p data-i18n="footer.copy">播放时长按画面可同步快进，松开恢复。方向键短按左右跳转5秒、上下调音量；长按右键2倍速，左键连续后退。使用同一个全屏按钮进入或退出；图片字幕与弹幕保留，输入框留在画面外。语音需要麦克风权限，建议佩戴耳机。</p></details></footer>
+<footer><span class="footer-wordmark">TOGETHER, EVEN FROM AFAR.</span><details><summary data-i18n="footer.title">观看提示</summary><p data-i18n="footer.copy">播放时长按画面可同步快进，松开恢复。方向键短按左右跳转5秒、上下调音量；长按右键2倍速，左键连续后退。使用同一个全屏按钮进入或退出；图片字幕与弹幕保留，输入框留在画面外。iPhone 默认使用系统全屏，不显示弹幕；在播放器设置中打开“网页全屏”可保留弹幕。语音需要麦克风权限，建议佩戴耳机。</p></details></footer>
 </div></div></div></main>
 <dialog id="roomDialog"><form id="roomForm"><div class="dialog-heading"><h2 data-i18n="room.dialog">进入一个房间</h2><button type="button" id="closeRoom" data-i18n-aria-label="room.close" aria-label="关闭房间设置">×</button></div><label for="roomCode" data-i18n="room.code">房间码</label><input id="roomCode" required minlength="2" maxlength="8" pattern="[A-Za-z0-9]{2,8}" value="01" autocomplete="off"><p class="muted" data-i18n="room.codeHint">2～8 位字母或数字；新房间会自动创建，相同码就能一起看。</p><label for="nickname" data-i18n="room.nickname">你的昵称</label><input id="nickname" required maxlength="20" autocomplete="nickname"><button type="submit" class="primary" data-i18n="room.enter">进入房间</button><p class="muted" data-i18n="room.voiceWarning">切换房间会退出当前语音。</p></form></dialog>
 <div id="remoteAudios" hidden></div>
@@ -265,7 +265,7 @@ function danmakuSettings(){
  const choice=name=>({name,html:localeHTML(danmakuLooks[name].label),tooltip:danmakuOptionHTML(danmakuPicked[name]),selector:danmakuLooks[name].options.map(o=>({name:name+'-'+o[0],value:o[0],html:danmakuOptionHTML(o),default:o===danmakuPicked[name]})),onSelect:item=>pickDanmakuLook(name,item)});
  return {name:'roomDanmaku',html:localeHTML('danmaku.settings'),selector:[danmakuSwitch('danmakuShow','danmakuVisible','danmaku.show'),...($('externalDanmakuToggle').hidden?[]:[danmakuSwitch('danmakuExternal','externalDanmakuVisible','danmaku.externalShow')]),...Object.keys(danmakuLooks).map(choice)]};
 }
-const art=new Artplayer({container:'#artMount',proxy:()=>video,url:'',theme:'#b1bfff',lang:L.language.toLowerCase(),setting:true,aspectRatio:true,flip:true,fullscreen:false,fullscreenWeb:false,pip:false,lock:true,hotkey:false,mutex:false,playsInline:true,autoSize:false,gesture:false,fastForward:false,miniProgressBar:true,moreVideoAttr:{playsinline:true,disablePictureInPicture:true},settings:[{name:'roomSpeed',html:localeHTML('player.speed'),tooltip:'1×',selector:speedChoices(1),onSelect:selectArtSpeed},{name:'roomSubtitles',html:localeHTML('subtitle.title'),tooltip:t('subtitle.off'),width:250,selector:[{html:t('subtitle.off'),value:'off',default:true}],onSelect:selectArtSubtitle},danmakuSettings()],controls:[{name:'roomSnapshot',position:'right',index:20,html:t('player.snapshot'),tooltip:t('player.snapshotHint'),click:()=>$('captureFrame').click()},{name:'roomFullscreen',position:'right',index:40,html:$('videoFullscreen')}]});
+const art=new Artplayer({container:'#artMount',proxy:()=>video,url:'',theme:'#b1bfff',lang:L.language.toLowerCase(),setting:true,aspectRatio:true,flip:true,fullscreen:false,fullscreenWeb:false,pip:false,lock:true,hotkey:false,mutex:false,playsInline:true,autoSize:false,gesture:false,fastForward:false,miniProgressBar:true,moreVideoAttr:{playsinline:true,disablePictureInPicture:true},settings:[{name:'roomSpeed',html:localeHTML('player.speed'),tooltip:'1×',selector:speedChoices(1),onSelect:selectArtSpeed},{name:'roomSubtitles',html:localeHTML('subtitle.title'),tooltip:t('subtitle.off'),width:250,selector:[{html:t('subtitle.off'),value:'off',default:true}],onSelect:selectArtSubtitle},danmakuSettings(),{name:'webFullscreen',html:localeHTML('player.webFullscreenMode'),switch:preferences.getItem('watchWebFullscreen')==='1',onSwitch:item=>{preferences.setItem('watchWebFullscreen',item.switch?'0':'1');return !item.switch}}],controls:[{name:'roomSnapshot',position:'right',index:20,html:t('player.snapshot'),tooltip:t('player.snapshotHint'),click:()=>$('captureFrame').click()},{name:'roomFullscreen',position:'right',index:40,html:$('videoFullscreen')}]});
 window.watchArt=art;
 // Danmaku draw above the video and subtitles but under Artplayer's controls and settings menu.
 art.template.$video.after($('danmakuLayer'));
@@ -297,6 +297,7 @@ function syncPlayerLanguage(){
   item.tooltip=name==='flip'?label(flipKey(value)):value==='default'?label('player.default'):value;
  }
  // Back headers are cached by Artplayer; their bundled spans participate in apply().
+ art.setting.find('webFullscreen').html=label('player.webFullscreenMode');
  syncArtSpeed(state||{},true);syncArtSubtitles();syncArtDanmaku();
  L.text(art.controls.roomSnapshot,m('player.snapshot'));L.text(art.controls.roomSnapshot,m('player.snapshotHint'),'aria-label');
  for(const [icon,key] of [['play','player.play'],['pause','player.pause'],['volume','player.mute'],['volumeClose','player.unmute']])
@@ -515,13 +516,15 @@ const player=$('player'),videoStage=$('videoStage');
 // Owns all fullscreen transitions. The video, subtitles and danmaku stay put.
 class PlayerViewport {
  constructor(stage,button){
-  this.stage=stage;this.button=button;this.web=false;this.pending=false;this.wasActive=false;this.scroll=null;
+  this.stage=stage;this.button=button;this.media=stage.querySelector('video');this.web=false;this.system=false;this.pending=false;this.wasActive=false;this.scroll=null;
   button.onclick=()=>this.toggle().catch(error=>status(m('player.fullscreenFailed',{error:L.error(error)}),true));
   for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,()=>this.sync());
+  // iPhone's system player: the page's danmaku and controls stay behind it.
+  for(const [event,on] of [['webkitbeginfullscreen',true],['webkitendfullscreen',false]])this.media.addEventListener(event,()=>{this.system=on;this.sync()});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&this.active()){event.preventDefault();this.toggle().catch(error=>status(m('player.exitFailed',{error:L.error(error)}),true))}});
   this.sync();
  }
- active(){return this.web||(document.fullscreenElement||document.webkitFullscreenElement)===this.stage;}
+ active(){return this.web||this.system||(document.fullscreenElement||document.webkitFullscreenElement)===this.stage;}
  sync(){
   const active=this.active();L.text(this.button,m(active?'player.exitFullscreen':'player.fullscreen'));L.text(this.button,m(active?'player.exitFullscreen':'player.enterFullscreen'),'aria-label');this.button.setAttribute('aria-pressed',String(active));this.stage.classList.toggle('is-fullscreen',active);document.body.classList.toggle('player-fullscreen',active);
   if(active!==this.wasActive){this.wasActive=active;this.stage.dispatchEvent(new Event('viewportchange',{bubbles:true}));if(!active&&this.scroll){window.scrollTo(this.scroll.x,this.scroll.y);this.scroll=null}}
@@ -533,11 +536,13 @@ class PlayerViewport {
    const full=document.fullscreenElement||document.webkitFullscreenElement;
    if(full===this.stage){const exit=document.exitFullscreen||document.webkitExitFullscreen;await exit.call(document);return;}
    if(full)return status(m('player.closeOtherFullscreen'));
-   const media=this.stage.querySelector('video');if(media.readyState<1||!media.currentSrc)return status(m('player.loadBeforeFullscreen'));
+   const media=this.media;if(media.readyState<1||!media.currentSrc)return status(m('player.loadBeforeFullscreen'));
    this.scroll={x:scrollX,y:scrollY};
-   const request=this.stage.requestFullscreen||this.stage.webkitRequestFullscreen;
-   if(request&&(document.fullscreenEnabled||document.webkitFullscreenEnabled)){
-    try{await request.call(this.stage,{navigationUI:'hide'});return;}catch(error){status(m('player.webFullscreen'));}
+   if(preferences.getItem('watchWebFullscreen')!=='1'){
+    const request=this.stage.requestFullscreen||this.stage.webkitRequestFullscreen;
+    if(request&&(document.fullscreenEnabled||document.webkitFullscreenEnabled)){
+     try{await request.call(this.stage,{navigationUI:'hide'});return;}catch(error){status(m('player.webFullscreen'));}
+    }else if(media.webkitEnterFullscreen&&!media.controlsList?.contains('nofullscreen')){media.webkitEnterFullscreen();return;}
    }
    this.web=true;this.stage.classList.add('web-fullscreen');
   }finally{this.pending=false;this.sync();}

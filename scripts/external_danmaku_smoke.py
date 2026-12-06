@@ -23,6 +23,13 @@ choosing a font size, display area, opacity and speed changes the drawn danmaku,
 and the engine without pausing the film, that the choices survive a reload, and the English
 copy; without external danmaku the menu has no external switch. With --artifacts it saves the
 open menu of each look.
+For the fullscreen button it checks that a computer uses element fullscreen by default and, with
+the player menu's "webpage fullscreen" switch on, fills the window with danmaku drawn and leaves
+on Escape; that an iPhone (simulated by an init script: no element fullscreen, a recording
+webkitEnterFullscreen) opens the system player by default, keeps button state and scroll in step
+with its begin / end events, and uses webpage fullscreen with the switch on or with image (PGS)
+subtitles selected; that the switch survives a reload, and the Chinese and English copy. With
+--artifacts it saves both webpage fullscreen pages.
 """
 import argparse
 import asyncio
@@ -123,8 +130,10 @@ async def in_every_look(browser, server, errors, check, room='LOOK'):
     return results
 
 
-async def open_room(browser, server, errors, locale='zh-CN', room=ROOM, appearance=None, **options):
+async def open_room(browser, server, errors, locale='zh-CN', room=ROOM, appearance=None, init_script=None, **options):
     context = await browser.new_context(locale=locale, **options)
+    if init_script:
+        await context.add_init_script(init_script)
     if appearance:
         await context.add_init_script(f"localStorage.setItem('together-cinema.appearance', '{appearance}')")
     page = await context.new_page()
@@ -347,6 +356,149 @@ async def danmaku_settings(page, look, artifacts):
     return {'defaults': before, 'chosen': after, 'reloaded': reloaded}
 
 
+# The player menu's "webpage fullscreen" switch: off sends the fullscreen button to the device's own
+# fullscreen, on keeps the player in the page with danmaku on every device.
+FULLSCREEN = {'zh-CN': {'switch': '网页全屏', 'enter': '全屏', 'exit': '退出全屏'},
+              'en-US': {'switch': 'Webpage fullscreen', 'enter': 'Fullscreen', 'exit': 'Exit fullscreen'}}
+# Records element fullscreen requests on a computer, which still go through.
+ELEMENT_SPY = """window.elementFullscreen = [];
+const requestFullscreen = Element.prototype.requestFullscreen;
+Element.prototype.requestFullscreen = function (...args) { elementFullscreen.push(this.id); return requestFullscreen.apply(this, args); };"""
+# iPhone Safari: no element fullscreen, only the video's own system player.
+IPHONE = """delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen;
+for (const name of ['fullscreenEnabled', 'webkitFullscreenEnabled'])
+  Object.defineProperty(Document.prototype, name, {configurable: true, get() { return false; }});
+window.systemFullscreen = [];
+HTMLVideoElement.prototype.webkitEnterFullscreen = function () {
+  systemFullscreen.push(this.id); this.dispatchEvent(new Event('webkitbeginfullscreen')); };
+HTMLVideoElement.prototype.webkitExitFullscreen = function () { this.dispatchEvent(new Event('webkitendfullscreen')); };"""
+VIEWPORT_STATE = """() => {
+  const stage = document.querySelector('#videoStage'), button = document.querySelector('#videoFullscreen');
+  const box = stage.getBoundingClientRect(), layer = document.querySelector('#danmakuLayer').getBoundingClientRect();
+  return {web: stage.classList.contains('web-fullscreen'), active: stage.classList.contains('is-fullscreen'),
+          element: document.fullscreenElement?.id ?? null, pressed: button.getAttribute('aria-pressed'),
+          label: button.textContent, fills: box.width === innerWidth && box.height === innerHeight,
+          layer: layer.width > 0 && layer.height > 0, scroll: scrollY,
+          requests: window.elementFullscreen ?? null, system: window.systemFullscreen ?? null,
+          saved: localStorage.getItem('watchWebFullscreen'), menu: watchArt.setting.find('webFullscreen')?.switch ?? null};
+}"""
+
+
+async def fullscreen_button(page):
+    await page.mouse.move(0, 0)
+    await page.locator('#videoStage').hover()
+    await page.locator('#videoFullscreen').click()
+
+
+async def web_fullscreen_switch(page, locale):
+    """Flips the player menu's webpage fullscreen switch and checks its copy."""
+    await page.mouse.move(0, 0)
+    await page.locator('#videoStage').hover()
+    await page.locator('.art-control-setting').click()
+    item = page.locator('.art-settings .art-setting-panel.art-current [data-name="webFullscreen"]')
+    await expect(item.locator('.art-setting-item-left')).to_have_text(FULLSCREEN[locale]['switch'])
+    await item.click()
+    await page.locator('.art-control-setting').click()
+
+
+async def fullscreen_choice(browser, server, errors, data, artifacts):
+    evidence = {}
+    # Computer: element fullscreen by default; the switch keeps the player in the page.
+    page = await open_room(browser, server, errors, room='FULL1', init_script=ELEMENT_SPY,
+                           viewport={'width': 1440, 'height': 900})
+    await play(page, 'zh-CN')
+    await wait_drawn(page, '外部滚动红')
+    await fullscreen_button(page)
+    await page.wait_for_function("document.fullscreenElement?.id === 'videoStage'")
+    state = await page.evaluate(VIEWPORT_STATE)
+    assert (state['requests'], state['web'], state['pressed'], state['label'], state['menu']) == \
+        (['videoStage'], False, 'true', FULLSCREEN['zh-CN']['exit'], False), state
+    await fullscreen_button(page)
+    await page.wait_for_function("!document.fullscreenElement")
+    await web_fullscreen_switch(page, 'zh-CN')
+    await fullscreen_button(page)
+    await wait_drawn(page, '外部滚动红')
+    state = await page.evaluate(VIEWPORT_STATE)
+    assert (state['requests'], state['web'], state['active'], state['element'], state['fills'], state['layer'],
+            state['pressed'], state['saved'], state['menu']) == \
+        (['videoStage'], True, True, None, True, True, 'true', '1', True), state
+    evidence['desktop_web'] = state
+    if artifacts:
+        await page.screenshot(path=artifacts / 'desktop-web-fullscreen.png')
+    await page.keyboard.press('Escape')
+    state = await page.evaluate(VIEWPORT_STATE)
+    assert (state['web'], state['active'], state['pressed'], state['label']) == \
+        (False, False, 'false', FULLSCREEN['zh-CN']['enter']), state
+    await page.reload()
+    await expect(page.locator('#connection')).to_contain_text(UI['zh-CN']['online'])
+    state = await page.evaluate(VIEWPORT_STATE)
+    assert (state['saved'], state['menu']) == ('1', True), state
+    await page.context.close()
+
+    # iPhone: the system player by default, without danmaku; the switch brings back the page's.
+    iphone = {'viewport': {'width': 844, 'height': 390}, 'device_scale_factor': 3, 'is_mobile': True,
+              'has_touch': True, 'init_script': IPHONE}
+    page = await open_room(browser, server, errors, room='FULL2', **iphone)
+    await play(page, 'zh-CN')
+    await wait_drawn(page, '外部滚动红')
+    await page.mouse.move(0, 0)
+    await page.locator('#videoStage').hover()  # scrolls the player into view before the scroll is read
+    scroll = await page.evaluate('scrollY')
+    assert scroll > 0, scroll
+    await page.locator('#videoFullscreen').click()
+    state = await page.evaluate(VIEWPORT_STATE)
+    assert (state['system'], state['web'], state['active'], state['pressed'], state['label']) == \
+        (['video'], False, True, 'true', FULLSCREEN['zh-CN']['exit']), state
+    await page.evaluate('scrollTo(0, 0)')  # the page moves under the system player
+    await page.evaluate("document.querySelector('#video').webkitExitFullscreen()")
+    state = await page.evaluate(VIEWPORT_STATE)
+    assert (state['active'], state['pressed'], state['label'], state['scroll']) == \
+        (False, 'false', FULLSCREEN['zh-CN']['enter'], scroll), (state, scroll)
+    assert not await page.evaluate("document.querySelector('#video').paused"), 'system fullscreen paused the film'
+    await web_fullscreen_switch(page, 'zh-CN')
+    await fullscreen_button(page)
+    await wait_drawn(page, '外部滚动红')
+    state = await page.evaluate(VIEWPORT_STATE)
+    assert (state['system'], state['web'], state['fills'], state['layer'], state['pressed']) == \
+        (['video'], True, True, True, 'true'), state
+    evidence['iphone_web'] = state
+    if artifacts:
+        await page.screenshot(path=artifacts / 'iphone-web-fullscreen.png')
+    await fullscreen_button(page)
+    assert not (await page.evaluate(VIEWPORT_STATE))['web']
+    await page.reload()
+    await expect(page.locator('#connection')).to_contain_text(UI['zh-CN']['online'])
+    assert (await page.evaluate(VIEWPORT_STATE))['menu'] is True
+    await page.context.close()
+
+    # iPhone with image (PGS) subtitles: the system player cannot draw them, so the page keeps the player.
+    folder = data / 'subtitles' / FILM
+    folder.mkdir(parents=True)
+    (folder / 'tracks.json').write_text(json.dumps(
+        {'tracks': [{'id': '2', 'format': 'pgs', 'label': '原简中', 'lang': 'zh', 'default': True}],
+         'unsupported_count': 0}))
+    shutil.copy(Path(__file__).parents[1] / 'tests' / 'fixtures' / 'test.sup', folder / '2.sup')
+    page = await open_room(browser, server, errors, room='FULL3', **iphone)
+    await play(page, 'zh-CN')
+    await expect(page.locator('#subtitleSelect')).to_have_value('2')
+    await page.wait_for_function("document.querySelector('#video').controlsList.contains('nofullscreen')")
+    await fullscreen_button(page)
+    state = await page.evaluate(VIEWPORT_STATE)
+    assert (state['system'], state['web'], state['pressed'], state['menu']) == ([], True, 'true', False), state
+    evidence['iphone_pgs'] = state
+    shutil.rmtree(folder)
+    await page.context.close()
+
+    # English copy of the switch and the button.
+    page = await open_room(browser, server, errors, 'en-US', room='FULL4', **iphone)
+    await play(page, 'en-US')
+    await web_fullscreen_switch(page, 'en-US')
+    await fullscreen_button(page)
+    await expect(page.locator('#videoFullscreen')).to_have_text(FULLSCREEN['en-US']['exit'])
+    await page.context.close()
+    return evidence
+
+
 def unmatched_mark(page, title):
     return page.locator('#library .movie-row').filter(has_text=title).locator('.danmaku-unmatched')
 
@@ -390,6 +542,8 @@ async def run(args):
 
                     if args.artifacts:
                         args.artifacts.mkdir(parents=True, exist_ok=True)
+                    evidence['fullscreen'] = await fullscreen_choice(browser, server, errors, root / 'enabled',
+                                                                     args.artifacts)
                     looks = await in_every_look(browser, server, errors,
                                                 lambda look_page, look: unified_look(look_page, look, args.artifacts))
                     for viewport in VIEWPORTS:  # the matching glyph has its own tile in day and in night
