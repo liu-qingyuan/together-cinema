@@ -149,7 +149,7 @@ globalThis.CinemaMessages = {
   "danmaku.label": {"zh-CN":"弹幕","en":"Comments"},
   "danmaku.external": {"zh-CN":"外部弹幕","en":"External"},
   "match.title": {"zh-CN":"弹幕匹配","en":"Comment matching"},
-  "match.noFilm": {"zh-CN":"先在放映室选一部上传的影片。","en":"Choose an uploaded film in the room first."},
+  "match.noFilm": {"zh-CN":"先在放映室选一部影片或网络片源。","en":"Choose a film or network source in the room first."},
   "match.film": {"zh-CN":"《{name}》· {status}","en":"“{name}” · {status}"},
   "match.state.untried": {"zh-CN":"尚未匹配","en":"Not matched yet"},
   "match.state.matched": {"zh-CN":"已匹配","en":"Matched"},
