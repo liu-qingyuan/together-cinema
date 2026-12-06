@@ -32,6 +32,19 @@ One friend paused the film at 00:13; both screens stopped on the same frame. [De
 
 [Full screenshot tour and artwork credits (Chinese, with English scene headings) →](docs/showcase/README.md). Journal titles and dates in that empty-room capture are explicitly built-in examples, not real viewing history.
 
+## Timed comments (danmaku)
+
+- **Member comments** show the sender's room nickname and run along the top rows in a rainbow frame, so friends stand out from the crowd.
+- **External comments** come from an optional self-hosted [danmu_api](https://github.com/huangxd-/danmu_api). Uploaded films and online videos are matched automatically, and each match is listed by its platform, such as Tencent Video or Bilibili.
+- **Comment matching** in Library tools fixes a missed or wrong match: search for the work, then pick the episode.
+- **Timed comments** in the player settings sets font size, display area, opacity and scroll speed for your screen only. The same settings menu has a **Webpage fullscreen** switch: fullscreen then fills the browser window, which keeps comments visible on iPhone.
+
+| Member and external comments while playing | Comment matching (phone viewport) |
+| --- | --- |
+| <a href="docs/showcase/en-danmaku-playing.webp"><img src="docs/showcase/en-danmaku-playing.webp" width="520" alt="Rainbow-framed member comments with the nicknames Mia, Leo and Sam on the top rows, coloured external comments below, over a generated gradient film"></a><br>**Player settings → Timed comments**<br><a href="docs/showcase/en-danmaku-menu.webp"><img src="docs/showcase/en-danmaku-menu.webp" width="520" alt="Open Timed comments menu with both switches on and medium size, half screen, 100% opacity and medium speed"></a> | <a href="docs/showcase/en-danmaku-matching.webp"><img src="docs/showcase/en-danmaku-matching.webp" width="300" alt="Comment matching for Starlight Inn S01E03: Bilibili and Tencent Video matches, a search and the Bilibili episode list, night look"></a> |
+
+English UI captured in a local demo: a generated gradient film, sample nicknames, and comments from a stand-in danmu_api, so the titles and platform matches are examples. The phone view is a Chrome viewport capture, not a physical-device test.
+
 <a id="start"></a><a id="join-an-invitation"></a><a id="video-discovery"></a>
 
 ## Getting started
