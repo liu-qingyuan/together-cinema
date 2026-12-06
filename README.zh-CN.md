@@ -32,6 +32,19 @@
 
 [继续看：开场大图、房间成员、夜间字幕设置与素材署名 →](docs/showcase/README.md)
 
+## 弹幕
+
+- **成员弹幕**带上发送者的房间昵称，排在最上面几行，套着彩虹框，朋友说的话一眼就能认出来。
+- **外部弹幕**来自可选的自托管 [danmu_api](https://github.com/huangxd-/danmu_api)。上传的影片和网络片源会自动匹配，每条匹配都注明平台，比如腾讯视频、哔哩哔哩。
+- 自动匹配没找到或找错时，在片库工具的**弹幕匹配**里搜索作品、选择集数即可。
+- 播放器设置里的**弹幕**菜单可以调字号、显示区域、不透明度和滚动速度，只影响自己的画面。同一个设置菜单里还有**网页全屏**开关：打开后全屏会铺满浏览器窗口，iPhone 上全屏也能看到弹幕。
+
+| 播放中：成员弹幕与外部弹幕同屏 | 弹幕匹配（手机视口） |
+| --- | --- |
+| <a href="docs/showcase/zh-CN-danmaku-playing.webp"><img src="docs/showcase/zh-CN-danmaku-playing.webp" width="520" alt="顶部几行是带彩虹框的成员弹幕，昵称为小鹿、阿杰、Momo，下方是彩色外部弹幕，背景为生成的渐变测试画面"></a><br>**播放器设置 → 弹幕**<br><a href="docs/showcase/zh-CN-danmaku-menu.webp"><img src="docs/showcase/zh-CN-danmaku-menu.webp" width="520" alt="打开的弹幕菜单：两个开关都开着，字号中、半屏、不透明度 100%、滚动速度中"></a> | <a href="docs/showcase/zh-CN-danmaku-matching.webp"><img src="docs/showcase/zh-CN-danmaku-matching.webp" width="300" alt="夜间的弹幕匹配段：《星河旅店 第3集》已匹配哔哩哔哩和腾讯视频，下面是搜索框和哔哩哔哩的集数列表"></a> |
+
+以上是中文界面在本地演示环境里的实际截图：影片是生成的渐变画面，昵称是示例，外部弹幕来自本地模拟的 danmu_api，片名和平台匹配都是示例。手机尺寸由 Chrome 视口模拟，不是真机测试。
+
 <a id="快速开始"></a><a id="加入邀请"></a><a id="视频解析"></a>
 
 ## 从这里开始
