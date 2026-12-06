@@ -55,9 +55,9 @@ html[data-appearance=night] #app :is(#danmakuForm,.side-tabs,#retry){background:
 html[data-appearance=night] #app .side-tabs::before{background:#4a5058}
 html[data-appearance=night] #app .side-tabs button,html[data-appearance=night] #app #danmakuText{color:var(--text)}
 html[data-appearance=night] #app #danmakuText::placeholder{color:#b1b4b8}
-html[data-appearance=night] #app #danmakuVisible{background:#282d32;border-color:#969da2}
-html[data-appearance=night] #app #danmakuVisible:checked{background:#e1e6e9}
-html[data-appearance=night] #app #danmakuVisible:checked::after{border-color:#24282c}
+html[data-appearance=night] #app .danmaku-toggle input{background:#282d32;border-color:#969da2}
+html[data-appearance=night] #app .danmaku-toggle input:checked{background:#e1e6e9}
+html[data-appearance=night] #app .danmaku-toggle input:checked::after{border-color:#24282c}
 html[data-appearance=night] #app :is(#danmakuSend,#voiceJoin,#chatForm button){border:1px solid #646970}
 html[data-appearance=night] #app :is(.comfort-sheet-intro,.comfort-panel .comfort-guidance,.closing p){color:var(--text)}
 html[data-appearance=night] #app .comfort-panel :is(button,select){color:var(--text);background:var(--group-fill)}

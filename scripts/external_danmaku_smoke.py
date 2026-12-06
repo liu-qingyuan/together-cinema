@@ -10,6 +10,12 @@ For manual matching (#42) it checks the "unmatched" mark of a film the fake cann
 that searching and choosing an episode in the library tool draws its external danmaku at
 once for the member who chose and for another member of the room, and that clearing the
 match in English brings the mark back.
+For the shared look (#46) it opens a room at desktop 1440x900 and phone 390x844, each in
+day and night, and checks that both danmaku switches share one round check style, that the
+input and the send button share a line and the "external" label does not wrap, that the
+comment-matching search matches the network video input, and that the matching section
+shows platform names and work / episode titles without danmu_api's tags. With --artifacts
+it saves the danmaku bar and the library tools of each look (8 images).
 """
 import argparse
 import asyncio
@@ -44,7 +50,7 @@ UI = {'zh-CN': {'online': '在线', 'library': '片库', 'play': '播放', 'togg
                 'match': '弹幕匹配', 'search': '搜索', 'unmatched': '未匹配弹幕', 'clear': '清除'},
       'en-US': {'online': 'online', 'library': 'Library', 'play': 'Play', 'toggle': 'External',
                 'label': 'Show external timed comments', 'match': 'Comment matching', 'search': 'Search',
-                'unmatched': 'No comment match', 'clear': 'Clear', 'cleared': 'Cleared the iqiyi match.'}}
+                'unmatched': 'No comment match', 'clear': 'Clear', 'cleared': 'Cleared the iQIYI match.'}}
 VISIBLE = """([layer, prefix]) => [...document.querySelectorAll('#danmakuLayer div:not(:has(div))')]
   .filter(node => node.textContent.startsWith(prefix)).map(node => {
     const box = node.getBoundingClientRect(), stage = document.querySelector('#danmakuLayer').getBoundingClientRect();
@@ -63,11 +69,62 @@ def fake_comments():
     return rows
 
 
-async def open_room(browser, server, errors, locale='zh-CN'):
-    context = await browser.new_context(locale=locale)
+# Every look a room style must hold in; in_every_look runs a check once per look.
+VIEWPORTS = {'desktop': {'viewport': {'width': 1440, 'height': 900}},
+             'mobile': {'viewport': {'width': 390, 'height': 844}, 'device_scale_factor': 2,
+                        'is_mobile': True, 'has_touch': True}}
+APPEARANCES = ('day', 'night')
+LOOK = """() => {
+  const css = (selector, names) => {
+    const style = getComputedStyle(document.querySelector(selector));
+    return Object.fromEntries(names.map(name => [name, style[name]]));
+  };
+  const middle = id => { const box = document.getElementById(id).getBoundingClientRect(); return box.top + box.height / 2; };
+  const lines = selector => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector(selector));
+    return new Set([...range.getClientRects()].map(box => Math.round(box.top))).size;
+  };
+  const check = ['width', 'height', 'borderRadius', 'backgroundColor', 'borderTopColor', 'appearance'];
+  const field = ['backgroundColor', 'borderTopColor', 'borderTopWidth', 'borderTopStyle', 'borderRadius', 'minHeight'];
+  return {
+    switches: [css('#danmakuVisible', check), css('#externalDanmakuVisible', check)],
+    checked: [document.getElementById('danmakuVisible').checked, document.getElementById('externalDanmakuVisible').checked],
+    send_offset: Math.abs(middle('danmakuText') - middle('danmakuSend')),
+    label_lines: [lines('#danmakuVisible + span'), lines('#externalDanmakuToggle span')],
+    search: [css('#matchKeyword', field), css('#networkUrl', field)],
+    button: [css('#matchSearchButton', ['backgroundColor', 'color', 'borderRadius', 'minHeight']),
+             css('#networkResolve', ['backgroundColor', 'color', 'borderRadius', 'minHeight'])],
+    tile: [getComputedStyle(document.querySelector('.glyph-match')).backgroundColor,
+           getComputedStyle(document.querySelector('.glyph-globe')).backgroundColor],
+    text: document.getElementById('danmakuMatch').innerText
+  };
+}"""
+
+
+async def in_every_look(browser, server, errors, check, room='LOOK'):
+    """Run `await check(page, look)` on a fresh member page in its own room for each viewport and
+    appearance; `look` is e.g. `mobile-night`. Returns {look: result}."""
+    results = {}
+    for viewport, options in VIEWPORTS.items():
+        for appearance in APPEARANCES:
+            look = f'{viewport}-{appearance}'
+            page = await open_room(browser, server, errors, room=f'{room}{len(results)}', appearance=appearance,
+                                   **options)
+            results[look] = await check(page, look)
+            await page.context.close()
+    return results
+
+
+async def open_room(browser, server, errors, locale='zh-CN', room=ROOM, appearance=None, **options):
+    context = await browser.new_context(locale=locale, **options)
+    if appearance:
+        await context.add_init_script(f"localStorage.setItem('together-cinema.appearance', '{appearance}')")
     page = await context.new_page()
     page.on('pageerror', lambda error: errors.append(str(error)))
-    await page.goto(str(server.make_url('/?room=' + ROOM)))
+    await page.goto(str(server.make_url('/?room=' + room)))
+    if appearance:
+        assert await page.evaluate('document.documentElement.dataset.appearance') == appearance
     await expect(page.locator('#connection')).to_contain_text(UI[locale]['online'])
     await page.locator('#roomLabel').click()  # Real audio activation.
     await page.get_by_role('tab', name=UI[locale]['library'], exact=True).click()
@@ -102,6 +159,40 @@ async def matched(data):
     raise AssertionError('the films were not matched')
 
 
+async def unified_look(page, look, artifacts):
+    """#46: the danmaku bar and the comment-matching section match the controls around them."""
+    await expect(page.locator('#externalDanmakuToggle')).to_be_visible()
+    await page.locator('#library').get_by_role('button', name=re.compile('三体')).click()
+    await expect(page.locator('#title')).to_contain_text('三体')
+    if artifacts:
+        await page.locator('#danmakuForm').screenshot(path=artifacts / f'{look}-form.png')
+    await page.locator('#danmakuMatch summary').click()
+    await expect(page.locator('#matchList')).to_contain_text('腾讯视频 · 三体(2023) · 三体 第1集')
+    await page.locator('#matchSearch').get_by_role('button', name=UI['zh-CN']['search']).click()
+    works = page.locator('#matchResults button')
+    await expect(works).to_have_count(2)
+    await expect(works.filter(has_text='renren')).to_have_text('三体(2023)renren · 30 集')  # unknown: as is
+    await works.filter(has_text='腾讯视频').click()
+    await expect(page.locator('#matchStatus')).to_have_text('选择《三体(2023)》的一集。')
+    await page.locator('#matchResults button').filter(has_text='三体 第1集').click()
+    await expect(page.locator('#matchStatus')).to_have_text('已设置腾讯视频的匹配：三体 第1集')
+    await expect(page.locator('#matchResults button').first).to_have_text('三体 第1集腾讯视频')
+    found = await page.evaluate(LOOK)
+    if artifacts:
+        await page.locator('.library-tools').screenshot(path=artifacts / f'{look}-tools.png')
+    assert found['checked'] == [True, True], found
+    assert found['switches'][0] == found['switches'][1], (look, found['switches'])
+    assert found['switches'][0]['appearance'] == 'none', (look, found['switches'])
+    assert found['send_offset'] < 2, (look, found['send_offset'])
+    assert found['label_lines'] == [1, 1], (look, found['label_lines'])
+    assert found['search'][0] == found['search'][1], (look, found['search'])
+    assert found['button'][0] == found['button'][1], (look, found['button'])
+    assert found['tile'][0] != 'rgba(0, 0, 0, 0)', (look, found['tile'])
+    for raw in ('【', 'from tencent', 'tencent'):
+        assert raw not in found['text'], (look, raw, found['text'])
+    return found
+
+
 def unmatched_mark(page, title):
     return page.locator('#library .movie-row').filter(has_text=title).locator('.danmaku-unmatched')
 
@@ -113,9 +204,11 @@ async def run(args):
         danmu.matches = {'三体 S01E01': match('三体', QQ)}
         danmu.comments = {QQ: fake_comments(), IQIYI: [comment(.3 + step * .5, 1, 16776960, f'手动匹配{step}')
                                                         for step in range(120)]}
-        danmu.animes = {'狂飙': [anime(7001, '狂飙', 'iqiyi', count=39)]}
+        danmu.animes = {'狂飙': [anime(7001, '狂飙', 'iqiyi', count=39)],
+                        '三体': [anime(7002, '三体', 'tencent', count=30), anime(7003, '三体', 'renren', count=30)]}
         danmu.episodes = {7001: [episode(10005, '【qiyi】 狂飙 第5集', 5, IQIYI),
-                                 episode(10006, '【renren】 狂飙 第6集', 6, '41837-296930')]}
+                                 episode(10006, '【renren】 狂飙 第6集', 6, '41837-296930')],
+                          7002: [episode(10011, '【qq】 三体 第1集', 1, QQ), episode(10012, '【qq】 三体 第2集', 2, QQ + '?x=2')]}
         evidence, errors = {}, []
         async with TestServer(danmu.app, host='127.0.0.1') as danmu_server, async_playwright() as playwright:
             apps = {}
@@ -140,6 +233,16 @@ async def run(args):
                     await expect(toggle).to_have_text(UI['zh-CN']['toggle'])
                     await expect(page.get_by_label(UI['zh-CN']['label'], exact=True)).to_be_checked()
                     await matched(root / 'enabled')
+
+                    if args.artifacts:
+                        args.artifacts.mkdir(parents=True, exist_ok=True)
+                    looks = await in_every_look(browser, server, errors,
+                                                lambda look_page, look: unified_look(look_page, look, args.artifacts))
+                    for viewport in VIEWPORTS:  # the matching glyph has its own tile in day and in night
+                        assert looks[f'{viewport}-day']['tile'] != looks[f'{viewport}-night']['tile'], looks
+                    evidence['look'] = {look: {key: value for key, value in found.items() if key != 'text'}
+                                        for look, found in looks.items()}
+
                     await play(page, 'zh-CN')
                     for prefix in ('成员弹幕', '外部滚动红', '外部顶部绿', '外部底部蓝'):
                         await wait_drawn(page, prefix)
@@ -153,7 +256,6 @@ async def run(args):
                     assert not await drawn(page, '["'), 'mode 7 danmaku was drawn'
                     evidence['overlay'] = {'member': member, **samples}
                     if args.artifacts:
-                        args.artifacts.mkdir(parents=True, exist_ok=True)
                         await page.locator('#videoStage').screenshot(path=args.artifacts / 'external-danmaku.png')
 
                     await page.get_by_label(UI['zh-CN']['label'], exact=True).uncheck()
@@ -181,12 +283,17 @@ async def run(args):
                     await expect(page.locator('#matchFilm')).to_have_text('《狂飙 第5集.mp4》· 未匹配')
                     await expect(page.locator('#matchKeyword')).to_have_value('狂飙')
                     await page.locator('#matchSearch').get_by_role('button', name=UI['zh-CN']['search']).click()
-                    await page.locator('#matchResults').get_by_role('button', name=re.compile('狂飙.*from iqiyi')).click()
+                    await page.locator('#matchResults').get_by_role('button', name=re.compile(r'^狂飙\(2023\)\s*爱奇艺 · 39 集$')).click()
                     episodes = page.locator('#matchResults button')
                     await expect(episodes).to_have_count(1)  # the renren episode has no platform link
-                    await episodes.filter(has_text='【qiyi】 狂飙 第5集').click()
-                    await expect(page.locator('#matchList')).to_contain_text('iqiyi · 狂飙(2023)【国产剧】from iqiyi · 【qiyi】 狂飙 第5集')
-                    await expect(page.locator('#matchStatus')).to_have_text('已设置 iqiyi 的匹配：【qiyi】 狂飙 第5集')
+                    await episodes.filter(has_text='狂飙 第5集').click()
+                    await expect(page.locator('#matchList')).to_contain_text('爱奇艺 · 狂飙(2023) · 狂飙 第5集')
+                    await expect(page.locator('#matchStatus')).to_have_text('已设置爱奇艺的匹配：狂飙 第5集')
+                    with closing(sqlite3.connect(root / 'enabled' / 'danmaku.sqlite3')) as db:
+                        # only the page tidies names; the server keeps danmu_api's own
+                        assert db.execute('SELECT anime_title, episode_title FROM external_sources WHERE key=?',
+                                          (UNMATCHED,)).fetchall() == \
+                            [('狂飙(2023)【国产剧】from iqiyi', '【qiyi】 狂飙 第5集')]
                     await wait_drawn(page, '手动匹配')
                     await wait_drawn(guest, '手动匹配')
                     await expect(unmatched_mark(page, '狂飙')).to_have_count(0)
@@ -207,7 +314,8 @@ async def run(args):
                     await expect(page.locator('#danmakuMatch summary')).to_have_text(UI['en-US']['match'])
                     await expect(page.locator('#matchFilm')).to_have_text('“狂飙 第5集.mp4” · Matched')
                     await expect(page.locator('#matchSearch').get_by_role('button', name=UI['en-US']['search'])).to_be_visible()
-                    await page.locator('#matchList').get_by_role('button', name='Clear the iqiyi match').click()
+                    await expect(page.locator('#matchList')).to_contain_text('iQIYI · 狂飙(2023) · 狂飙 第5集')
+                    await page.locator('#matchList').get_by_role('button', name='Clear the iQIYI match').click()
                     await expect(page.locator('#matchStatus')).to_have_text(UI['en-US']['cleared'])
                     await expect(page.locator('#matchFilm')).to_have_text('“狂飙 第5集.mp4” · No match')
                     await expect(unmatched_mark(page, '狂飙')).to_have_text(UI['en-US']['unmatched'])
