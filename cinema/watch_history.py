@@ -15,6 +15,7 @@ class WatchHistory:
         with closing(self._connect()) as db, db:
             db.execute('CREATE TABLE IF NOT EXISTS screenings (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, title TEXT NOT NULL, started INTEGER NOT NULL)')
             db.execute('CREATE INDEX IF NOT EXISTS screenings_room ON screenings(room,id DESC)')
+            db.execute('DELETE FROM screenings WHERE id NOT IN (SELECT MAX(id) FROM screenings GROUP BY room,title)')
 
     def _connect(self):
         return sqlite3.connect(self.path, timeout=0.05)
@@ -27,6 +28,7 @@ class WatchHistory:
     def record(self, room, title):
         started = int(time.time())
         with closing(self._connect()) as db, db:
+            db.execute('DELETE FROM screenings WHERE room=? AND title=?', (room,title))
             i = db.execute('INSERT INTO screenings(room,title,started) VALUES(?,?,?)',(room,title,started)).lastrowid
             db.execute('DELETE FROM screenings WHERE room=? AND id <= (SELECT id FROM screenings WHERE room=? ORDER BY id DESC LIMIT 1 OFFSET ?)', (room,room,self.per_room))
             db.execute('DELETE FROM screenings WHERE id <= (SELECT id FROM screenings ORDER BY id DESC LIMIT 1 OFFSET ?)', (self.total,))
