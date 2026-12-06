@@ -42,8 +42,8 @@ with its begin / end events, and uses webpage fullscreen with the switch on or w
 subtitles selected; that the switch survives a reload, and the Chinese and English copy. With
 --artifacts it saves both webpage fullscreen pages.
 For the Space key it checks on a computer that Space anywhere in the room plays / pauses the film for
-the whole room without scrolling, also in element and webpage fullscreen, and does nothing (and does
-not scroll) before a film is chosen; that a danmaku text box, a focused tab, Shift, a held key, an open
+the whole room without scrolling, also in element and webpage fullscreen, pauses a playing film that is
+still seeking, and does nothing (and does not scroll) before a film is chosen; that a danmaku text box, a focused tab, Shift, a held key, an open
 dialog and the lock keep Space; that for a member who is not the host it does what the player's pause
 button does (their film pauses, the room does not, and the host's next sync plays it again); and that
 Space still scrolls the entrance.
@@ -717,6 +717,16 @@ async def space_key(browser, server, errors):
     await guest.wait_for_function(f'!{PAUSED}')
     await host.evaluate("document.querySelector('#videoStage').focus()")
     await space_toggles(host, True)  # focus on the picture
+    await space_toggles(host, False)
+
+    # A playing film that is still seeking or buffering (as after a guest's resync) pauses too.
+    assert await host.evaluate("""() => { const v = document.querySelector('#video'); v.currentTime += 5;
+      const seeking = !v.paused && v.readyState < 3;
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true}));
+      return seeking; }"""), 'the film was not seeking when Space was pressed'
+    await host.wait_for_function(PAUSED)
+    await host.wait_for_timeout(300)
+    assert await host.evaluate(PAUSED), 'Space during a seek did not keep the film paused'
     await space_toggles(host, False)
 
     # A held Space toggles once; with a modifier it does nothing.
