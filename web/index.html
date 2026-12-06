@@ -323,6 +323,8 @@ L.text(art.controls.setting,m('player.showSettings'),'aria-label');
    const chosen=n===i;tab.setAttribute('aria-selected',String(chosen));tab.tabIndex=chosen?0:-1;
    $(tab.getAttribute('aria-controls')).hidden=!chosen;
   });
+  // Voice shows only beside chat; hiding it keeps the call and its state.
+  document.querySelector('.voice-dock').hidden=tabs[i].dataset.tab!=='chat';
   if(focus)tabs[i].focus({preventScroll:true});
  }
  tabs.forEach((tab,i)=>tab.onclick=()=>select(i));
