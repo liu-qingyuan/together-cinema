@@ -1,12 +1,14 @@
-"""External danmaku for library films, fetched from a self-hosted danmu_api (ADR 0004).
+"""External danmaku for library films and network sources, fetched from a self-hosted
+danmu_api (ADR 0004).
 
 `ExternalDanmaku(base_url, database, changed)` owns everything about danmu_api: its paths,
 the name rewrite and strict match rule, the `p` field and position codes, request timeouts
 and response size limits, and the one-at-a-time comment fetches. An empty `base_url`
 disables the feature: no request is ever sent.
 
-Every public method works on a record key: the library file name of an uploaded film (a
-network source can use its `net:` key). A key is `untried` until its background match ends
+Every public method works on a record key: the library file name of an uploaded film, or
+the normalised page address of a network source (`page_key`), which outlives its random
+`net:` ID. A key is `untried` until its background match ends
 in `matched` or `unmatched`, or a member chooses an episode. A matched key holds at most one
 match per source, the platform of its http link (`tencent`, `iqiyi`, ...); clearing the last
 one leaves it `unmatched`. Comments are cached per platform link, never by danmu_api's
@@ -18,7 +20,7 @@ import json
 import re
 import sqlite3
 from contextlib import closing, suppress
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 import aiohttp
 
@@ -38,6 +40,12 @@ DROPPED = {7, 8}
 PLATFORMS = {'qq.com': 'tencent', 'iqiyi.com': 'iqiyi', 'mgtv.com': 'mgtv', 'youku.com': 'youku',
              'bilibili.com': 'bilibili', 'b23.tv': 'bilibili', 'miguvideo.com': 'migu',
              'sohu.com': 'sohu', 'le.com': 'le'}
+# Network source pages matched by their own link: Bilibili, Tencent Video, iQIYI, Youku and
+# Mango TV, by exact host. Every other page is matched by its title alone.
+PAGE_HOSTS = {'www.bilibili.com': 'bilibili', 'm.bilibili.com': 'bilibili', 'bilibili.com': 'bilibili',
+              'b23.tv': 'bilibili', 'v.qq.com': 'tencent', 'm.v.qq.com': 'tencent',
+              'www.iqiyi.com': 'iqiyi', 'm.iqiyi.com': 'iqiyi', 'v.youku.com': 'youku', 'm.youku.com': 'youku',
+              'www.mgtv.com': 'mgtv', 'm.mgtv.com': 'mgtv'}
 
 _DIGITS = dict(zip('零一二两三四五六七八九', (0, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9)))
 
@@ -109,6 +117,46 @@ def platform(url):
     return next((name for domain, name in PLATFORMS.items() if host == domain or host.endswith('.' + domain)), None)
 
 
+def page_key(url):
+    """The record key of a network source: its page address with scheme and host in lower
+    case and without `#` fragment; the query stays (Bilibili tells episodes by `?p=`)."""
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path, parts.query, ''))
+
+
+def page_platform(url):
+    """The source of a page on one of the five platforms whose page links danmu_api reads
+    (an exact host list), or None: any other page is only matched by its title."""
+    return PAGE_HOSTS.get(urlsplit(url).hostname or '')
+
+
+_PLACEHOLDER = re.compile(r'(网页视频 \d+|网络影片)')
+_SITE_SUFFIX = re.compile(r'_|\s*[|｜]\s*|\s+[-–—]\s+')
+_WATCH_SUFFIX = re.compile(r'[\s_\-–—]*(?:高清|免费|全集|完整版)*在线(?:观看|播放|看).*$')
+_TAGS = re.compile(r'^(?:\s*【[^】]*】)+')
+_VIDEO_EXTENSION = re.compile(r'\.(?:mp4|m4v|webm|mkv|m3u8)$', re.I)
+
+
+def page_name(title):
+    """`(name, has_episode)` for a network source's page title, or None for a resolver
+    placeholder (`网页视频 N`, an empty title shown as `网络影片`), which is never sent.
+
+    Drops the resolver's ` · 片源N`, site names after `_`, `|` or ` - `, `在线观看`-style
+    endings, leading `【…】` tags and a video extension, then rewrites like a film name."""
+    title = re.sub(r'\s*·\s*片源\d+$', '', ' '.join(str(title).split()))
+    if _PLACEHOLDER.fullmatch(title):
+        return None
+    title = next((part for part in _SITE_SUFFIX.split(title) if part.strip()), title)
+    title = _TAGS.sub('', _WATCH_SUFFIX.sub('', title)).strip()
+    return _rewrite(_VIDEO_EXTENSION.sub('', title))
+
+
+def page_keyword(title):
+    """`search_keyword` for a network source's page title; empty for a placeholder."""
+    name = page_name(title)
+    return search_keyword(name[0]) if name else ''
+
+
 def _accepted(answer, has_episode):
     """The `matches[0]` entry we trust (its `url` is a platform http link), or None.
 
@@ -164,6 +212,7 @@ class ExternalDanmaku:
         self.database = database
         self.changed = changed
         self._queue = []
+        self._pages = {}  # network source page key -> its raw title
         self._worker = None
         self._fetching = asyncio.Lock()
         self._session = None
@@ -198,6 +247,14 @@ class ExternalDanmaku:
         if self._queue and (self._worker is None or self._worker.done()):
             self._worker = asyncio.create_task(self._match_queue())
 
+    def track_page(self, key, title):
+        """Like `track`, for the network source page `key` (see `page_key`) titled `title`:
+        a page of a recognised platform is matched by its own link, any other page by its
+        tidied title (`page_name`); its link is never sent to danmu_api."""
+        if self.enabled:
+            self._pages[key] = title
+            self.track([key])
+
     def statuses(self, keys):
         """`{key: 'untried' | 'matched' | 'unmatched'}` for every key of `keys`."""
         with self._db() as db:
@@ -215,11 +272,14 @@ class ExternalDanmaku:
             self._queue.remove(key)
 
     async def _match(self, key):
-        name, has_episode = match_name(key)
-        answer = await self._request('POST', '/api/v2/match', MATCH_TIMEOUT, MATCH_BYTES, json={'fileName': name})
-        if not isinstance(answer, dict) or not answer.get('success'):
-            raise Unavailable('danmu_api match failed')
-        found = _accepted(answer, has_episode)
+        title = self._pages.get(key)
+        if title is None:
+            found = await self._ask(*match_name(key))
+        elif page_platform(key):
+            found = {'url': key, 'animeTitle': title, 'episodeTitle': key}
+        else:
+            name = page_name(title)
+            found = name and await self._ask(*name)
         with self._db() as db, db:
             # A member may have chosen a match while this one was running: theirs stays.
             if not db.execute('INSERT OR IGNORE INTO external_status(key,status) VALUES(?,?)',
@@ -228,6 +288,13 @@ class ExternalDanmaku:
             db.execute('INSERT INTO external_sources VALUES(?,?,?,?,?)', (
                 key, platform(found['url']), found['url'], found.get('animeTitle'), found.get('episodeTitle')))
         await self.changed(key)
+
+    async def _ask(self, name, has_episode):
+        """danmu_api's match for `name` if the strict rule accepts it, else None."""
+        answer = await self._request('POST', '/api/v2/match', MATCH_TIMEOUT, MATCH_BYTES, json={'fileName': name})
+        if not isinstance(answer, dict) or not answer.get('success'):
+            raise Unavailable('danmu_api match failed')
+        return _accepted(answer, has_episode)
 
     def matches(self, key):
         """`{'status', 'matches': [{source, anime, episode}]}` of a key, by source."""

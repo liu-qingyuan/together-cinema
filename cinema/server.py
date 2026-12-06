@@ -18,7 +18,7 @@ from .parallel_upload import ParallelUploads
 from . import playback_policy
 from .conversion import CONVERSION_EXTENSIONS, PENDING, enqueue, list_jobs
 from .danmaku import DanmakuStore
-from .external_danmaku import Expired, ExternalDanmaku, Unavailable, platform, search_keyword
+from .external_danmaku import Expired, ExternalDanmaku, Unavailable, page_key, page_keyword, platform, search_keyword
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
 from .library import EXTENSIONS, Library
@@ -201,11 +201,21 @@ def create_app(data_dir=None, password=None, secure=None):
     network = ExternalMedia(os.environ.get('WATCH_EXTRACTOR_URL','http://extractor:8081'),password)
     comments = DanmakuStore(data_dir)
 
+    def external_record(file):
+        """The external danmaku record key of a film or network source, None if unknown: an
+        uploaded film's library name; a network source's normalised page address, which
+        stays the same when the page is resolved again under a new `net:` ID."""
+        if file.startswith('net:'):
+            source = network.sources.get(file[4:])
+            return page_key(source.page) if source else None
+        return file if file in films.files() else None
+
     async def external_changed(key):
-        """Tell the rooms showing `key` that its external danmaku changed; others hear nothing."""
+        """Tell the rooms showing `key` (a film, or any network source of the page `key`)
+        that its external danmaku changed, naming the file each room shows."""
         for room in list(rooms.values()):
-            if room.file == key:
-                await room.event({'type': 'external_danmaku', 'file': key})
+            if room.file and external_record(room.file) == key:
+                await room.event({'type': 'external_danmaku', 'file': room.file})
 
     external = ExternalDanmaku(os.environ.get('WATCH_DANMU_API_URL', ''), comments.path, external_changed)
     history = WatchHistory(data_dir)
@@ -370,22 +380,26 @@ def create_app(data_dir=None, password=None, secure=None):
         return web.HTTPBadGateway(text='外部弹幕暂不可用', headers={'X-Cinema-Error': 'external_danmaku_unavailable'})
 
     def external_key(request):
-        """The record key of an external danmaku request: an uploaded film of the library."""
+        """`(file, record key)` of an external danmaku request: an uploaded film of the
+        library or a network source still registered (`net:<id>`)."""
         if not external.enabled:
             raise web.HTTPNotFound()
         name = request.match_info['name']
-        if name not in films.files():
+        key = external_record(name)
+        if key is None:
             raise web.HTTPNotFound()
-        return name
+        return name, key
 
-    def external_state(key):
-        return {'enabled': True, **external.matches(key), 'keyword': search_keyword(film_title(key, network))}
+    def external_state(file, key):
+        title = film_title(file, network)
+        keyword = page_keyword(title) if file.startswith('net:') else search_keyword(title)
+        return {'enabled': True, **external.matches(key), 'keyword': keyword}
 
     async def external_danmaku(request):
         if not external.enabled:
             return private_json({'enabled': False})
         try:
-            result = await external.comments(external_key(request))
+            result = await external.comments(external_key(request)[1])
         except Unavailable:
             raise external_unavailable()
         return private_json({'enabled': True, **result})
@@ -393,10 +407,10 @@ def create_app(data_dir=None, password=None, secure=None):
     async def external_matches(request):
         if not external.enabled:
             return private_json({'enabled': False})
-        return private_json(external_state(external_key(request)))
+        return private_json(external_state(*external_key(request)))
 
     async def external_choose(request):
-        key = external_key(request)
+        file, key = external_key(request)
         try:
             body = await request.clone(client_max_size=4096).json()
             url, anime, episode = body['url'], body['anime'], body['episode']
@@ -407,12 +421,12 @@ def create_app(data_dir=None, password=None, secure=None):
         if not isinstance(url, str) or len(url) > 2048 or platform(url) is None:
             raise web.HTTPBadRequest(text='只能选择视频平台的链接', headers={'X-Cinema-Error': 'external_danmaku_link_invalid'})
         await external.choose(key, url, anime, episode)
-        return private_json(external_state(key))
+        return private_json(external_state(file, key))
 
     async def external_clear(request):
-        key = external_key(request)
+        file, key = external_key(request)
         await external.clear(key, request.match_info['source'])
-        return private_json(external_state(key))
+        return private_json(external_state(file, key))
 
     async def external_search(request):
         if not external.enabled:
@@ -624,6 +638,9 @@ def create_app(data_dir=None, password=None, secure=None):
                                 except sqlite3.Error:
                                     logging.exception('Could not save screening history')
                             await room.broadcast(entry)
+                            if room.file.startswith('net:'):
+                                source = network.sources[room.file[4:]]
+                                external.track_page(page_key(source.page), film_title(room.file, network))
                     elif data.get('type') == 'danmaku':
                         name = data.get('file')
                         now = time.monotonic()
