@@ -116,6 +116,23 @@ test('a stage too short below the reserve draws other scrolling comments on its 
   assert.deepEqual(danmaku.comments.map(cmt => cmt.y), [75, 75]);
 });
 
+test('a reserve given as a function of the stage height follows a resize', async () => {
+  const reserve = height => (height >= 300 ? 75 : 25);
+  const tall = [], short = [];
+  for (let run = 0; run < 50; run++) {
+    const {danmaku, step} = await stage([[0.01]], {reserve});
+    step(0.02);
+    tall.push(danmaku.comments[0].y);
+    const resized = await stage([[0.01]], {reserve});
+    resized.danmaku.container.offsetHeight = 100;
+    resized.danmaku.resize();
+    resized.step(0.02);
+    short.push(resized.danmaku.comments[0].y);
+  }
+  assert.ok(tall.every(row => row >= 75 && row + 25 <= 400), tall.join());
+  assert.deepEqual([...new Set(short)].sort(), [25, 50], short.join());
+});
+
 test('the collision records stay bounded and ordered with pinned comments and a reserve', async () => {
   const rate = 21, seconds = 60, comments = [];
   for (let n = 0; n < rate * seconds; n++) comments.push([n / rate + 0.001, 200, 25, n % 7 ? {} : pinned]);

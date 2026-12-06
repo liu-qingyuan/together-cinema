@@ -238,7 +238,7 @@ function allocate(cmt) {
   // scrolling ones with no free row, take exactly upstream's choice: the
   // first gap that fits (`curr`, with `last` as it was then).
   // together-cinema change (#52): the top `reserve` pixels (the `reserve`
-  // option, 0 by default) are kept for `pinned` scrolling comments, which take
+  // option, 0 by default, or a function of the stage height) are kept for `pinned` scrolling comments, which take
   // exactly upstream's choice (the topmost free row, below the reserve once it
   // is full). Other scrolling comments only use rows from `floor` down, in the
   // gaps above and, with no free row, in the gap they fall back to; with
@@ -249,7 +249,7 @@ function allocate(cmt) {
   var currLast = 0;
   var edge = cmt.mode === 'top' || cmt.mode === 'bottom';
   var upstream = edge || cmt.pinned;
-  var floor = upstream ? 0 : this._.reserve;
+  var floor = upstream ? 0 : Math.max(0, this._.reserve(this._.height)) || 0;
   var bottom = this._.height - 1;
   var rows = [];
   var next = floor; // the next row of the gaps below crs[last] not yet collected
@@ -458,7 +458,9 @@ function init(opt) {
 
   this._.speed = Math.max(0, opt.speed) || 144;
   this._.duration = 4;
-  this._.reserve = Math.max(0, opt.reserve) || 0; // together-cinema change (#52), see allocate()
+  // together-cinema change (#52), see allocate(): pixels, or a function of the stage height
+  var reserve = opt.reserve;
+  this._.reserve = typeof reserve === 'function' ? reserve : function() { return reserve; };
 
   this.comments = opt.comments || [];
   this.comments.sort(function(a, b) {
