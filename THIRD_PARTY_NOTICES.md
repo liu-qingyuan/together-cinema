@@ -12,8 +12,8 @@ The project source and original vector artwork are MIT licensed. That does **not
 
 The bundled `web/assets/danmaku-2.0.10.dom.js` differs from the upstream 2.0.10 DOM build in three places. All are marked in the file, and the upstream MIT notice is kept at its top:
 
-- Scrolling comments pick a random free row anywhere in the display area instead of always the topmost free row, so sparse comments are not packed at the top of the player. Top and bottom comments, and scrolling comments when no row is free, keep the upstream choice.
-- A `reserve` option (pixels, or a function of the current display height) keeps the top rows of the display area for comments marked `pinned` (room members' comments), which take the upstream choice. Other scrolling comments only use rows below the reserve, including when no row is free; when the area below it is shorter than one comment, they are drawn on the last row.
+- Scrolling comments pick a random free row anywhere in the display area instead of always the topmost free row, so sparse comments are not packed at the top of the player. Top and bottom comments keep the upstream choice.
+- When no row is free, a scrolling comment marked `pinned` (a room member's) keeps the upstream choice, and any other scrolling comment is dropped: its node leaves the display area at once and it takes no row. Comments measured with no height are never dropped.
 - When bound to a video, a comment's position is computed from the video's current time instead of wall-clock time multiplied by the current playback rate, so changing the speed (for example, holding for 2×) does not make comments already on screen jump.
 
 Seccomp changes from the imported Playwright profile allow `pidfd_open`, `pidfd_send_signal`, and `chroot` for the non-root Chromium namespace sandbox. The browser sandbox is not disabled.

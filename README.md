@@ -34,7 +34,7 @@ One friend paused the film at 00:13; both screens stopped on the same frame. [De
 
 ## Timed comments (danmaku)
 
-- **Member comments** show the sender's room nickname and run along the top rows in a rainbow frame, so friends stand out from the crowd.
+- **Member comments** show the sender's room nickname and scroll in a rainbow frame drawn above external comments, so friends stand out from the crowd and are never covered.
 - **External comments** come from an optional self-hosted [danmu_api](https://github.com/huangxd-/danmu_api). Uploaded films and online videos are matched automatically, and each match is listed by its platform, such as Tencent Video or Bilibili.
 - **Comment matching** in Library tools fixes a missed or wrong match: search for the work, then pick the episode.
 - **Timed comments** in the player settings sets font size, display area, opacity and scroll speed for your screen only. The same settings menu has a **Webpage fullscreen** switch: fullscreen then fills the browser window, which keeps comments visible on iPhone.

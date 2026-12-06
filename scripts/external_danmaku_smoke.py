@@ -8,13 +8,14 @@ that the "external danmaku" switch hides only external danmaku, the Chinese and 
 copy, and that nothing appears (and danmu_api sees no request) when it is not configured.
 A member danmaku sent from the page shows as "nickname：text" with the sender's room nickname,
 while member danmaku saved before nicknames (#51) shows its text alone.
-Member danmaku (#52) is boxed in flowing rainbow text on the layer's reserved top rows (3, but no
-more than a third of the layer and at least 1), external scrolling danmaku stays below them and
-external danmaku keeps its colour and outline; checked with the default settings and, in the four
-looks below, with the default half area (a phone reserves fewer than 3 rows and still spreads
-external scrolling danmaku over two or more rows) and with large text over the full area; webpage
-fullscreen on a computer reserves 3 rows. With --artifacts it saves member and external danmaku
-together in each look.
+Member danmaku (#52) is boxed in flowing rainbow text and drawn above external danmaku (#60: a
+higher z-index), while external danmaku keeps its colour and outline and no z-index; checked with
+the default settings and, in the four looks below, with large text over the full area and with the
+default half area, where external scrolling danmaku also reaches the layer's first row (#60: no rows
+are kept for members) and a phone spreads it over two or more rows. On a layer flooded with
+external scrolling danmaku (#60) the ones that find no free row are dropped without a node, so none
+overlap, while member danmaku still shows over them. With --artifacts it saves that flooded layer
+in each look.
 For manual matching (#42) it checks the "unmatched" mark of a film the fake cannot match,
 that searching and choosing an episode in the library tool draws its external danmaku at
 once for the member who chose and for another member of the room, and that clearing the
@@ -89,7 +90,7 @@ ROWS = """() => {
   const layer = document.querySelector('#danmakuLayer'), stage = layer.getBoundingClientRect();
   const names = ['color', 'textShadow', 'fontSize', 'borderTopStyle', 'borderTopWidth', 'borderTopColor',
                  'borderLeftStyle', 'borderRadius', 'backgroundImage', 'backgroundClip', 'webkitBackgroundClip',
-                 'animationName', 'animationIterationCount'];
+                 'animationName', 'animationIterationCount', 'zIndex'];
   const nodes = [...layer.querySelectorAll('div:not(:has(div))')].filter(node => node.textContent).map(node => {
     const box = node.getBoundingClientRect(), style = getComputedStyle(node);
     return {text: node.textContent, top: box.top - stage.top, bottom: box.bottom - stage.top, height: node.offsetHeight,
@@ -102,10 +103,9 @@ ROWS = """() => {
 EXTERNAL_SHADOW = 'rgb(0, 0, 0) -1px -1px 2px, rgb(0, 0, 0) 1px 1px 2px'
 
 
-async def member_rows(page, look):
-    """#52: member danmaku is boxed in flowing rainbow on the reserved top rows (3, but no more than a
-    third of the layer and at least 1); external scrolling danmaku stays below them, and external
-    danmaku keeps its colour and outline."""
+async def member_layers(page, look):
+    """#52: member danmaku is boxed in flowing rainbow; #60: it is drawn above external danmaku, which
+    keeps its colour and outline."""
     drawn = await (await page.wait_for_function(ROWS)).json_value()
     nodes = drawn['nodes']
     members = [node for node in nodes if re.match(r'成员弹幕|.+：', node['text'])]
@@ -113,10 +113,9 @@ async def member_rows(page, look):
     row = members[0]['height']
     font = float(members[0]['style']['fontSize'][:-2])
     assert font * 1.1 < row < font * 2, (look, row, members[0])
-    reserved = max(1, min(3, int(drawn['layer'] // 3 // row)))
     for node in members:
         style = node['style']
-        assert node['height'] == row and node['bottom'] <= reserved * row + .5, (look, row, reserved, node)
+        assert node['height'] == row and style['zIndex'].isdigit() and int(style['zIndex']) > 0, (look, row, node)
         assert (style['borderTopStyle'], style['borderLeftStyle'], style['borderRadius']) == ('solid', 'solid', '0px'), \
             (look, node)
         assert float(style['borderTopWidth'][:-2]) >= 1, (look, node)
@@ -129,11 +128,9 @@ async def member_rows(page, look):
     for node in external:
         style = node['style']
         assert style['color'] == colours[node['text'].rstrip('0123456789')], (look, node)
-        assert (style['textShadow'], style['borderTopStyle'], style['backgroundImage'], style['animationName']) == \
-            (EXTERNAL_SHADOW, 'none', 'none', 'none'), (look, node)
-        if node['text'].startswith('外部滚动红'):
-            assert node['top'] >= reserved * row - .5, (look, row, reserved, node)
-    return {'layer': drawn['layer'], 'row': row, 'reserved': reserved, 'members': [[node['text'], round(node['top'], 1)] for node in members],
+        assert (style['textShadow'], style['borderTopStyle'], style['backgroundImage'], style['animationName'],
+                style['zIndex']) == (EXTERNAL_SHADOW, 'none', 'none', 'none', 'auto'), (look, node)
+    return {'layer': drawn['layer'], 'row': row, 'members': [[node['text'], round(node['top'], 1)] for node in members],
             'external_scroll_tops': sorted(round(node['top'], 1) for node in external
                                            if node['text'].startswith('外部滚动红')),
             'member_style': members[0]['style'], 'external_style': external[0]['style']}
@@ -337,6 +334,59 @@ DENSE = """async () => {
 }"""
 
 
+# #60: the player's danmaku styles on a fresh engine over the hidden room engine, flooded with 40
+# external scrolling comments and 2 member comments at once: every node drawn, with its box in px
+# from the layer's top-left and its z-index, and the comments the engine runs. `FLOOD_END` restores.
+FLOOD = """async () => {
+  danmakuEngine.hide();
+  const layer = document.querySelector('#danmakuLayer'), box = document.createElement('div');
+  box.style.cssText = 'position:absolute;inset:0';
+  layer.append(box);
+  const engine = window.floodEngine = new DanmakuEngine({container: box, comments: [], speed: danmakuLook('danmakuSpeed')});
+  const red = externalRows.find(row => row.mode === 'scroll');
+  for (let n = 0; n < 40; n++) engine.emit(externalComment({...red, text: '外部滚动红' + (1000 + n)}));
+  for (let n = 0; n < 2; n++) engine.emit(danmakuComment({name: '铺满', text: '成员弹幕' + n}));
+  for (let n = 0; n < 3; n++) await new Promise(done => requestAnimationFrame(done));
+  const stage = layer.getBoundingClientRect();
+  return {running: engine._.runningList.length, nodes: [...engine._.stage.children].map(node => {
+    const at = node.getBoundingClientRect();
+    return {text: node.textContent, left: at.left - stage.left, right: at.right - stage.left, top: at.top - stage.top,
+            bottom: at.bottom - stage.top, z: getComputedStyle(node).zIndex};
+  })};
+}"""
+FLOOD_END = "() => { floodEngine.destroy(); document.querySelector('#danmakuLayer').lastChild.remove(); danmakuEngine.show(); }"
+
+
+def crossing(one, other):
+    """Whether two drawn boxes overlap by more than a pixel each way."""
+    return min(one['right'], other['right']) - max(one['left'], other['left']) > 1 and \
+        min(one['bottom'], other['bottom']) - max(one['top'], other['top']) > 1
+
+
+async def flooded_layer(page, look, artifacts):
+    """#60: with no free row, external scrolling danmaku is dropped without a node, so the ones drawn
+    fill the layer from its first row and never overlap; member danmaku still shows, above them."""
+    flood = await page.evaluate(FLOOD)
+    nodes = flood['nodes']
+    if artifacts:  # once the flood has scrolled into view
+        await page.wait_for_timeout(1000)
+        await page.locator('#videoStage').screenshot(path=artifacts / f'{look}-member-danmaku.png')
+    await page.evaluate(FLOOD_END)
+    external = [node for node in nodes if node['text'].startswith('外部滚动红')]
+    members = [node for node in nodes if node['text'].startswith('铺满：')]
+    assert len(nodes) == flood['running'] == len(external) + len(members), (look, 'a dropped danmaku kept its node', flood)
+    assert 0 < len(external) < 40 and len(members) == 2, (look, len(external), members)
+    assert min(node['top'] for node in external) < .5, (look, external)
+    overlaps = [(one['text'], other['text']) for n, one in enumerate(external) for other in external[n + 1:]
+                if crossing(one, other)]
+    assert not overlaps, (look, overlaps)
+    under = [(member['text'], node['text']) for member in members for node in external if crossing(member, node)]
+    assert under, (look, members, external)
+    assert all(member['z'].isdigit() and int(member['z']) > 0 for member in members) and all(node['z'] == 'auto' for node in external), \
+        (look, members, external)
+    return {'external_drawn': len(external), 'members_over': under}
+
+
 async def danmaku_menu(page):
     """Opens the player settings at the danmaku panel and returns that panel."""
     panel = page.locator(PANEL)
@@ -371,21 +421,18 @@ async def danmaku_settings(page, look, artifacts):
     before = await page.evaluate(SETTINGS)
     assert (before['area'], before['opacity'], before['speed'], before['drawn']) == (.52, '1', 130, ['22px']), \
         (look, before)
-    # Default half area: a phone's layer is about 100px, so it reserves fewer rows and external
-    # scrolling danmaku still spreads over more than one row below them.
-    half = await member_rows(page, look)
-    for _ in range(20):  # until two or more rows hold external scrolling danmaku at once
-        if len(set(half['external_scroll_tops'])) >= 2:
+    # Default half area (a phone's layer is about 100px): external scrolling danmaku spreads over more
+    # than one row, and here or over the full area below it reaches the first row.
+    half = await member_layers(page, look)
+    tops = set(half['external_scroll_tops'])
+    for _ in range(20):  # until the first row and two or more rows have held external scrolling danmaku
+        if min(tops) < .5 and len(tops) >= 2:
             break
         await page.wait_for_timeout(500)
-        half = await member_rows(page, look)
-    if look.startswith('mobile'):
-        assert 1 <= half['reserved'] < 3, (look, half)
-        assert len(set(half['external_scroll_tops'])) >= 2, (look, half)
-    else:
-        assert half['reserved'] == 3, (look, half)
-    if artifacts:  # member danmaku over external danmaku, default look
-        await page.locator('#videoStage').screenshot(path=artifacts / f'{look}-member-danmaku.png')
+        tops |= set((await member_layers(page, look))['external_scroll_tops'])
+    assert len(tops) >= 2, (look, sorted(tops))
+    half['external_scroll_tops'] = sorted(tops)
+    flooded = await flooded_layer(page, look, artifacts)  # saves member danmaku over external danmaku
     panel = await danmaku_menu(page)
     await expect(panel.locator('.art-setting-item-back')).to_have_text(ui['menu'])
     assert await item_texts(panel, SWITCHES + tuple(name for name, _ in CHOICES)) == ui['labels'], look
@@ -421,12 +468,18 @@ async def danmaku_settings(page, look, artifacts):
     assert (after['area'], after['opacity'], after['speed'], after['font']) == (1, '0.5', 180, '28px'), (look, after)
     assert after['engine_height'] == after['layer_height'], (look, after)
     assert not after['paused'], (look, 'a menu click paused the film')
-    # Full area, so the phone has rows below the reserved ones, once the comments placed on the
-    # smaller layer have scrolled off.
+    # Full area, once the comments placed on the smaller layer have scrolled off.
     await page.wait_for_function("start => document.querySelector('#video').currentTime > start + danmakuEngine._.duration",
                                  arg=await page.evaluate("document.querySelector('#video').currentTime"))
-    pinned = await member_rows(page, look)
-    assert pinned['member_style']['fontSize'] == '28px', (look, pinned)
+    full = await member_layers(page, look)
+    assert full['member_style']['fontSize'] == '28px', (look, full)
+    for _ in range(40):  # a full half layer puts member danmaku first, so the full area gets its turn
+        if min(tops) < .5:
+            break
+        await page.wait_for_timeout(500)
+        tops |= set((await member_layers(page, look))['external_scroll_tops'])
+    assert min(tops) < .5, (look, 'external scrolling danmaku never reached the first row', sorted(tops))
+    full['external_scroll_tops'] = sorted(tops)
     rows = await page.evaluate(SPREAD)  # comments spread over the whole display area, not only its top
     assert None not in rows and any(rows) and max(rows) >= 200, (look, rows)
     emitted, longest = await page.evaluate(DENSE)  # a crowded stage keeps reusing its records
@@ -440,7 +493,8 @@ async def danmaku_settings(page, look, artifacts):
     assert reloaded['bar'] == [True, True] and reloaded['menu'] == [True, True], (look, reloaded)
     panel = await danmaku_menu(page)
     assert await item_texts(panel, [name for name, _ in CHOICES], 'right') == ui['chosen'], look
-    return {'defaults': before, 'chosen': after, 'reloaded': reloaded, 'member_rows': {'half': half, 'full': pinned}}
+    return {'defaults': before, 'chosen': after, 'reloaded': reloaded, 'member_layers': {'half': half, 'full': full},
+            'flooded': flooded}
 
 
 # The player menu's "webpage fullscreen" switch: off sends the fullscreen button to the device's own
@@ -469,18 +523,6 @@ VIEWPORT_STATE = """() => {
           requests: window.elementFullscreen ?? null, system: window.systemFullscreen ?? null,
           saved: localStorage.getItem('watchWebFullscreen'), menu: watchArt.setting.find('webFullscreen')?.switch ?? null};
 }"""
-
-
-# #52: [the engine's height, its member row and the rows it reserves for member danmaku now].
-RESERVED = """() => [danmakuEngine._.height, memberLine() + 4,
-  danmakuEngine._.reserve(danmakuEngine._.height) / (memberLine() + 4)]"""
-
-
-async def reserved_rows(page):
-    """#52: the rows reserved for member danmaku follow the layer: 3, but no more than a third of it."""
-    height, row, rows = await page.evaluate(RESERVED)
-    assert rows == max(1, min(3, int(height // 3 // row))), (height, row, rows)
-    return rows
 
 
 async def fullscreen_button(page):
@@ -521,8 +563,6 @@ async def fullscreen_choice(browser, server, errors, data, artifacts):
     assert (state['requests'], state['web'], state['active'], state['element'], state['fills'], state['layer'],
             state['pressed'], state['saved'], state['menu']) == \
         (['videoStage'], True, True, None, True, True, 'true', '1', True), state
-    state['reserved_rows'] = await reserved_rows(page)
-    assert state['reserved_rows'] == 3, state
     evidence['desktop_web'] = state
     if artifacts:
         await page.screenshot(path=artifacts / 'desktop-web-fullscreen.png')
@@ -562,7 +602,6 @@ async def fullscreen_choice(browser, server, errors, data, artifacts):
     state = await page.evaluate(VIEWPORT_STATE)
     assert (state['system'], state['web'], state['fills'], state['layer'], state['pressed']) == \
         (['video'], True, True, True, 'true'), state
-    state['reserved_rows'] = await reserved_rows(page)
     evidence['iphone_web'] = state
     if artifacts:
         await page.screenshot(path=artifacts / 'iphone-web-fullscreen.png')
@@ -665,7 +704,7 @@ async def run(args):
                     samples = {kind: (await drawn(page, text))[0] for kind, (_, _, text, _) in EXTERNAL.items()}
                     for kind, (_, _, _, colour) in EXTERNAL.items():
                         assert samples[kind]['color'] == colour, samples
-                    member = await member_rows(page, 'default')
+                    member = await member_layers(page, 'default')
                     assert member['member_style']['fontSize'] == '22px', member
                     assert samples['top']['top'] < .25, samples
                     assert samples['bottom']['bottom'] > .75, samples
