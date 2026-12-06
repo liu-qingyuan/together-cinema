@@ -231,40 +231,55 @@ function allocate(cmt) {
   }
   // together-cinema change: upstream takes the topmost free row, so sparse
   // scrolling comments only ever fill the top of the stage. For them, collect
-  // every free row that fits inside the stage and pick one at random, so they
-  // spread over the whole display area; top and bottom comments still stack
-  // from their edge. A row reachable through several gaps keeps the widest
-  // one. With no free row it falls back to upstream's stacking.
+  // every free row that ends above the stage's last pixel (so the returned
+  // `channel % (height - cmt.height)` is the row itself) and pick one at
+  // random, so they spread over the whole display area; a row reachable
+  // through several gaps keeps the first. Top and bottom comments, and
+  // scrolling ones with no free row, take exactly upstream's choice: the
+  // first gap that fits (`curr`, with `last` as it was then).
   var crs = this._.space[cmt.mode];
   var last = 0;
   var curr = 0;
-  var rows = {};
+  var currLast = 0;
   var edge = cmt.mode === 'top' || cmt.mode === 'bottom';
+  var bottom = this._.height - 1;
+  var rows = [];
+  var next = 0; // the next row of the gaps below crs[last] not yet collected
   for (var i = 1; i < crs.length; i++) {
     var cr = crs[i];
     var requiredRange = cmt.height;
     if (edge) {
       requiredRange += cr.height;
     }
-    if (edge && cr.range - cr.height - crs[last].range >= requiredRange) {
+    if (!curr && cr.range - cr.height - crs[last].range >= requiredRange) {
       curr = i;
-      break;
+      currLast = last;
+      if (edge) {
+        break;
+      }
     }
-    var free = Math.min(cr.range - cr.height, this._.height) - crs[last].range;
-    for (var offset = 0; !edge && offset + requiredRange <= free; offset += cmt.height) {
-      rows[crs[last].range + offset] = [last, i, crs[last].range + offset];
+    // a comment measured with no height (empty text, hidden layer) has no rows to step through
+    var end = edge || !(cmt.height > 0) ? -1 : Math.min(cr.range - cr.height, bottom);
+    for (; next + cmt.height <= end; next += cmt.height) {
+      rows.push([last, i, next]);
     }
     if (willCollide(cr, cmt)) {
       last = i;
+      next = crs[last].range;
+      if (curr && next + cmt.height > bottom) {
+        break;
+      }
     }
   }
-  var channel = crs[last].range;
-  var channels = Object.keys(rows);
-  if (channels.length) {
-    var row = rows[channels[Math.floor(Math.random() * channels.length)]];
+  var channel;
+  if (rows.length) {
+    var row = rows[Math.floor(Math.random() * rows.length)];
     last = row[0];
     curr = row[1];
     channel = row[2];
+  } else {
+    last = currLast;
+    channel = crs[last].range;
   }
   var crObj = {
     range: channel + cmt.height,
