@@ -41,6 +41,16 @@ One friend paused the film at 00:13; both screens stopped on the same frame. [De
 
 Room codes do not isolate the library. Use protected HTTPS and invite only people you trust: admitted members can upload and delete films. Use only media you have permission to share.
 
+## Acknowledgements
+
+Together Cinema is built on these open-source projects:
+
+- **In the browser:** [Artplayer](https://github.com/zhw2590582/ArtPlayer) (player) · [hls.js](https://github.com/video-dev/hls.js) (HLS playback) · [danmaku](https://github.com/weizhenye/Danmaku) (danmaku engine, locally modified) · [libpgs](https://github.com/Arcus92/libpgs-js) (PGS subtitles)
+- **On the server:** [aiohttp](https://github.com/aio-libs/aiohttp) · [Playwright](https://github.com/microsoft/playwright-python) and [yt-dlp](https://github.com/yt-dlp/yt-dlp) (video discovery) · [FFmpeg](https://ffmpeg.org/) (conversion) · [Caddy](https://caddyserver.com/) (HTTPS) · [danmu_api](https://github.com/huangxd-/danmu_api) (optional external danmaku, run unmodified as a separate container)
+- **Room wallpapers:** photographs and artwork by the [credited authors](THIRD_PARTY_NOTICES.md#personal-room-wallpapers).
+
+Licenses and local changes are listed in [Third-party notices](THIRD_PARTY_NOTICES.md).
+
 [Contribute](CONTRIBUTING.md) · [Architecture](docs/architecture/current.en.md) · [Compatibility](docs/compatibility.md) · [Security](SECURITY.md) · [Releases](https://github.com/liu-qingyuan/together-cinema/releases)
 
 Original code: [MIT](LICENSE). Third-party media and libraries retain [their own licenses](THIRD_PARTY_NOTICES.md).

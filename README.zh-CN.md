@@ -41,6 +41,16 @@
 
 房间码不隔离片库。公网请使用受保护的 HTTPS，只邀请信任的人：获准进入的人可以上传、删除全站影片。请只分享有权限的内容。
 
+## 致谢
+
+一起看建立在这些开源项目之上：
+
+- **网页端：** [Artplayer](https://github.com/zhw2590582/ArtPlayer)（播放器）· [hls.js](https://github.com/video-dev/hls.js)（HLS 播放）· [danmaku](https://github.com/weizhenye/Danmaku)（弹幕引擎，有本地修改）· [libpgs](https://github.com/Arcus92/libpgs-js)（PGS 图形字幕）
+- **服务端：** [aiohttp](https://github.com/aio-libs/aiohttp) · [Playwright](https://github.com/microsoft/playwright-python) 和 [yt-dlp](https://github.com/yt-dlp/yt-dlp)（视频解析）· [FFmpeg](https://ffmpeg.org/)（转换）· [Caddy](https://caddyserver.com/)（HTTPS）· [danmu_api](https://github.com/huangxd-/danmu_api)（可选的外部弹幕，以独立容器原样运行）
+- **房间壁纸：** 来自[署名中列出的作者](THIRD_PARTY_NOTICES.md#personal-room-wallpapers)的摄影与插画。
+
+各项许可证和本地修改见[第三方许可声明](THIRD_PARTY_NOTICES.md)。
+
 [参与贡献](CONTRIBUTING.md) · [系统架构](docs/architecture/current.md) · [兼容性说明](docs/compatibility.md) · [安全边界](SECURITY.md) · [版本发布](https://github.com/liu-qingyuan/together-cinema/releases)
 
 原创代码以 [MIT](LICENSE) 发布；第三方素材与库保留[各自的许可证](THIRD_PARTY_NOTICES.md)。

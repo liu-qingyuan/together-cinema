@@ -7,8 +7,13 @@ The project source and original vector artwork are MIT licensed. That does **not
 | Artplayer | 5.4.0 | MIT, `web/assets/ARTPLAYER-LICENSE.txt` | https://github.com/zhw2590582/ArtPlayer |
 | HLS.js | 1.7.4 | Apache-2.0, `web/assets/LICENSE-hls.txt` and `LICENSES/Apache-2.0.txt` | https://github.com/video-dev/hls.js |
 | libpgs | 0.9.0 | MIT, `web/assets/LICENSE-libpgs.txt` | https://github.com/Arcus92/libpgs-js |
-| danmaku | 2.0.10 | MIT, `web/assets/LICENSE-danmaku.txt` and embedded header | https://github.com/weizhenye/Danmaku |
+| danmaku | 2.0.10, locally modified (see below) | MIT, `web/assets/LICENSE-danmaku.txt` and embedded header | https://github.com/weizhenye/Danmaku |
 | Browser seccomp profile | modified source snapshot | Apache-2.0, `LICENSES/Apache-2.0.txt` | https://github.com/microsoft/playwright/blob/main/utils/docker/seccomp_profile.json |
+
+The bundled `web/assets/danmaku-2.0.10.dom.js` differs from the upstream 2.0.10 DOM build in two places. Both are marked in the file, and the upstream MIT notice is kept at its top:
+
+- Scrolling comments pick a random free row anywhere in the display area instead of always the topmost free row, so sparse comments are not packed at the top of the player. Top and bottom comments, and scrolling comments when no row is free, keep the upstream choice.
+- When bound to a video, a comment's position is computed from the video's current time instead of wall-clock time multiplied by the current playback rate, so changing the speed (for example, holding for 2×) does not make comments already on screen jump.
 
 Seccomp changes from the imported Playwright profile allow `pidfd_open`, `pidfd_send_signal`, and `chroot` for the non-root Chromium namespace sandbox. The browser sandbox is not disabled.
 
@@ -37,6 +42,10 @@ WebP derivatives are resized from the listed artists’ published works, not gen
 - 樱花小径 — [Pexels photo #31727069](https://www.pexels.com/photo/serene-cherry-blossom-pathway-in-springtime-31727069/) · [Pexels License](https://www.pexels.com/license/)
 - 白色轨道 — [David Vives](https://www.pexels.com/photo/oculus-interior-architecture-in-new-york-city-36050278/) · [Pexels License](https://www.pexels.com/license/)
 - 涩谷十字路口 — [Sarmat Batagov](https://unsplash.com/photos/busy-city-intersection-at-night-with-bright-lights-2HbkIQeZRBc) · [Unsplash License](https://unsplash.com/license)
+
+## danmu_api (optional external danmaku)
+
+[danmu_api](https://github.com/huangxd-/danmu_api) is licensed under [AGPL-3.0](https://github.com/huangxd-/danmu_api/blob/main/LICENSE). It runs only when the `danmaku` Compose profile is enabled (`./install.sh --danmaku`). It runs as a separate container from the official image `logvar/danmu-api:1.22.2`, unmodified by this project and pinned by digest in `compose.yml`. Together Cinema calls it over the internal Compose network. This repository does not include or modify danmu_api source code. See [the deployment notes](docs/deployment.md#可选外部弹幕danmu_api) for its configuration and the data it sends.
 
 ## Motion (room settings only)
 
