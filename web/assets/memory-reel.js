@@ -46,7 +46,7 @@ const renderMemory = (() => {
     scrollTo({top:top+(section.offsetHeight-stage.offsetHeight)*i/(n-1),behavior:'instant'});
   });
   function draw(rows,append=false){
-    history=append?[...rows.filter(r=>!history.some(h=>h.id===r.id)),...history].slice(0,60):rows.slice(0,60);
+    history=append?[...rows,...history.filter(h=>!rows.some(r=>r.id===h.id||r.title===h.title))].slice(0,60):rows.slice(0,60);
     const demo=!history.length, items=demo?samples:history;
     section.dataset.mode=demo?'sample':'history';section.style.setProperty('--steps',items.length-1);
     locale.text(document.getElementById('memoryMode'),message(demo?'memory.sample':'memory.history'));
