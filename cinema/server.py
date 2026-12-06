@@ -18,6 +18,7 @@ from .parallel_upload import ParallelUploads
 from . import playback_policy
 from .conversion import CONVERSION_EXTENSIONS, PENDING, enqueue, list_jobs
 from .danmaku import DanmakuStore
+from .external_danmaku import ExternalDanmaku, Unavailable
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
 from .library import EXTENSIONS, Library
@@ -199,6 +200,7 @@ def create_app(data_dir=None, password=None, secure=None):
 
     network = ExternalMedia(os.environ.get('WATCH_EXTRACTOR_URL','http://extractor:8081'),password)
     comments = DanmakuStore(data_dir)
+    external = ExternalDanmaku(os.environ.get('WATCH_DANMU_API_URL', ''), comments.path)
     history = WatchHistory(data_dir)
     last_comment = {}
     upload_lock = asyncio.Lock()
@@ -343,9 +345,23 @@ def create_app(data_dir=None, password=None, secure=None):
             await room.broadcast()
 
     async def library(request):
-        return web.json_response({'files': await films.entries(),
+        entries = await films.entries()
+        external.track([entry['name'] for entry in entries])
+        return web.json_response({'files': entries, 'external_danmaku': external.enabled,
                                   'free_bytes': free_bytes(media), 'reserve_bytes': reserve},
                                  headers={'Cache-Control': 'no-store'})
+
+    async def external_danmaku(request):
+        if not external.enabled:
+            return web.json_response({'enabled': False}, headers={'Cache-Control': 'private, no-store'})
+        name = request.match_info['name']
+        if name not in films.files():
+            raise web.HTTPNotFound()
+        try:
+            result = await external.comments(name)
+        except Unavailable:
+            raise web.HTTPBadGateway(text='外部弹幕暂不可用', headers={'X-Cinema-Error': 'external_danmaku_unavailable'})
+        return web.json_response({'enabled': True, **result}, headers={'Cache-Control': 'private, no-store'})
 
     async def stream(request):
         name = request.match_info['name']
@@ -390,6 +406,7 @@ def create_app(data_dir=None, password=None, secure=None):
             raise web.HTTPNotFound(text='影片不存在或已经删除')
         remove_subtitles(data_dir, name)
         comments.remove(name)
+        external.forget(name)
         await library_changed(removed=name)
         return web.json_response({'ok': True, 'deleted': name})
 
@@ -686,6 +703,7 @@ def create_app(data_dir=None, password=None, secure=None):
     app.cleanup_ctx.append(parallel_uploads.lifecycle)
     app.cleanup_ctx.append(films.lifecycle)
     app.cleanup_ctx.append(network_lifecycle)
+    app.cleanup_ctx.append(external.lifecycle)
     app.cleanup_ctx.append(boost_watchdog)
     app.router.add_get('/', index)
     app.router.add_get('/help/{name}', guide)
@@ -712,6 +730,7 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/api/subtitles/{name}', subtitle_list)
     app.router.add_get('/api/subtitles/{name}/{track}.{extension}', subtitle_track)
     app.router.add_get('/api/danmaku/{name}', danmaku_history)
+    app.router.add_get('/api/external-danmaku/{name}', external_danmaku)
     app.router.add_delete('/api/library/{name}', delete_video)
     app.router.add_post('/api/uploads', upload_start)
     app.router.add_put('/api/uploads/{id}/{index}', upload_chunk)
