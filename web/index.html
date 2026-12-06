@@ -710,11 +710,12 @@ function bindPlayerKeyboard(stage){
   },450);
  });
  document.addEventListener('keydown',event=>{
-  // Space plays / pauses anywhere in the room, through the player's own toggle (so the same video play/pause → control path), unless a field, a control or a dialog owns it.
+  // Space plays / pauses anywhere in the room, through the player's own play / pause (so the same video play/pause → control path), unless a field, a control or a dialog owns it.
+  // It follows video.paused, not art.toggle(): Artplayer counts a seeking or buffering film as not playing, and would play it again instead of pausing.
   if(event.key!==' '||document.body.dataset.view!=='room'||event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.isComposing)return;
   if(event.target.closest?.(interactive+',[role="button"],[role="tab"],[role="checkbox"],[role="switch"],[role="radio"],[role="menuitem"],[role="option"]')||document.querySelector('dialog[open]'))return;
   event.preventDefault();if(event.repeat||art.isLock||!selected||video.readyState<1)return;
-  art.toggle();
+  if(video.paused)art.play();else art.pause();
  });
  document.addEventListener('keyup',event=>{
   const previous=press;if(!previous||event.key!==previous.key)return;event.preventDefault();const tap=!previous.long&&focused()&&ready()&&isHost()&&selected===previous.file;cancel();if(tap)seek(previous.key==='ArrowRight'?5:-5);
