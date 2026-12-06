@@ -138,6 +138,7 @@ body[data-view=entering] #gallery .login{display:block;max-width:420px;min-heigh
     <div class="room-link"><span id="roomLinkState" role="status" data-i18n="connection.connecting">连接中</span><button id="retry" type="button" hidden data-i18n="connection.retry" data-i18n-aria-label="connection.retryLabel" aria-label="重新连接放映室">重连</button></div></div>
    <div id="danmakuHome"><form id="danmakuForm">
     <label class="danmaku-toggle"><input id="danmakuVisible" type="checkbox" checked data-i18n-aria-label="danmaku.show" aria-label="显示弹幕"><span data-i18n="danmaku.label">弹幕</span></label>
+    <label class="danmaku-toggle" id="externalDanmakuToggle" hidden><input id="externalDanmakuVisible" type="checkbox" checked data-i18n-aria-label="danmaku.externalShow" aria-label="显示外部弹幕"><span data-i18n="danmaku.external">外部弹幕</span></label>
     <input id="danmakuText" type="text" maxlength="120" data-i18n-aria-label="danmaku.content" data-i18n-placeholder="danmaku.placeholder" aria-label="弹幕内容" placeholder="发条弹幕…" autocomplete="off">
     <button id="danmakuSend" type="submit" data-i18n-aria-label="danmaku.send" data-i18n-title="danmaku.send" aria-label="发送弹幕" title="发送弹幕"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5m-6.5 6.5L12 5l6.5 6.5"/></svg></button>
    </form></div>
@@ -398,7 +399,7 @@ async function devicePlays(format){
  return (await navigator.mediaCapabilities.decodingInfo(config)).supported;
 }
 async function library(){
- const data=await api('/api/library');ui('storage',m('library.storage',{free:gb(data.free_bytes),reserve:gb(data.reserve_bytes)}));
+ const data=await api('/api/library');$('externalDanmakuToggle').hidden=!data.external_danmaku;ui('storage',m('library.storage',{free:gb(data.free_bytes),reserve:gb(data.reserve_bytes)}));
  $('library').replaceChildren();
  for(const file of data.files){
   const row=document.createElement('div');row.className='movie-row';row.dataset.file=file.name;
@@ -679,12 +680,20 @@ function bindPlayerKeyboard(stage){
 }
 bindPlayerKeyboard(videoStage);
 
-let danmakuEngine=null,danmakuRows=new Map(),danmakuFile=null,danmakuGeneration=0,pendingDanmakuText=null;
-function clearDanmaku(){danmakuGeneration++;danmakuEngine?.destroy();danmakuEngine=null;danmakuRows=new Map();danmakuFile=null;$('danmakuLayer').replaceChildren()}
-const danmakuComment=row=>({text:row.text,time:row.time,mode:'rtl',style:{fontSize:'22px',fontWeight:'600',color:'#fff',textShadow:'-1px -1px 2px #000,1px 1px 2px #000'}});
-async function loadDanmaku(name){clearDanmaku();danmakuFile=name;const generation=danmakuGeneration;try{const [{default:Danmaku},data]=await Promise.all([import('/assets/danmaku-2.0.10.dom.js'),api('/api/danmaku/'+encodeURIComponent(name)+'?room='+encodeURIComponent(roomCode))]);if(generation!==danmakuGeneration||selected!==name)return;for(const row of data.comments)if(!danmakuRows.has(row.id))danmakuRows.set(row.id,row);danmakuEngine=new Danmaku({container:$('danmakuLayer'),media:video,comments:[...danmakuRows.values()].map(danmakuComment),speed:130});if(!$('danmakuVisible').checked)danmakuEngine.hide()}catch(e){if(generation===danmakuGeneration)status(m('danmaku.failed',{error:L.error(e)}),true)}}
+let danmakuEngine=null,DanmakuEngine=null,danmakuRows=new Map(),externalRows=[],danmakuFile=null,danmakuGeneration=0,pendingDanmakuText=null;
+function clearDanmaku(){danmakuGeneration++;danmakuEngine?.destroy();danmakuEngine=null;danmakuRows=new Map();externalRows=[];danmakuFile=null;$('danmakuLayer').replaceChildren()}
+const danmakuStyle=color=>({fontSize:'22px',fontWeight:'600',color,textShadow:'-1px -1px 2px #000,1px 1px 2px #000'});
+const danmakuComment=row=>({text:row.text,time:row.time,mode:'rtl',style:danmakuStyle('#fff')});
+// External danmaku positions from /api/external-danmaku; colours keep their source value.
+const externalModes={scroll:'rtl',top:'top',bottom:'bottom'};
+const externalComment=row=>({text:row.text,time:row.time,mode:externalModes[row.mode],style:danmakuStyle(row.color)});
+// One engine draws member danmaku plus, unless switched off on this device, external danmaku.
+function drawDanmaku(){danmakuEngine?.destroy();$('danmakuLayer').replaceChildren();danmakuEngine=new DanmakuEngine({container:$('danmakuLayer'),media:video,comments:[...danmakuRows.values()].map(danmakuComment).concat($('externalDanmakuVisible').checked?externalRows.map(externalComment):[]),speed:130});if(!$('danmakuVisible').checked)danmakuEngine.hide()}
+async function loadDanmaku(name){clearDanmaku();danmakuFile=name;const generation=danmakuGeneration;const external=name.startsWith('net:')?null:api('/api/external-danmaku/'+encodeURIComponent(name)).catch(()=>null);try{const [{default:Danmaku},data]=await Promise.all([import('/assets/danmaku-2.0.10.dom.js'),api('/api/danmaku/'+encodeURIComponent(name)+'?room='+encodeURIComponent(roomCode))]);if(generation!==danmakuGeneration||selected!==name)return;DanmakuEngine=Danmaku;for(const row of data.comments)if(!danmakuRows.has(row.id))danmakuRows.set(row.id,row);drawDanmaku()}catch(e){if(generation===danmakuGeneration)status(m('danmaku.failed',{error:L.error(e)}),true);return}
+ const outside=await external;if(!outside||generation!==danmakuGeneration||selected!==name)return;$('externalDanmakuToggle').hidden=!outside.enabled;externalRows=outside.comments||[];if(externalRows.length&&$('externalDanmakuVisible').checked)drawDanmaku()}
 function receiveDanmaku(message){if(message.file!==selected||message.file!==danmakuFile)return;const row=message.comment;if(!danmakuRows.has(row.id)){danmakuRows.set(row.id,row);if(danmakuEngine){const live=danmakuComment(row);live.time=Math.max(row.time,video.currentTime+0.01);danmakuEngine.emit(live)}}if(message.sender===myId){if($('danmakuText').value.trim()===pendingDanmakuText)$('danmakuText').value='';pendingDanmakuText=null;if(video.paused)status(m('danmaku.sent'))}}
 $('danmakuVisible').checked=preferences.getItem('watchDanmakuVisible')!=='0';$('danmakuVisible').onchange=()=>{preferences.setItem('watchDanmakuVisible',$('danmakuVisible').checked?'1':'0');if($('danmakuVisible').checked)danmakuEngine?.show();else danmakuEngine?.hide()};
+$('externalDanmakuVisible').checked=preferences.getItem('watchExternalDanmakuVisible')!=='0';$('externalDanmakuVisible').onchange=()=>{preferences.setItem('watchExternalDanmakuVisible',$('externalDanmakuVisible').checked?'1':'0');if(danmakuEngine&&externalRows.length)drawDanmaku()};
 $('danmakuForm').onsubmit=e=>{e.preventDefault();const text=$('danmakuText').value.trim();if(!selected||!ws||ws.readyState!==WebSocket.OPEN)return status(m('player.connectChoose'),true);if(!text)return;pendingDanmakuText=text;send({type:'danmaku',file:selected,text})};
 const interactiveResize=new ResizeObserver(()=>danmakuEngine?.resize());interactiveResize.observe($('danmakuLayer'));
 
