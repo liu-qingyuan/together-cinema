@@ -96,7 +96,7 @@ class BrowserResolver:
         public_url(url)
         if sys.platform=='linux':
             available=next(int(line.split()[1])*1024 for line in Path('/proc/meminfo').read_text().splitlines() if line.startswith('MemAvailable:'))
-            if available<512*1024**2:raise RuntimeError('当前可用内存不足，已保留现有播放，请稍后解析动态网页')
+            if available<384*1024**2:raise RuntimeError('当前可用内存不足，已保留现有播放，请稍后解析动态网页')
         from playwright.async_api import async_playwright
         owned=self.session is None
         if owned:
