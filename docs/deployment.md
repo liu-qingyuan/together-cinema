@@ -27,6 +27,16 @@ Linux须允许Docker内非特权用户命名空间；我们不关闭Chromium沙�
 
 共享分片缓存16MiB是payload/预留预算，不是整个进程RSS；单分片上限2MiB，45秒过期。过大分片直接流式转发；未播放候选源120秒到期。结束、切换、房间无人等释放来源。源站仍可能因签名、Header、地区、编码限制而不可播放。
 
+## 可选外部弹幕（danmu_api）
+
+`./install.sh --danmaku` 启用 `danmaku` profile，运行第三方服务 [danmu_api](https://github.com/huangxd-/danmu_api)：镜像为 `logvar/danmu-api:1.22.2`，按 digest 固定，本项目不修改它的代码。安装器会把 `danmaku` 加入 `.env` 的 `COMPOSE_PROFILES`。只在 `.env` 中没有 `DANMU_TOKEN` 或该项为空时生成一个随机访问口令，已有值不覆盖。请用安装器启用，不要只手动加 profile：`DANMU_TOKEN` 为空时，danmu_api 会退回公开的默认口令。随后写入 `WATCH_DANMU_API_URL=http://danmu:9321/<DANMU_TOKEN>`。`.env` 已存在时也会补写这两项。不加 `--danmaku` 时不写这两项，watch 中的地址为空，外部弹幕显示为未启用。
+
+- **只在内网访问**：danmu_api 不映射宿主端口，只有同一 Compose 网络里的 watch 通过上述地址访问。访问口令放在路径里，没有口令或口令错误时返回401。
+- **发送的数据**：为了识别影片，watch 会把影片的文件名或网页标题发给 danmu_api。danmu_api 会用这些名称查询豆瓣、360影视，再到腾讯、爱奇艺、优酷、B站、芒果等平台取弹幕，所以服务器需要能访问这些站点。来源固定为 `SOURCE_ORDER=douban,360`，只选匹配结果带平台链接的来源；选择依据见 issue #41 的实测记录。
+- **固定配置**：`RATE_LIMIT_MAX_REQUESTS=0`（只服务本站，关闭按IP限流）、`LIKE_SWITCH=false`（不在弹幕文字后追加点赞数）、`GROUP_MINUTE=0`（不合并相同文字的弹幕）。
+- **资源占用**：空闲约40MiB。腾讯视频单集有约5万条弹幕，取一集的峰值约300MiB。因此容器内存上限是384MiB，`memswap_limit` 取相同值，不靠swap撑住；watch 取弹幕的请求全局串行。1GB内存的主机启用前，要先核算各容器内存上限的总和。
+- **停用**：从 `COMPOSE_PROFILES` 中删除 `danmaku`，清空 `WATCH_DANMU_API_URL`，然后执行 `docker compose --profile danmaku stop danmu`，再运行 `./install.sh`。
+
 ## 语音（外部TURN）
 
 语音采用WebRTC，公网麦克风需要HTTPS。填写：

@@ -5,8 +5,9 @@ cd "$ROOT"
 usage() {
  cat <<'HELP'
 Together Cinema installer (Docker Engine + Compose v2 required)
-Usage: ./install.sh [--network] [--domain HOST] [--port PORT] [--check]
+Usage: ./install.sh [--network] [--danmaku] [--domain HOST] [--port PORT] [--check]
   --network       Enable bounded YouTube/dynamic-page extractor (larger image)
+  --danmaku       Enable internal danmu_api for external danmaku (fetches the web)
   --domain HOST   Enable HTTPS + shared access password; DNS and ports80/443 required
   --port PORT     Local HTTP port, default8080 (binds127.0.0.1)
   --check         Validate Compose config only; never start containers
@@ -32,11 +33,12 @@ add_profile() {
  case ",$profiles," in *",$1,"*) ;; *) if [ -n "$profiles" ]; then profiles="$profiles,$1"; else profiles=$1; fi; set_value COMPOSE_PROFILES "$profiles";; esac
 }
 main() {
- network=false domain='' port='' check=false
+ network=false danmaku=false domain='' port='' check=false
  while [ "$#" -gt 0 ]; do
   case "$1" in
    --help|-h) usage; return 0;;
    --network) network=true; shift;;
+   --danmaku) danmaku=true; shift;;
    --check) check=true; shift;;
    --domain|--port)
     [ "$#" -ge 2 ] || fail "Missing value for $1"
@@ -82,6 +84,11 @@ ENV
  [ "${#signing}" -ge 32 ] && [ "$signing" != CHANGE_ME ] || fail 'WATCH_PASSWORD must be a unique secret, at least32 characters'
  [ "${#site}" -ge 32 ] && [ "$site" != CHANGE_ME ] || fail 'SITE_PASSWORD must be a unique secret, at least32 characters'
  if [ "$network" = true ]; then add_profile network; fi
+ if [ "$danmaku" = true ]; then
+  if [ -z "$(get_value DANMU_TOKEN)" ]; then token=$(random_hex); set_value DANMU_TOKEN "$token"; fi
+  set_value WATCH_DANMU_API_URL "http://danmu:9321/$(get_value DANMU_TOKEN)"
+  add_profile danmaku
+ fi
  if [ -n "$domain" ]; then set_value CADDY_SITE "$domain"; set_value COOKIE_SECURE true; add_profile https; fi
  if [ -n "$port" ]; then set_value HOST_PORT "$port"; fi
  docker compose config --quiet

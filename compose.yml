@@ -23,6 +23,7 @@ services:
       WATCH_TURN_URLS: ${WATCH_TURN_URLS:-}
       WATCH_TURN_SECRET: ${WATCH_TURN_SECRET:-}
       WATCH_EXTRACTOR_URL: http://extractor:8081
+      WATCH_DANMU_API_URL: ${WATCH_DANMU_API_URL:-}
     mem_limit: 192m
     cpus: 1.0
     healthcheck:
@@ -63,6 +64,25 @@ services:
     pids_limit: 192
     ulimits:
       core: {soft: 0, hard: 0}
+    logging:
+      driver: json-file
+      options: {max-size: 1m, max-file: '2'}
+  danmu:
+    # Third-party danmu_api, unmodified and internal only: no published ports.
+    profiles: [danmaku]
+    image: logvar/danmu-api:1.22.2@sha256:4d91e22f4a41fb505e7f333fe1c7509262e99b8509440f98017c170f08c5f7fd
+    restart: unless-stopped
+    environment:
+      # Written by ./install.sh --danmaku; Compose interpolates disabled profiles too.
+      TOKEN: ${DANMU_TOKEN:-}
+      RATE_LIMIT_MAX_REQUESTS: '0'
+      LIKE_SWITCH: 'false'
+      GROUP_MINUTE: '0'
+      SOURCE_ORDER: douban,360
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    memswap_limit: 384m
     logging:
       driver: json-file
       options: {max-size: 1m, max-file: '2'}
