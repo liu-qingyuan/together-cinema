@@ -18,7 +18,7 @@ from .parallel_upload import ParallelUploads
 from . import playback_policy
 from .conversion import CONVERSION_EXTENSIONS, PENDING, enqueue, list_jobs
 from .danmaku import DanmakuStore
-from .external_danmaku import ExternalDanmaku, Unavailable
+from .external_danmaku import Expired, ExternalDanmaku, Unavailable, platform, search_keyword
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
 from .library import EXTENSIONS, Library
@@ -200,7 +200,14 @@ def create_app(data_dir=None, password=None, secure=None):
 
     network = ExternalMedia(os.environ.get('WATCH_EXTRACTOR_URL','http://extractor:8081'),password)
     comments = DanmakuStore(data_dir)
-    external = ExternalDanmaku(os.environ.get('WATCH_DANMU_API_URL', ''), comments.path)
+
+    async def external_changed(key):
+        """Tell the rooms showing `key` that its external danmaku changed; others hear nothing."""
+        for room in list(rooms.values()):
+            if room.file == key:
+                await room.event({'type': 'external_danmaku', 'file': key})
+
+    external = ExternalDanmaku(os.environ.get('WATCH_DANMU_API_URL', ''), comments.path, external_changed)
     history = WatchHistory(data_dir)
     last_comment = {}
     upload_lock = asyncio.Lock()
@@ -346,22 +353,87 @@ def create_app(data_dir=None, password=None, secure=None):
 
     async def library(request):
         entries = await films.entries()
-        external.track([entry['name'] for entry in entries])
+        if external.enabled:
+            names = [entry['name'] for entry in entries]
+            external.track(names)
+            statuses = external.statuses(names)
+            for entry in entries:
+                entry['external_status'] = statuses[entry['name']]
         return web.json_response({'files': entries, 'external_danmaku': external.enabled,
                                   'free_bytes': free_bytes(media), 'reserve_bytes': reserve},
                                  headers={'Cache-Control': 'no-store'})
 
-    async def external_danmaku(request):
+    def private_json(body):
+        return web.json_response(body, headers={'Cache-Control': 'private, no-store'})
+
+    def external_unavailable():
+        return web.HTTPBadGateway(text='外部弹幕暂不可用', headers={'X-Cinema-Error': 'external_danmaku_unavailable'})
+
+    def external_key(request):
+        """The record key of an external danmaku request: an uploaded film of the library."""
         if not external.enabled:
-            return web.json_response({'enabled': False}, headers={'Cache-Control': 'private, no-store'})
+            raise web.HTTPNotFound()
         name = request.match_info['name']
         if name not in films.files():
             raise web.HTTPNotFound()
+        return name
+
+    def external_state(key):
+        return {'enabled': True, **external.matches(key), 'keyword': search_keyword(film_title(key, network))}
+
+    async def external_danmaku(request):
+        if not external.enabled:
+            return private_json({'enabled': False})
         try:
-            result = await external.comments(name)
+            result = await external.comments(external_key(request))
         except Unavailable:
-            raise web.HTTPBadGateway(text='外部弹幕暂不可用', headers={'X-Cinema-Error': 'external_danmaku_unavailable'})
-        return web.json_response({'enabled': True, **result}, headers={'Cache-Control': 'private, no-store'})
+            raise external_unavailable()
+        return private_json({'enabled': True, **result})
+
+    async def external_matches(request):
+        if not external.enabled:
+            return private_json({'enabled': False})
+        return private_json(external_state(external_key(request)))
+
+    async def external_choose(request):
+        key = external_key(request)
+        try:
+            body = await request.clone(client_max_size=4096).json()
+            url, anime, episode = body['url'], body['anime'], body['episode']
+        except (ValueError, TypeError, KeyError):
+            raise web.HTTPBadRequest(text='匹配信息无效')
+        if not all(isinstance(value, str) and len(value) <= 300 for value in (anime, episode)):
+            raise web.HTTPBadRequest(text='匹配信息无效')
+        if not isinstance(url, str) or len(url) > 2048 or platform(url) is None:
+            raise web.HTTPBadRequest(text='只能选择视频平台的链接', headers={'X-Cinema-Error': 'external_danmaku_link_invalid'})
+        await external.choose(key, url, anime, episode)
+        return private_json(external_state(key))
+
+    async def external_clear(request):
+        key = external_key(request)
+        await external.clear(key, request.match_info['source'])
+        return private_json(external_state(key))
+
+    async def external_search(request):
+        if not external.enabled:
+            return private_json({'enabled': False})
+        keyword = request.query.get('keyword', '').strip()
+        if not 1 <= len(keyword) <= 100:
+            raise web.HTTPBadRequest(text='关键词为 1～100 字')
+        try:
+            return private_json({'enabled': True, 'animes': await external.search(keyword)})
+        except Unavailable:
+            raise external_unavailable()
+
+    async def external_episodes(request):
+        if not external.enabled:
+            raise web.HTTPNotFound()
+        try:
+            return private_json({'enabled': True, 'episodes': await external.episodes(int(request.match_info['anime']))})
+        except Expired:
+            raise web.HTTPNotFound(text='搜索结果已过期，请重新搜索', headers={'X-Cinema-Error': 'external_danmaku_search_expired'})
+        except Unavailable:
+            raise external_unavailable()
 
     async def stream(request):
         name = request.match_info['name']
@@ -731,6 +803,11 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/api/subtitles/{name}/{track}.{extension}', subtitle_track)
     app.router.add_get('/api/danmaku/{name}', danmaku_history)
     app.router.add_get('/api/external-danmaku/{name}', external_danmaku)
+    app.router.add_get('/api/external-danmaku/{name}/matches', external_matches)
+    app.router.add_post('/api/external-danmaku/{name}/matches', external_choose)
+    app.router.add_delete('/api/external-danmaku/{name}/matches/{source}', external_clear)
+    app.router.add_get('/api/external-danmaku-search', external_search)
+    app.router.add_get(r'/api/external-danmaku-search/{anime:\d{1,12}}', external_episodes)
     app.router.add_delete('/api/library/{name}', delete_video)
     app.router.add_post('/api/uploads', upload_start)
     app.router.add_put('/api/uploads/{id}/{index}', upload_chunk)
