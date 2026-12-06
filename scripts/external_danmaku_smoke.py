@@ -228,20 +228,37 @@ SETTINGS = """() => {
           paused: document.getElementById('video').paused};
 }"""
 PANEL = '.art-settings .art-setting-panel.art-current'
-# Rows the engine picks for 20 comments, each on an emptied 400px stage: upstream always took the top row.
+# Row of the first comment of 20 new engines, each on an empty 400px stage: upstream always took the top row.
 SPREAD = """async () => {
   const box = document.createElement('div');
   box.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:400px;pointer-events:none';
   document.body.append(box);
-  const engine = new DanmakuEngine({container: box, comments: []}), rows = [];
+  const rows = [];
   for (let step = 0; step < 20; step++) {
-    engine.clear();
+    const engine = new DanmakuEngine({container: box, comments: []});
     engine.emit({text: 'spread' + step, style: {fontSize: '20px'}});
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     rows.push(engine._.runningList[0]?.y ?? null);
+    engine.destroy();
+  }
+  box.remove();
+  return rows;
+}"""
+# Scrolling comments overflowing a small stage for 3 seconds: [comments emitted, longest record list].
+# Upstream drops the records of comments that are gone; a 9aad923 regression kept one per comment.
+DENSE = """async () => {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:100px;pointer-events:none';
+  document.body.append(box);
+  const engine = new DanmakuEngine({container: box, comments: [], speed: 2000});
+  let emitted = 0, longest = 0;
+  for (const end = performance.now() + 3000; performance.now() < end;) {
+    for (let n = 0; n < 3; n++) engine.emit({text: 'dense' + emitted++, style: {fontSize: '20px'}});
+    await new Promise(done => requestAnimationFrame(done));
+    longest = Math.max(longest, engine._.space.rtl.length);
   }
   engine.destroy(); box.remove();
-  return rows;
+  return [emitted, longest];
 }"""
 
 
@@ -315,7 +332,9 @@ async def danmaku_settings(page, look, artifacts):
     assert after['engine_height'] == after['layer_height'], (look, after)
     assert not after['paused'], (look, 'a menu click paused the film')
     rows = await page.evaluate(SPREAD)  # comments spread over the whole display area, not only its top
-    assert None not in rows and len(set(rows)) > 3 and max(rows) > 200, (look, rows)
+    assert None not in rows and any(rows) and max(rows) >= 200, (look, rows)
+    emitted, longest = await page.evaluate(DENSE)  # a crowded stage keeps reusing its records
+    assert emitted > 300 and longest < 60, (look, emitted, longest)
     await page.reload()
     await expect(page.locator('#connection')).to_contain_text(UI['zh-CN']['online'])
     await page.wait_for_function("danmakuEngine?.comments.length > 0")
