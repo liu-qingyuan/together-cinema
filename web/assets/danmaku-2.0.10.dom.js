@@ -237,35 +237,43 @@ function allocate(cmt) {
   // through several gaps keeps the first. Top and bottom comments, and
   // scrolling ones with no free row, take exactly upstream's choice: the
   // first gap that fits (`curr`, with `last` as it was then).
+  // together-cinema change (#52): the top `reserve` pixels (the `reserve`
+  // option, 0 by default, or a function of the stage height) are kept for `pinned` scrolling comments, which take
+  // exactly upstream's choice (the topmost free row, below the reserve once it
+  // is full). Other scrolling comments only use rows from `floor` down, in the
+  // gaps above and, with no free row, in the gap they fall back to; with
+  // `floor` 0 this is the choice described above.
   var crs = this._.space[cmt.mode];
   var last = 0;
   var curr = 0;
   var currLast = 0;
   var edge = cmt.mode === 'top' || cmt.mode === 'bottom';
+  var upstream = edge || cmt.pinned;
+  var floor = upstream ? 0 : Math.max(0, this._.reserve(this._.height)) || 0;
   var bottom = this._.height - 1;
   var rows = [];
-  var next = 0; // the next row of the gaps below crs[last] not yet collected
+  var next = floor; // the next row of the gaps below crs[last] not yet collected
   for (var i = 1; i < crs.length; i++) {
     var cr = crs[i];
     var requiredRange = cmt.height;
     if (edge) {
       requiredRange += cr.height;
     }
-    if (!curr && cr.range - cr.height - crs[last].range >= requiredRange) {
+    if (!curr && cr.range - cr.height - Math.max(crs[last].range, floor) >= requiredRange) {
       curr = i;
       currLast = last;
-      if (edge) {
+      if (upstream) {
         break;
       }
     }
     // a comment measured with no height (empty text, hidden layer) has no rows to step through
-    var end = edge || !(cmt.height > 0) ? -1 : Math.min(cr.range - cr.height, bottom);
+    var end = upstream || !(cmt.height > 0) ? -1 : Math.min(cr.range - cr.height, bottom);
     for (; next + cmt.height <= end; next += cmt.height) {
       rows.push([last, i, next]);
     }
     if (willCollide(cr, cmt)) {
       last = i;
-      next = crs[last].range;
+      next = Math.max(crs[last].range, floor);
       if (curr && next + cmt.height > bottom) {
         break;
       }
@@ -279,7 +287,7 @@ function allocate(cmt) {
     channel = row[2];
   } else {
     last = currLast;
-    channel = crs[last].range;
+    channel = Math.max(crs[last].range, floor);
   }
   var crObj = {
     range: channel + cmt.height,
@@ -292,7 +300,12 @@ function allocate(cmt) {
   if (cmt.mode === 'bottom') {
     return this._.height - cmt.height - channel % this._.height;
   }
-  return channel % (this._.height - cmt.height);
+  // together-cinema change (#52): wrap within the rows below the reserve; a
+  // stage too short for one row below it draws them on its last row.
+  if (floor && !(this._.height - floor - cmt.height > 0)) {
+    return this._.height - cmt.height;
+  }
+  return floor + (channel - floor) % (this._.height - floor - cmt.height);
 }
 
 /* eslint no-invalid-this: 0 */
@@ -445,6 +458,9 @@ function init(opt) {
 
   this._.speed = Math.max(0, opt.speed) || 144;
   this._.duration = 4;
+  // together-cinema change (#52), see allocate(): pixels, or a function of the stage height
+  var reserve = opt.reserve;
+  this._.reserve = typeof reserve === 'function' ? reserve : function() { return reserve; };
 
   this.comments = opt.comments || [];
   this.comments.sort(function(a, b) {
@@ -499,7 +515,7 @@ function destroy() {
   return this;
 }
 
-var properties = ['mode', 'time', 'text', 'render', 'style'];
+var properties = ['mode', 'time', 'text', 'render', 'style', 'pinned']; // together-cinema change (#52): pinned
 
 /* eslint-disable no-invalid-this */
 function emit(obj) {

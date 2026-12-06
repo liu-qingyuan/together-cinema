@@ -46,7 +46,7 @@
     "tests/test_mkv.py",
     "tests/test_server.py"
   ],
-  "fingerprint": "sha256:9d8868f0a0e362f851519b7fba5f14ac25def3b03739f2ae88bf3b8975e58d79"
+  "fingerprint": "sha256:4ec3c49a58470488b7a659b04a6986ef185420c9617bd86c73e38f3a2d2f7d65"
 }
 ---
 
