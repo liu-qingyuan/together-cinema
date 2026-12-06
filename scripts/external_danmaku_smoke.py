@@ -41,6 +41,12 @@ webkitEnterFullscreen) opens the system player by default, keeps button state an
 with its begin / end events, and uses webpage fullscreen with the switch on or with image (PGS)
 subtitles selected; that the switch survives a reload, and the Chinese and English copy. With
 --artifacts it saves both webpage fullscreen pages.
+For the Space key it checks on a computer that Space anywhere in the room plays / pauses the film for
+the whole room without scrolling, also in element and webpage fullscreen, and does nothing (and does
+not scroll) before a film is chosen; that a danmaku text box, a focused tab, Shift, a held key, an open
+dialog and the lock keep Space; that for a member who is not the host it does what the player's pause
+button does (their film pauses, the room does not, and the host's next sync plays it again); and that
+Space still scrolls the entrance.
 """
 import argparse
 import asyncio
@@ -674,6 +680,140 @@ async def fullscreen_choice(browser, server, errors, data, artifacts):
     return evidence
 
 
+PAUSED = "document.querySelector('#video').paused"
+
+
+async def space_toggles(page, expected_paused):
+    """Presses Space once and checks the film's paused state and that the page did not scroll."""
+    scroll = await page.evaluate('scrollY')
+    await page.keyboard.press('Space')
+    await page.wait_for_function(f'{PAUSED} === {json.dumps(expected_paused)}')
+    assert await page.evaluate('scrollY') == scroll, 'Space scrolled the room'
+
+
+async def space_key(browser, server, errors):
+    """Space plays / pauses the film anywhere in the room, as the player's button does, without
+    scrolling; typing, focused controls, modifiers, IME, an open dialog, a held key and the lock keep
+    today's behaviour."""
+    host = await open_room(browser, server, errors, room='SPACE', viewport={'width': 1440, 'height': 900})
+    blur = "document.activeElement?.blur()"
+    # No film chosen yet: nothing happens and the room does not scroll.
+    assert await page_height(host) > 0, 'the room must be taller than the window to show scrolling'
+    await host.evaluate(blur)
+    await host.evaluate('scrollTo(0, 0)')
+    await host.keyboard.press('Space')
+    await host.wait_for_timeout(300)
+    assert await host.evaluate('scrollY') == 0, 'Space scrolled the room before a film was chosen'
+    assert await host.evaluate(PAUSED), 'Space played without a film'
+
+    await play(host, 'zh-CN')
+    guest = await open_room(browser, server, errors, room='SPACE', viewport={'width': 1440, 'height': 900})
+    await guest.wait_for_function(f'!{PAUSED}')
+    await host.evaluate(blur)
+    await host.evaluate('scrollTo(0, 0)')
+    await space_toggles(host, True)  # focus on the page
+    await guest.wait_for_function(PAUSED)  # sent to the room like the player's pause button
+    await space_toggles(host, False)
+    await guest.wait_for_function(f'!{PAUSED}')
+    await host.evaluate("document.querySelector('#videoStage').focus()")
+    await space_toggles(host, True)  # focus on the picture
+    await space_toggles(host, False)
+
+    # A held Space toggles once; with a modifier it does nothing.
+    await host.keyboard.down('Space')
+    await host.keyboard.down('Space')
+    await host.keyboard.down('Space')
+    await host.keyboard.up('Space')
+    await host.wait_for_timeout(300)
+    assert await host.evaluate(PAUSED), 'a held Space toggled more than once'
+    await space_toggles(host, False)
+    await host.keyboard.press('Shift+Space')
+    await host.wait_for_timeout(300)
+    assert not await host.evaluate(PAUSED), 'Shift+Space toggled the film'
+
+    # Typing a danmaku keeps the space; a focused button keeps its own Space.
+    text = host.get_by_role('textbox', name='弹幕内容', exact=True)
+    await text.fill('空格')
+    await text.press('Space')
+    await expect(text).to_have_value('空格 ')
+    members = host.get_by_role('tab', name='成员', exact=True)
+    await members.focus()
+    await host.keyboard.press('Space')
+    await expect(members).to_have_attribute('aria-selected', 'true')
+    await host.wait_for_timeout(300)
+    assert not await host.evaluate(PAUSED), 'Space in a text box or on a button toggled the film'
+
+    # An open dialog keeps Space.
+    await host.locator('#openRoom').click()
+    await expect(host.locator('#roomDialog')).to_be_visible()
+    await host.evaluate(blur)
+    await host.keyboard.press('Space')
+    await host.wait_for_timeout(300)
+    assert not await host.evaluate(PAUSED), 'Space toggled the film under an open dialog'
+    await host.keyboard.press('Escape')
+    await expect(host.locator('#roomDialog')).to_be_hidden()
+
+    # The lock keeps the film as it is.
+    await host.evaluate('watchArt.isLock = true')
+    await host.evaluate(blur)
+    await host.keyboard.press('Space')
+    await host.wait_for_timeout(300)
+    assert not await host.evaluate(PAUSED), 'Space toggled the film while the player was locked'
+    await host.evaluate('watchArt.isLock = false')
+
+    # Fullscreen: the element and the webpage fullscreen.
+    await fullscreen_button(host)
+    await host.wait_for_function("document.fullscreenElement?.id === 'videoStage'")
+    await space_toggles(host, True)
+    await space_toggles(host, False)
+    await fullscreen_button(host)
+    await host.wait_for_function('!document.fullscreenElement')
+    await web_fullscreen_switch(host, 'zh-CN')
+    await fullscreen_button(host)
+    await host.wait_for_function("document.querySelector('#videoStage').classList.contains('web-fullscreen')")
+    await space_toggles(host, True)
+    await space_toggles(host, False)
+    await host.keyboard.press('Escape')
+
+    # A member who is not the host: Space does what the player's button does for them. Their own film
+    # pauses, nothing is sent, and the host's next sync (every 2 s) plays it again.
+    async def guest_pause(press):
+        await guest.bring_to_front()
+        await press()
+        await guest.wait_for_function(PAUSED)
+        await host.wait_for_timeout(300)
+        assert not await host.evaluate(PAUSED), 'a member who is not the host paused the room'
+        await guest.wait_for_function(f'!{PAUSED}', timeout=5000)
+
+    async def click_pause():
+        await guest.mouse.move(0, 0)
+        await guest.locator('#videoStage').hover()
+        await guest.get_by_label('暂停', exact=True).click()
+
+    async def space_pause():
+        await guest.evaluate(blur)
+        await guest.keyboard.press('Space')
+
+    await guest_pause(click_pause)
+    await guest_pause(space_pause)
+    await guest.context.close()
+    await host.context.close()
+
+    # Outside the room (the entrance) Space still scrolls the page.
+    context = await browser.new_context(locale='zh-CN', viewport={'width': 1440, 'height': 900})
+    page = await context.new_page()
+    await page.goto(str(server.make_url('/')))
+    await page.evaluate(blur)
+    await page.keyboard.press('Space')
+    await page.wait_for_function('scrollY > 0')
+    await context.close()
+    return {'host': 'toggles without scrolling', 'guest': 'same as the pause button: local pause, resynced by the host'}
+
+
+async def page_height(page):
+    return await page.evaluate('document.scrollingElement.scrollHeight - innerHeight')
+
+
 def unmatched_mark(page, title):
     return page.locator('#library .movie-row').filter(has_text=title).locator('.danmaku-unmatched')
 
@@ -722,6 +862,7 @@ async def run(args):
                         args.artifacts.mkdir(parents=True, exist_ok=True)
                     evidence['english_external_switch'] = await english_external_switch(browser, server, errors,
                                                                                         args.artifacts)
+                    evidence['space_key'] = await space_key(browser, server, errors)
                     evidence['fullscreen'] = await fullscreen_choice(browser, server, errors, root / 'enabled',
                                                                      args.artifacts)
                     looks = await in_every_look(browser, server, errors,

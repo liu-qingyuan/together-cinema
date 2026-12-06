@@ -7,7 +7,7 @@
     "tests/fake_danmu_api.py",
     "scripts/external_danmaku_smoke.py"
   ],
-  "fingerprint": "sha256:4aa8c69b25fb80e0517ad21243c47ce103d6c7801217af6b3e63ec043e6db354"
+  "fingerprint": "sha256:2bb797c3724a231e4bfd3e23ed50e6267dcb3b16191df4c8385f51f25f795a55"
 }
 ---
 
