@@ -8,6 +8,10 @@ that the "external danmaku" switch hides only external danmaku, the Chinese and 
 copy, and that nothing appears (and danmu_api sees no request) when it is not configured.
 A member danmaku sent from the page shows as "nickname：text" with the sender's room nickname,
 while member danmaku saved before nicknames (#51) shows its text alone.
+Member danmaku (#52) is boxed in flowing rainbow text on the layer's top 3 rows, external
+scrolling danmaku stays below them and external danmaku keeps its colour and outline; checked with
+the default settings and, in the four looks below, with large text over the full area. With
+--artifacts it saves member and external danmaku together in each look.
 For manual matching (#42) it checks the "unmatched" mark of a film the fake cannot match,
 that searching and choosing an episode in the library tool draws its external danmaku at
 once for the member who chose and for another member of the room, and that clearing the
@@ -74,6 +78,59 @@ VISIBLE = """([layer, prefix]) => [...document.querySelectorAll('#danmakuLayer d
     return {text: node.textContent, color: getComputedStyle(node).color,
             top: (box.top - stage.top) / stage.height, bottom: (box.bottom - stage.top) / stage.height};
   })"""
+
+
+# #52: every drawn danmaku with its rows (px from the layer's top) and look, or null until both a
+# member danmaku and an external scrolling one are drawn.
+ROWS = """() => {
+  const layer = document.querySelector('#danmakuLayer'), stage = layer.getBoundingClientRect();
+  const names = ['color', 'textShadow', 'fontSize', 'borderTopStyle', 'borderTopWidth', 'borderTopColor',
+                 'borderLeftStyle', 'borderRadius', 'backgroundImage', 'backgroundClip', 'webkitBackgroundClip',
+                 'animationName', 'animationIterationCount'];
+  const nodes = [...layer.querySelectorAll('div:not(:has(div))')].filter(node => node.textContent).map(node => {
+    const box = node.getBoundingClientRect(), style = getComputedStyle(node);
+    return {text: node.textContent, top: box.top - stage.top, bottom: box.bottom - stage.top, height: node.offsetHeight,
+            running: node.getAnimations().some(animation => animation.playState === 'running'),
+            style: Object.fromEntries(names.map(name => [name, style[name]]))};
+  });
+  const member = node => /^成员弹幕|：/.test(node.text);
+  return nodes.some(member) && nodes.some(node => node.text.startsWith('外部滚动红')) ? nodes : null;
+}"""
+EXTERNAL_SHADOW = 'rgb(0, 0, 0) -1px -1px 2px, rgb(0, 0, 0) 1px 1px 2px'
+
+
+async def member_rows(page, look):
+    """#52: member danmaku is boxed in flowing rainbow on the top 3 rows; external scrolling danmaku
+    stays below them, and external danmaku keeps its colour and outline."""
+    nodes = await (await page.wait_for_function(ROWS)).json_value()
+    members = [node for node in nodes if re.match(r'成员弹幕|.+：', node['text'])]
+    external = [node for node in nodes if node['text'].startswith('外部')]
+    row = members[0]['height']
+    font = float(members[0]['style']['fontSize'][:-2])
+    assert font * 1.1 < row < font * 2, (look, row, members[0])
+    for node in members:
+        style = node['style']
+        assert node['height'] == row and node['bottom'] <= 3 * row + .5, (look, row, node)
+        assert (style['borderTopStyle'], style['borderLeftStyle'], style['borderRadius']) == ('solid', 'solid', '0px'), \
+            (look, node)
+        assert float(style['borderTopWidth'][:-2]) >= 1, (look, node)
+        assert 'text' in style['backgroundClip'] + style['webkitBackgroundClip'], (look, node)
+        assert style['color'] == 'rgba(0, 0, 0, 0)', (look, node)
+        assert 'linear-gradient' in style['backgroundImage'] and style['backgroundImage'].count('rgb') >= 6, (look, node)
+        assert style['animationName'] != 'none' and style['animationIterationCount'] == 'infinite', (look, node)
+        assert node['running'], (look, node)
+    colours = {text: colour for _, _, text, colour in EXTERNAL.values()}
+    for node in external:
+        style = node['style']
+        assert style['color'] == colours[node['text'].rstrip('0123456789')], (look, node)
+        assert (style['textShadow'], style['borderTopStyle'], style['backgroundImage'], style['animationName']) == \
+            (EXTERNAL_SHADOW, 'none', 'none', 'none'), (look, node)
+        if node['text'].startswith('外部滚动红'):
+            assert node['top'] >= 3 * row - .5, (look, row, node)
+    return {'row': row, 'members': [[node['text'], round(node['top'], 1)] for node in members],
+            'external_scroll_tops': sorted(round(node['top'], 1) for node in external
+                                           if node['text'].startswith('外部滚动红')),
+            'member_style': members[0]['style'], 'external_style': external[0]['style']}
 
 
 def fake_comments():
@@ -308,6 +365,9 @@ async def danmaku_settings(page, look, artifacts):
     before = await page.evaluate(SETTINGS)
     assert (before['area'], before['opacity'], before['speed'], before['drawn']) == (.52, '1', 130, ['22px']), \
         (look, before)
+    if artifacts:  # member danmaku over external danmaku, default look
+        await page.wait_for_function(ROWS)
+        await page.locator('#videoStage').screenshot(path=artifacts / f'{look}-member-danmaku.png')
     panel = await danmaku_menu(page)
     await expect(panel.locator('.art-setting-item-back')).to_have_text(ui['menu'])
     assert await item_texts(panel, SWITCHES + tuple(name for name, _ in CHOICES)) == ui['labels'], look
@@ -343,6 +403,12 @@ async def danmaku_settings(page, look, artifacts):
     assert (after['area'], after['opacity'], after['speed'], after['font']) == (1, '0.5', 180, '28px'), (look, after)
     assert after['engine_height'] == after['layer_height'], (look, after)
     assert not after['paused'], (look, 'a menu click paused the film')
+    # Full area, so the phone has rows below the reserved ones, once the comments placed on the
+    # smaller layer have scrolled off.
+    await page.wait_for_function("start => document.querySelector('#video').currentTime > start + danmakuEngine._.duration",
+                                 arg=await page.evaluate("document.querySelector('#video').currentTime"))
+    pinned = await member_rows(page, look)
+    assert pinned['member_style']['fontSize'] == '28px', (look, pinned)
     rows = await page.evaluate(SPREAD)  # comments spread over the whole display area, not only its top
     assert None not in rows and any(rows) and max(rows) >= 200, (look, rows)
     emitted, longest = await page.evaluate(DENSE)  # a crowded stage keeps reusing its records
@@ -356,7 +422,7 @@ async def danmaku_settings(page, look, artifacts):
     assert reloaded['bar'] == [True, True] and reloaded['menu'] == [True, True], (look, reloaded)
     panel = await danmaku_menu(page)
     assert await item_texts(panel, [name for name, _ in CHOICES], 'right') == ui['chosen'], look
-    return {'defaults': before, 'chosen': after, 'reloaded': reloaded}
+    return {'defaults': before, 'chosen': after, 'reloaded': reloaded, 'member_rows': pinned}
 
 
 # The player menu's "webpage fullscreen" switch: off sends the fullscreen button to the device's own
@@ -533,6 +599,8 @@ async def run(args):
                 members = DanmakuStore(data)
                 for step in range(60):
                     members.add(FILM, f'成员弹幕{step}', .2 + step, ROOM)
+                    for look in range(len(VIEWPORTS) * len(APPEARANCES)):  # the rooms of danmaku_settings
+                        members.add(FILM, f'成员弹幕{step}', .2 + step, f'DMSET{look}')
             browser = await playwright.chromium.launch(channel='chrome')
             try:
                 async with TestServer(apps['enabled'], host='127.0.0.1') as server:
@@ -564,8 +632,8 @@ async def run(args):
                     samples = {kind: (await drawn(page, text))[0] for kind, (_, _, text, _) in EXTERNAL.items()}
                     for kind, (_, _, _, colour) in EXTERNAL.items():
                         assert samples[kind]['color'] == colour, samples
-                    member = (await drawn(page, '成员弹幕'))[0]
-                    assert member['color'] == 'rgb(255, 255, 255)', member
+                    member = await member_rows(page, 'default')
+                    assert member['member_style']['fontSize'] == '22px', member
                     assert samples['top']['top'] < .25, samples
                     assert samples['bottom']['bottom'] > .75, samples
                     assert not await drawn(page, '["'), 'mode 7 danmaku was drawn'
