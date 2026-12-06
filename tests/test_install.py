@@ -24,6 +24,19 @@ class InstallerTests(unittest.TestCase):
   self.assertEqual((data['WATCH_PASSWORD'],data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),(secret,'384m','0.25'))
   (root/'.env').write_text(f'WATCH_PASSWORD={secret}\nSITE_PASSWORD={"b"*64}\nCONVERTER_MEMORY=1g\nCONVERTER_CPUS=1.5\n');p=self.run_install(root,env,'--check');self.assertEqual(p.returncode,0,p.stderr);data=read(root)
   self.assertEqual((data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),('1g','1.5'))
+ def test_danmaku_writes_token_and_internal_url_once_only_when_enabled(self):
+  lines=lambda root:(root/'.env').read_text().splitlines()
+  read=lambda root:dict(x.split('=',1) for x in lines(root))
+  root,env=self.sandbox();self.assertEqual(self.run_install(root,env,'--check').returncode,0)
+  self.assertFalse({'DANMU_TOKEN','WATCH_DANMU_API_URL'}&set(read(root)));self.assertNotIn('danmaku',read(root)['COMPOSE_PROFILES'])
+  fresh,env2=self.sandbox();existing,env3=self.sandbox();(existing/'.env').write_text('WATCH_PASSWORD='+'a'*64+'\nSITE_PASSWORD='+'b'*64+'\nCOMPOSE_PROFILES=network\nDANMU_TOKEN=\nWATCH_DANMU_API_URL=\n')
+  tokens=[]
+  for root,env in [(fresh,env2),(existing,env3)]:
+   p=self.run_install(root,env,'--check','--danmaku');self.assertEqual(p.returncode,0,p.stderr);data=read(root);token=data['DANMU_TOKEN']
+   self.assertRegex(token,'^[0-9a-f]{64}$');self.assertEqual(data['WATCH_DANMU_API_URL'],'http://danmu:9321/'+token);self.assertIn('danmaku',data['COMPOSE_PROFILES'].split(','));self.assertNotIn(token,p.stdout+p.stderr)
+   self.assertEqual((root/'.env').stat().st_mode&0o777,0o600);tokens.append(token)
+   before=lines(root);self.assertEqual(self.run_install(root,env,'--check','--danmaku').returncode,0);self.assertEqual(lines(root),before)
+  self.assertEqual(read(existing)['COMPOSE_PROFILES'],'network,danmaku');self.assertNotEqual(tokens[0],tokens[1])
  def test_install_waits_and_preserves_data_no_backup_or_prune(self):
   root,env=self.sandbox();p=self.run_install(root,env);self.assertEqual(p.returncode,0,p.stderr);commands=(root/'commands').read_text();self.assertIn('up --build --detach --wait',commands);self.assertNotIn('prune',commands);self.assertNotIn(' save ',commands);self.assertNotIn('down',commands)
  def test_bad_domain_port_or_unknown_flags_have_no_side_effect(self):
@@ -52,6 +65,19 @@ class ComposeShapeTests(unittest.TestCase):
   import json
   env=os.environ.copy();env['WATCH_PASSWORD']='fixture-signing-secret-not-for-deployment';env['SITE_PASSWORD']='fixture-site-password-not-for-deployment'
   p=subprocess.run(['docker','compose','config','--format','json'],cwd=ROOT,env=env,capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stderr);s=json.loads(p.stdout)['services'];self.assertIn('build',s['watch']);self.assertNotIn('build',s['converter']);self.assertEqual(s['watch']['image'],s['converter']['image']);self.assertEqual(s['converter']['pull_policy'],'never')
+ def test_danmaku_profile_is_internal_pinned_and_bounded(self):
+  import json
+  base=os.environ.copy();base.update(WATCH_PASSWORD='fixture-signing-secret-not-for-deployment',SITE_PASSWORD='fixture-site-password-not-for-deployment')
+  for key in ['DANMU_TOKEN','WATCH_DANMU_API_URL','COMPOSE_PROFILES']:base.pop(key,None)
+  p=subprocess.run(['docker','compose','config','--format','json'],cwd=ROOT,env=base,capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stderr);s=json.loads(p.stdout)['services']
+  self.assertNotIn('danmu',s);self.assertEqual(s['watch']['environment']['WATCH_DANMU_API_URL'],'')
+  env={**base,'DANMU_TOKEN':'f'*64,'WATCH_DANMU_API_URL':'http://danmu:9321/'+'f'*64}
+  p=subprocess.run(['docker','compose','--profile','danmaku','config','--format','json'],cwd=ROOT,env=env,capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stderr);s=json.loads(p.stdout)['services'];d=s['danmu']
+  self.assertEqual(s['watch']['environment']['WATCH_DANMU_API_URL'],'http://danmu:9321/'+'f'*64)
+  self.assertEqual(d['image'],'logvar/danmu-api:1.22.2@sha256:4d91e22f4a41fb505e7f333fe1c7509262e99b8509440f98017c170f08c5f7fd');self.assertNotIn('ports',d)
+  e=d['environment'];self.assertEqual((e['TOKEN'],e['RATE_LIMIT_MAX_REQUESTS'],e['LIKE_SWITCH'],e['GROUP_MINUTE']),('f'*64,'0','false','0'));self.assertTrue(e['SOURCE_ORDER'])
+  for bad in ['renren','hanjutv','dandan']:self.assertNotIn(bad,e['SOURCE_ORDER'].split(','))
+  self.assertEqual((int(d['mem_limit']),int(d['memswap_limit'])),(384*1024**2,384*1024**2))
  def test_converter_resources_default_and_follow_env(self):
   import json
   for extra,memory,cpus in [({},384*1024**2,0.25),({'CONVERTER_MEMORY':'1g','CONVERTER_CPUS':'1.5'},1024**3,1.5)]:
