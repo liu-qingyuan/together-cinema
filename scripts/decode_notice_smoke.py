@@ -159,6 +159,7 @@ async def run(args):
                     # HLS network source: hls.js reports a fatal error instead of a media element error.
                     await page.locator('details.network-video summary').click()
                     await page.locator('#networkUrl').fill('https://media.example/bad.m3u8')
+                    await page.locator('#networkMode').select_option('relay')
                     await page.locator('#networkResolve').click()
                     await page.locator('#networkResults button').first.click()
                     await expect(page.locator('#title')).to_contain_text('bad.m3u8')
