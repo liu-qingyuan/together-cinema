@@ -723,7 +723,7 @@ bindPlayerKeyboard(videoStage);
 let danmakuEngine=null,DanmakuEngine=null,danmakuRows=new Map(),externalRows=[],danmakuFile=null,danmakuGeneration=0,pendingDanmakuText=null;
 function clearDanmaku(){danmakuGeneration++;danmakuEngine?.destroy();danmakuEngine=null;danmakuRows=new Map();externalRows=[];danmakuFile=null;$('danmakuLayer').replaceChildren()}
 const danmakuStyle=color=>({fontSize:danmakuLook('danmakuSize'),fontWeight:'600',color,textShadow:'-1px -1px 2px #000,1px 1px 2px #000'});
-const danmakuComment=row=>({text:row.text,time:row.time,mode:'rtl',style:danmakuStyle('#fff')});
+const danmakuComment=row=>({text:row.name?row.name+'：'+row.text:row.text,time:row.time,mode:'rtl',style:danmakuStyle('#fff')});
 // External danmaku positions from /api/external-danmaku; colours keep their source value.
 const externalModes={scroll:'rtl',top:'top',bottom:'bottom'};
 const externalComment=row=>({text:row.text,time:row.time,mode:externalModes[row.mode],style:danmakuStyle(row.color)});
