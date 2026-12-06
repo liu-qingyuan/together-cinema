@@ -124,3 +124,5 @@ footer {background:white;text-align:center}footer nav {margin:1.2rem 0 2rem}foot
 .tool-shots a {display:block;width:100%;margin-top:auto}
 .tool-shots img {width:100%;height:auto;border:1px solid var(--line);border-radius:.9rem}
 @media(max-width:740px){.tool-shots {grid-template-columns:minmax(0,1fr)}}
+#stars {border-bottom:1px solid var(--line)}.star-chart {max-width:50rem;margin:2.4rem auto 0}
+.star-chart img {width:100%;height:auto;aspect-ratio:800/533;background:white;border:1px solid var(--line);border-radius:.9rem}

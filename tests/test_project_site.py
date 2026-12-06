@@ -38,6 +38,7 @@ class ProjectSiteTest(unittest.TestCase):
                 urls = Links(page).urls
                 for chapter in ('#invitation', '#programme', '#routes'):
                     self.assertIn(chapter, urls)
+                self.assertIn('https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date', urls)
                 pictures = {Path(url).name for url in urls if url.endswith('.webp')}
                 self.assertEqual(pictures, {'v1-sky-desktop.webp', 'v1-sky-mobile.webp',
                                             *(f'{lang}-{s}.webp' for s in ('entry', 'library', 'direct', 'relay', 'upload', 'voice'))})
