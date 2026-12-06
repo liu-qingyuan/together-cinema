@@ -17,13 +17,13 @@ globalThis.document = {createElement: () => element(),
 const engine = import(pathToFileURL(path.join(__dirname, '../web/assets/danmaku-2.0.10.dom.js')).href);
 
 // A 1000x400 stage playing `comments` (25px high scrolling comments, `extra` adds e.g. `pinned` or
-// `mode`); `options` reach the engine (e.g. `speed`, or `height` of the stage).
+// `mode`); `options` reach the engine (e.g. `speed`).
 // `step(t)` draws the frame at media time t.
-async function stage(comments, {height = 400, ...options} = {}) {
+async function stage(comments, options = {}) {
   const {default: Danmaku} = await engine;
   frames.length = 0;
   const media = {currentTime: 0, paused: false, addEventListener() {}};
-  const danmaku = new Danmaku({container: element(1000, height), media, speed: 144, ...options,
+  const danmaku = new Danmaku({container: element(1000, 400), media, speed: 144, ...options,
     comments: comments.map(([time, width = 200, height = 25, extra = {}]) => ({text: 'x', time, width, height, ...extra}))});
   return {danmaku, step(time) { media.currentTime = time; frames.shift()(time * 1000); }};
 }
@@ -127,13 +127,13 @@ test('a dense mix of member and external comments keeps records bounded and no s
   const rate = 21, seconds = 60, comments = [];
   for (let n = 0; n < rate * seconds; n++) comments.push([n / rate + 0.001, 200, 25, n % 7 ? {} : pinned]);
   const {danmaku, step} = await stage(comments, {speed: 30});  // slow, so the stage stays full
-  let longest = 0, dropped = 0;
+  let longest = 0;
   for (let time = 0; time < seconds; time += 1 / 60) {
     step(time);
     longest = Math.max(longest, danmaku._.space.rtl.length);
     assert.equal(danmaku._.stage.children.length, danmaku._.runningList.length, `stray nodes at ${time}`);
   }
-  dropped = danmaku.comments.filter(cmt => cmt.y === null).length;
+  const dropped = danmaku.comments.filter(cmt => cmt.y === null).length;
   assert.ok(dropped > 0, 'the stage never filled');
   assert.ok(danmaku.comments.every(cmt => !cmt.pinned || cmt.y !== null), 'a member comment was dropped');
   assert.ok(longest < 200, `rtl records grew to ${longest}`);
