@@ -1,6 +1,6 @@
 """Ephemeral, budgeted public-page media discovery. No site-specific adapters."""
 import asyncio,json,sys
-from urllib.parse import urlsplit
+from urllib.parse import urljoin,urlsplit
 from pathlib import Path
 import aiohttp
 from yarl import URL
@@ -9,7 +9,11 @@ MAX_REQUESTS=120
 MAX_TOTAL=16*1024**2
 MAX_RESPONSE=2*1024**2
 MAX_POST=16384
-FORWARD=('user-agent','referer','origin','accept','content-type','range')
+# Request headers never forwarded: credentials, the target host and transport-level headers.
+# Anything else a page sets is forwarded, so sites that sign API calls (web-sign, x-client) work.
+WITHHELD=frozenset(('cookie','authorization','proxy-authorization','host','connection','content-length','accept-encoding',
+                    'transfer-encoding','te','upgrade','keep-alive','expect','proxy-connection','forwarded','x-forwarded-for','x-real-ip'))
+MAX_HEADERS=32
 MEDIA_HEADERS=('user-agent','referer','origin')
 class BrowserResolver:
     def __init__(self,session=None):
@@ -56,23 +60,32 @@ class BrowserResolver:
             post=request.post_data_buffer
             if post and len(post)>MAX_POST:raise ValueError('动态页面请求正文超过16KiB')
             incoming=await request.all_headers()
-            headers={k:incoming[k] for k in FORWARD if k in incoming and len(incoming[k])<=4096}
+            headers=dict([(k,v) for k,v in incoming.items() if not k.startswith(':') and k.lower() not in WITHHELD and len(v)<=4096][:MAX_HEADERS])
             headers['Accept-Encoding']='identity'
             async with self.sem:
-                # Browser handles redirects as new routed requests. No browser network fallback.
-                response=await self.session.request(request.method,URL(request.url,encoded=True),headers=headers,data=post,allow_redirects=False)
+                # A navigation's redirect returns to the browser as a new routed request, but a
+                # script request does not follow a fulfilled 3xx: follow those here, public hops only.
+                target=request.url;method=request.method
+                for hop in range(5):
+                    response=await self.session.request(method,URL(target,encoded=True),headers=headers,data=post,allow_redirects=False)
+                    location=response.headers.get('Location')
+                    if request.resource_type=='document' or response.status not in (301,302,303,307,308) or not location:break
+                    if hop==4:raise ValueError('动态页面跳转次数超出限制')
+                    if response.status==303 or method=='POST' and response.status in (301,302):method,post='GET',None
+                    response.release();response=None
+                    target=urljoin(target,location);public_url(target)
                 content=response.headers.get('Content-Type','').lower()
-                path=urlsplit(request.url).path.lower()
+                path=urlsplit(target).path.lower()
                 if response.status in (200,206):
                     if 'mpegurl' in content or path.endswith('.m3u8'):
-                        self.record(request.url,'hls',incoming);return await route.abort()
+                        self.record(target,'hls',incoming);return await route.abort()
                     if path.endswith(('.mp4','.webm','.mov')) or content.startswith(('video/','audio/')) or request.resource_type=='media':
-                        self.record(request.url,'mp4',incoming);return await route.abort()
+                        self.record(target,'mp4',incoming);return await route.abort()
                     if path.endswith('.mpd') or 'dash+xml' in content:
                         self.blocked+=1;return await route.abort()
                 body=await self.read(response)
                 if response.status==200 and body.lstrip().startswith(b'#EXTM3U'):
-                    self.record(request.url,'hls',incoming);return await route.abort()
+                    self.record(target,'hls',incoming);return await route.abort()
                 outgoing={k:v for k,v in response.headers.items() if k.lower() not in ('content-length','transfer-encoding','connection','content-encoding')}
                 # Accept-Encoding identity; do not silently corrupt an unexpectedly compressed body.
                 if response.headers.get('Content-Encoding'):

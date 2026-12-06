@@ -50,6 +50,52 @@ class GatewayPolicy(unittest.IsolatedAsyncioTestCase):
   route=Route('https://cdn.example/a%3Bb%3D1/index.m3u8');await resolver.route(route)
   self.assertTrue(route.aborted);self.assertEqual(resolver.received,0);self.assertEqual(len(resolver.choices),1)
   args,kwargs=session.calls[0];self.assertEqual(str(args[1]),route.request.url);self.assertNotIn('cookie',kwargs['headers']);self.assertNotIn('authorization',kwargs['headers']);self.assertEqual(resolver.choices[0]['headers']['Referer'],'https://page.example')
+ async def test_headers_a_page_script_sets_reach_the_site_but_credentials_do_not(self):
+  # Sites such as SPA video portals sign their API calls with custom headers (web-sign, x-client).
+  from cinema.browser_resolver import BrowserResolver
+  from types import SimpleNamespace
+  sent={':path':'/api','cookie':'SECRET','authorization':'SECRET','proxy-authorization':'SECRET','host':'evil.example',
+        'accept-encoding':'gzip','web-sign':'sig','x-client':'client','referer':'https://page.example','x-long':'x'*5000}
+  class Request:
+   resource_type='xhr';method='GET';post_data_buffer=None;url='https://page.example/api'
+   async def all_headers(self):return sent
+  class Route:
+   request=Request()
+   async def abort(self):raise AssertionError('json api must be fulfilled')
+   async def fulfill(self,**kwargs):self.result=kwargs
+  class Content:
+   def __init__(self):self.body=[b'{}',b'']
+   async def read(self,n):return self.body.pop(0)
+  response=SimpleNamespace(status=200,headers={'Content-Type':'application/json'},content=Content(),release=lambda:None)
+  class Session:
+   async def request(self,*args,**kwargs):self.headers=kwargs['headers'];return response
+  session=Session();await BrowserResolver(session).route(Route())
+  self.assertEqual((session.headers['web-sign'],session.headers['x-client'],session.headers['referer']),('sig','client','https://page.example'))
+  for key in [':path','cookie','authorization','proxy-authorization','host','x-long','accept-encoding']:self.assertNotIn(key,session.headers)
+  self.assertEqual(session.headers['Accept-Encoding'],'identity')
+ async def test_script_request_redirects_are_followed_to_public_media_only(self):
+  # A fulfilled 3xx is not followed by the page's XHR, so the resolver follows it itself.
+  from cinema.browser_resolver import BrowserResolver
+  from types import SimpleNamespace
+  class Request:
+   resource_type='xhr';method='GET';post_data_buffer=None
+   def __init__(self,url):self.url=url
+   async def all_headers(self):return {'referer':'https://page.example'}
+  class Route:
+   def __init__(self,url):self.request=Request(url);self.aborted=False
+   async def abort(self):self.aborted=True
+   async def fulfill(self,**kwargs):raise AssertionError('media must not be fulfilled')
+  def answer(status,headers):return SimpleNamespace(status=status,headers=headers,release=lambda:None,content=None)
+  hops={'https://cdn.example/a':answer(302,{'Location':'/b'}),'https://cdn.example/b':answer(200,{'Content-Type':'application/vnd.apple.mpegurl'}),
+        'https://cdn.example/private':answer(302,{'Location':'https://127.0.0.1/x'})}
+  class Session:
+   def __init__(self):self.urls=[]
+   async def request(self,method,url,**kwargs):self.urls.append(str(url));return hops[str(url)]
+  session=Session();resolver=BrowserResolver(session)
+  await resolver.route(Route('https://cdn.example/a'))
+  self.assertEqual([choice['url'] for choice in resolver.choices],['https://cdn.example/b'])
+  route=Route('https://cdn.example/private');await resolver.route(route)
+  self.assertTrue(route.aborted);self.assertEqual(len(resolver.choices),1);self.assertNotIn('https://127.0.0.1/x',session.urls)
 
  async def test_body_and_total_budget_are_bounded(self):
   from cinema.browser_resolver import BrowserResolver,MAX_RESPONSE,MAX_TOTAL
