@@ -38,6 +38,11 @@ SAMPLES = {
 HLS = ['-c:v', 'mpeg4', '-an', '-f', 'hls', '-hls_time', '4', '-hls_segment_type', 'fmp4', '-hls_playlist_type', 'vod']
 NO_FRAMES = """HTMLVideoElement.prototype.getVideoPlaybackQuality=function(){
   return {totalVideoFrames:0,droppedVideoFrames:0,creationTime:performance.now()}}"""
+# Nothing is presented either: no frame callback ever fires.
+UNDECODED = NO_FRAMES + "\nHTMLVideoElement.prototype.requestVideoFrameCallback=function(){return 0};"
+# iPhone Safari can report no size at first and no decoded frames while it shows the picture.
+NO_COUNTERS = NO_FRAMES + """
+Object.defineProperty(HTMLVideoElement.prototype,'videoWidth',{configurable:true,get(){return 0}});"""
 BACKGROUND = """window.pageHidden=false;
 Object.defineProperty(Document.prototype,'hidden',{configurable:true,get(){return window.pageHidden}});
 Object.defineProperty(Document.prototype,'visibilityState',{configurable:true,get(){return window.pageHidden?'hidden':'visible'}});
@@ -169,11 +174,25 @@ async def run(args):
 
                     # No synthetic file reaches Chrome with metadata but zero decoded
                     # frames, so this case stubs the frame counter on a real H.264 play.
-                    page = await open_room(browser, server, errors, NO_FRAMES)
+                    page = await open_room(browser, server, errors, UNDECODED)
                     await choose(page, 'decodable-h264.mp4')
                     await play(page)
                     await expect_notice(page.locator('#playbackNotice'), 'zh-CN', 'local')
                     evidence['zero-frames-stubbed-h264'] = {'notice': True}
+                    await page.context.close()
+
+                    # The picture is shown although size and frame counter say otherwise: a notice
+                    # raised at load clears once a frame is presented (Chrome presents the first one
+                    # before playback, so it may never appear) and playback does not raise it again.
+                    page = await open_room(browser, server, errors, NO_COUNTERS)
+                    overlay = page.locator('#playbackNotice')
+                    await choose(page, 'decodable-h264.mp4')
+                    await play(page)
+                    await expect(overlay).to_be_hidden()
+                    before = await page.locator('#video').evaluate('v=>v.currentTime')
+                    await page.wait_for_function("t=>document.querySelector('#video').currentTime>t+4", arg=before)
+                    await expect(overlay).to_be_hidden()
+                    evidence['counters-zero-picture-shown-h264'] = {'notice_cleared': True}
                     await page.context.close()
 
                     # Background tab: zero frames while hidden is not a decode failure, and

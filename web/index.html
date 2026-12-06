@@ -450,8 +450,12 @@ async function hlsConstructor(){
  if(!hlsLibrary)hlsLibrary=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='/assets/hls-1.7.4.js';script.onload=()=>resolve(window.Hls);script.onerror=()=>{script.remove();hlsLibrary=null;reject(L.failure('network.hlsFailed'))};document.head.append(script)});
  return hlsLibrary;
 }
-function showPlaybackNotice(key){L.text($('playbackNoticeText'),m(key));$('playbackNotice').hidden=false}
-function showDecodeNotice(){showPlaybackNotice(selected?.startsWith('net:')?'player.networkDecodeFailed':'player.decodeFailed')}
+function showPlaybackNotice(key,guess=false){L.text($('playbackNoticeText'),m(key));$('playbackNotice').dataset.guess=guess;$('playbackNotice').hidden=false}
+// guess: inferred from missing size or frames rather than reported by the browser as an error.
+function showDecodeNotice(guess=false){if(guess&&frameShown)return;showPlaybackNotice(selected?.startsWith('net:')?'player.networkDecodeFailed':'player.decodeFailed',guess)}
+// A picture on screen disproves a decode notice: some browsers (iPhone Safari) report no size or no decoded frames for video they do show.
+let frameShown=false;
+function watchFrames(){video.requestVideoFrameCallback?.(()=>{frameShown=true;if($('playbackNotice').dataset.guess==='true')$('playbackNotice').hidden=true})}
 async function setPlaybackSource(file){
  clearNetworkPlayback();$('playbackNotice').hidden=true;const generation=networkGeneration;
  if(!file.startsWith('net:')){art.url='/media/'+encodeURIComponent(file);video.load();loadSubtitles(file);loadDanmaku(file);return}
@@ -567,12 +571,12 @@ async function joinRoom(code){
 $('login').onsubmit=event=>{event.preventDefault();joinRoom($('entryRoomCode').value.trim().toUpperCase())};
 $('logout').onclick=async()=>{leaveVoice();clearNetworkPlayback();loggingOut=true;clearTimeout(reconnectTimer);clearInterval(conversionTimer);if(ws)ws.close();await api('/api/logout',{method:'POST'});location.assign('/')};
 $('claim').onclick=()=>send({type:'claim'});$('retry').onclick=()=>{if(ws)ws.onclose=null;ws?.close();connect()};
-video.addEventListener('loadedmetadata',()=>{if(video.videoWidth===0)showDecodeNotice();if(pendingSeek!==null){suppressUntil=Date.now()+500;video.currentTime=pendingSeek;pendingSeek=null}});
+video.addEventListener('loadedmetadata',()=>{if(video.videoWidth===0)showDecodeNotice(true);if(pendingSeek!==null){suppressUntil=Date.now()+500;video.currentTime=pendingSeek;pendingSeek=null}});
 // Browsers that cannot decode the video track often play its sound over a black picture without any error.
 let frameCheck=0;
 // A hidden tab may suspend video decoding, so zero frames only count while visible.
-function checkFrames(){clearTimeout(frameCheck);if(document.hidden)return;const source=video.currentSrc,start=video.currentTime;frameCheck=setTimeout(()=>{if(video.currentSrc===source&&!video.paused&&video.currentTime>start&&video.getVideoPlaybackQuality().totalVideoFrames===0)showDecodeNotice()},3000)}
-video.addEventListener('playing',checkFrames);document.addEventListener('visibilitychange',checkFrames);
+function checkFrames(){clearTimeout(frameCheck);if(document.hidden)return;const source=video.currentSrc,start=video.currentTime;frameCheck=setTimeout(()=>{if(video.currentSrc===source&&!video.paused&&video.currentTime>start&&video.getVideoPlaybackQuality().totalVideoFrames===0)showDecodeNotice(true)},3000)}
+video.addEventListener('playing',checkFrames);video.addEventListener('loadstart',()=>{frameShown=false;watchFrames()});video.addEventListener('playing',watchFrames);document.addEventListener('visibilitychange',checkFrames);
 video.addEventListener('play',control);video.addEventListener('pause',control);video.addEventListener('seeked',control);video.addEventListener('ended',control);video.addEventListener('error',()=>{if(selected?.startsWith('net:')&&video.error.code===MediaError.MEDIA_ERR_NETWORK)showPlaybackNotice('network.loadFailed');else showDecodeNotice()});
 setInterval(()=>{if(isHost()&&selected&&video.readyState>=1&&Date.now()>suppressUntil)control();else send({type:'ping'})},2000);
 $('upload').onclick=async()=>{
@@ -721,7 +725,7 @@ const fetchExternalDanmaku=name=>api('/api/external-danmaku/'+encodeURIComponent
 // Redraws only when external rows appear or disappear; a failed read is skipped silently.
 function showExternalDanmaku(name,outside,generation){if(!outside||generation!==danmakuGeneration||selected!==name)return;$('externalDanmakuToggle').hidden=!outside.enabled;const drawn=externalRows.length;externalRows=outside.comments||[];if(danmakuEngine&&(drawn||externalRows.length)&&$('externalDanmakuVisible').checked)drawDanmaku()}
 async function reloadExternalDanmaku(name){const generation=danmakuGeneration;showExternalDanmaku(name,await fetchExternalDanmaku(name),generation)}
-async function loadDanmaku(name){clearDanmaku();danmakuFile=name;const generation=danmakuGeneration;const external=fetchExternalDanmaku(name);try{const [{default:Danmaku},data]=await Promise.all([import('/assets/danmaku-2.0.10.dom.js'),api('/api/danmaku/'+encodeURIComponent(name)+'?room='+encodeURIComponent(roomCode))]);if(generation!==danmakuGeneration||selected!==name)return;DanmakuEngine=Danmaku;for(const row of data.comments)if(!danmakuRows.has(row.id))danmakuRows.set(row.id,row);drawDanmaku()}catch(e){if(generation===danmakuGeneration)status(m('danmaku.failed',{error:L.error(e)}),true);return}
+async function loadDanmaku(name){clearDanmaku();danmakuFile=name;const generation=danmakuGeneration;const external=fetchExternalDanmaku(name);try{const [{default:Danmaku},data]=await Promise.all([import('/assets/danmaku-2.0.10.dom.js?v=2'),api('/api/danmaku/'+encodeURIComponent(name)+'?room='+encodeURIComponent(roomCode))]);if(generation!==danmakuGeneration||selected!==name)return;DanmakuEngine=Danmaku;for(const row of data.comments)if(!danmakuRows.has(row.id))danmakuRows.set(row.id,row);drawDanmaku()}catch(e){if(generation===danmakuGeneration)status(m('danmaku.failed',{error:L.error(e)}),true);return}
  showExternalDanmaku(name,await external,generation)}
 // Matches of the film this room shows changed (here or in another room): reload its external danmaku.
 function externalDanmakuChanged(file){if(file!==selected||file!==danmakuFile)return;reloadExternalDanmaku(file);refreshMatch();library().catch(e=>status(L.error(e),true))}

@@ -228,6 +228,21 @@ SETTINGS = """() => {
           paused: document.getElementById('video').paused};
 }"""
 PANEL = '.art-settings .art-setting-panel.art-current'
+# Rows the engine picks for 20 comments, each on an emptied 400px stage: upstream always took the top row.
+SPREAD = """async () => {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:0;top:0;width:400px;height:400px;pointer-events:none';
+  document.body.append(box);
+  const engine = new DanmakuEngine({container: box, comments: []}), rows = [];
+  for (let step = 0; step < 20; step++) {
+    engine.clear();
+    engine.emit({text: 'spread' + step, style: {fontSize: '20px'}});
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    rows.push(engine._.runningList[0]?.y ?? null);
+  }
+  engine.destroy(); box.remove();
+  return rows;
+}"""
 
 
 async def danmaku_menu(page):
@@ -299,6 +314,8 @@ async def danmaku_settings(page, look, artifacts):
     assert (after['area'], after['opacity'], after['speed'], after['font']) == (1, '0.5', 180, '28px'), (look, after)
     assert after['engine_height'] == after['layer_height'], (look, after)
     assert not after['paused'], (look, 'a menu click paused the film')
+    rows = await page.evaluate(SPREAD)  # comments spread over the whole display area, not only its top
+    assert None not in rows and len(set(rows)) > 3 and max(rows) > 200, (look, rows)
     await page.reload()
     await expect(page.locator('#connection')).to_contain_text(UI['zh-CN']['online'])
     await page.wait_for_function("danmakuEngine?.comments.length > 0")

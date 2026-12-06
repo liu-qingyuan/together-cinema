@@ -229,24 +229,43 @@ function allocate(cmt) {
     var cmtArrivalTime = that._.duration * cmtArrival / (that._.width + cmt.width);
     return crLeftTime > cmtArrivalTime;
   }
+  // together-cinema change: upstream takes the topmost free row, so sparse
+  // scrolling comments only ever fill the top of the stage. For them, collect
+  // every free row that fits inside the stage and pick one at random, so they
+  // spread over the whole display area; top and bottom comments still stack
+  // from their edge. A row reachable through several gaps keeps the widest
+  // one. With no free row it falls back to upstream's stacking.
   var crs = this._.space[cmt.mode];
   var last = 0;
   var curr = 0;
+  var rows = {};
+  var edge = cmt.mode === 'top' || cmt.mode === 'bottom';
   for (var i = 1; i < crs.length; i++) {
     var cr = crs[i];
     var requiredRange = cmt.height;
-    if (cmt.mode === 'top' || cmt.mode === 'bottom') {
+    if (edge) {
       requiredRange += cr.height;
     }
-    if (cr.range - cr.height - crs[last].range >= requiredRange) {
+    if (edge && cr.range - cr.height - crs[last].range >= requiredRange) {
       curr = i;
       break;
+    }
+    var free = Math.min(cr.range - cr.height, this._.height) - crs[last].range;
+    for (var offset = 0; !edge && offset + requiredRange <= free; offset += cmt.height) {
+      rows[crs[last].range + offset] = [last, i, crs[last].range + offset];
     }
     if (willCollide(cr, cmt)) {
       last = i;
     }
   }
   var channel = crs[last].range;
+  var channels = Object.keys(rows);
+  if (channels.length) {
+    var row = rows[channels[Math.floor(Math.random() * channels.length)]];
+    last = row[0];
+    curr = row[1];
+    channel = row[2];
+  }
   var crObj = {
     range: channel + cmt.height,
     time: this.media ? cmt.time : cmt._utc,
