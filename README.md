@@ -54,6 +54,16 @@ English UI captured in a local demo: a generated gradient film, sample nicknames
 
 Room codes do not isolate the library. Use protected HTTPS and invite only people you trust: admitted members can upload and delete films. Use only media you have permission to share.
 
+## Star History
+
+<a href="https://star-history.com/#liu-qingyuan/together-cinema&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date" />
+    <img alt="Star History chart for Together Cinema" src="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date" />
+  </picture>
+</a>
+
 ## Acknowledgements
 
 Together Cinema is built on these open-source projects:

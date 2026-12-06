@@ -16,7 +16,8 @@
     "relayTitle": "Server relay", "relayWhen": "A friend can’t reach the source.", "relayText": "If your server can access it, select Relay. The server fetches the media and sends it to each viewer, using server bandwidth. Relay isn’t a VPN and doesn’t unlock protected media.",
     "relayAlt": "The same online video form with Relay selected.", "modeLabel": "Playback modes",
     "more": "Examples, limits & troubleshooting", "archLabel": "Architecture", "credit": "Cover: Sky Backgrounds by Unicorn Creates. Resized, cropped for mobile and converted to WebP.",
-    "footer": "Project guide, not a public screening room. To watch, use your host’s invitation."
+    "footer": "Project guide, not a public screening room. To watch, use your host’s invitation.",
+    "starsLabel": "Star History", "starsTitle": "Stars over time.", "starsText": "GitHub stars for Together Cinema since the project began. Thank you for every one.", "starsAlt": "Star History chart: Together Cinema’s GitHub stars over time."
   },
   "zh-CN": {
     "title": "不同的地方，同一场电影。", "line1": "不同的地方，", "line2": "同一场电影。",
@@ -35,6 +36,7 @@
     "relayTitle": "服务器中转", "relayWhen": "有朋友连不上原站时用。", "relayText": "前提是你的服务器能访问片源。服务器取回媒体，再分别发给每位观众，会消耗服务器流量。中转不是通用代理，也不能解锁受保护的视频。",
     "relayAlt": "同一个网络视频表单里，播放模式改为「服务器中转」。", "modeLabel": "播放模式",
     "more": "查看示例、限制与排错", "archLabel": "系统架构", "credit": "封面：Unicorn Creates《Sky Backgrounds》。已调整尺寸、裁切移动版并转为 WebP。",
-    "footer": "这里是项目介绍站，不是公共放映室。要一起看，请打开房主发来的邀请。"
+    "footer": "这里是项目介绍站，不是公共放映室。要一起看，请打开房主发来的邀请。",
+    "starsLabel": "Star 增长趋势", "starsTitle": "一路走来的 Star。", "starsText": "项目开源以来在 GitHub 上收到的 Star 数。谢谢每一位点亮它的人。", "starsAlt": "Star History 图：一起看在 GitHub 上的 Star 数随时间的变化。"
   }
 }

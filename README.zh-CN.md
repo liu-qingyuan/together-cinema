@@ -54,6 +54,16 @@
 
 房间码不隔离片库。公网请使用受保护的 HTTPS，只邀请信任的人：获准进入的人可以上传、删除全站影片。请只分享有权限的内容。
 
+## Star 增长趋势
+
+<a href="https://star-history.com/#liu-qingyuan/together-cinema&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date" />
+    <img alt="一起看的 Star 增长趋势图" src="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date" />
+  </picture>
+</a>
+
 ## 致谢
 
 一起看建立在这些开源项目之上：
