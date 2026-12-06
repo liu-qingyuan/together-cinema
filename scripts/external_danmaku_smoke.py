@@ -16,6 +16,13 @@ input and the send button share a line and the "external" label does not wrap, t
 comment-matching search matches the network video input, and that the matching section
 shows platform names and work / episode titles without danmu_api's tags. With --artifacts
 it saves the danmaku bar and the library tools of each look (8 images).
+For the player's danmaku settings (#47) it checks in the same four looks that the player
+settings menu has a "danmaku" item whose defaults keep today's look (22px, half screen, 100%,
+speed 130), that its two switches and the danmaku bar's switches follow each other, that
+choosing a font size, display area, opacity and speed changes the drawn danmaku, the layer
+and the engine without pausing the film, that the choices survive a reload, and the English
+copy; without external danmaku the menu has no external switch. With --artifacts it saves the
+open menu of each look.
 """
 import argparse
 import asyncio
@@ -134,9 +141,14 @@ async def open_room(browser, server, errors, locale='zh-CN', room=ROOM, appearan
 async def play(page, locale, title='三体'):
     await page.locator('#library').get_by_role('button', name=re.compile(title)).click()
     await expect(page.locator('#title')).to_contain_text(title)
+    # A play inside the page's post-switch quiet window is not sent, and the room's paused state wins.
+    await page.wait_for_function("document.querySelector('#video').readyState >= 1 && Date.now() > suppressUntil")
     await page.mouse.move(0, 0)  # the player shows its controls again on the next hover
     await page.locator('#videoStage').hover()
-    await page.get_by_label(UI[locale]['play'], exact=True).click()
+    if await page.locator('.art-video-player.art-mobile').count():  # Artplayer leaves the phone button unlabelled
+        await page.locator('.art-control-playAndPause').click()
+    else:
+        await page.get_by_label(UI[locale]['play'], exact=True).click()
     await page.wait_for_function("!document.querySelector('#video').paused && document.querySelector('#video').currentTime>2")
 
 
@@ -193,6 +205,112 @@ async def unified_look(page, look, artifacts):
     return found
 
 
+# #47: the player menu's danmaku item; setting names and the copy of its panel.
+MENU = {'zh-CN': {'menu': '弹幕', 'labels': ['显示弹幕', '显示外部弹幕', '字号', '显示区域', '不透明度', '滚动速度'],
+                  'defaults': ['中', '半屏', '100%', '中'], 'chosen': ['大', '全屏', '50%', '快'],
+                  'areas': ['1/4 屏', '半屏', '3/4 屏', '全屏']},
+        'en-US': {'menu': 'Timed comments',
+                  'labels': ['Show timed comments', 'Show external timed comments', 'Font size', 'Display area',
+                             'Opacity', 'Scroll speed'],
+                  'defaults': ['Medium', 'Half screen', '100%', 'Medium'],
+                  'areas': ['Quarter screen', 'Half screen', 'Three-quarter screen', 'Full screen']}}
+SWITCHES = ('danmakuShow', 'danmakuExternal')
+CHOICES = (('danmakuSize', 'large'), ('danmakuArea', 'full'), ('danmakuOpacity', '50'), ('danmakuSpeed', 'fast'))
+SETTINGS = """() => {
+  const layer = document.querySelector('#danmakuLayer'), stage = document.querySelector('#videoStage');
+  const drawn = [...layer.querySelectorAll('div:not(:has(div))')].filter(node => node.textContent).map(node => getComputedStyle(node).fontSize);
+  const engine = danmakuEngine;
+  return {area: Math.round(layer.offsetHeight / stage.clientHeight * 100) / 100, opacity: getComputedStyle(layer).opacity,
+          speed: engine?.speed ?? null, engine_height: engine?._.height ?? null, layer_height: layer.offsetHeight,
+          font: engine?.comments[0]?.style.fontSize ?? null, drawn: [...new Set(drawn)],
+          menu: ['danmakuShow', 'danmakuExternal'].map(name => watchArt.setting.find(name)?.switch ?? null),
+          bar: [document.getElementById('danmakuVisible').checked, document.getElementById('externalDanmakuVisible').checked],
+          paused: document.getElementById('video').paused};
+}"""
+PANEL = '.art-settings .art-setting-panel.art-current'
+
+
+async def danmaku_menu(page):
+    """Opens the player settings at the danmaku panel and returns that panel."""
+    panel = page.locator(PANEL)
+    if not await page.locator('.art-settings').is_visible():
+        await page.mouse.move(0, 0)
+        await page.locator('#videoStage').hover()
+        await page.locator('.art-control-setting').click()
+    if not await panel.locator('[data-name="danmakuShow"]').count():
+        await panel.locator('[data-name="roomDanmaku"]').click()
+    await expect(panel.locator('[data-name="danmakuShow"]')).to_be_visible()
+    return panel
+
+
+async def item_texts(panel, names, side='left'):
+    return [(await panel.locator(f'[data-name="{name}"] .art-setting-item-{side}').inner_text()).strip()
+            for name in names]
+
+
+async def option_texts(page, name):
+    """Opens one choice of the danmaku panel, reads its options and goes back."""
+    await page.locator(f'{PANEL} [data-name="{name}"]').click()
+    texts = await page.locator(PANEL + ' .art-setting-item:not(.art-setting-item-back)').all_inner_texts()
+    await page.locator(PANEL + ' .art-setting-item-back').click()
+    return [text.strip() for text in texts]
+
+
+async def danmaku_settings(page, look, artifacts):
+    """#47: the danmaku item of the player settings, from defaults through a reload."""
+    ui = MENU['zh-CN']
+    await play(page, 'zh-CN')
+    await wait_drawn(page, '外部滚动红')
+    before = await page.evaluate(SETTINGS)
+    assert (before['area'], before['opacity'], before['speed'], before['drawn']) == (.52, '1', 130, ['22px']), \
+        (look, before)
+    panel = await danmaku_menu(page)
+    await expect(panel.locator('.art-setting-item-back')).to_have_text(ui['menu'])
+    assert await item_texts(panel, SWITCHES + tuple(name for name, _ in CHOICES)) == ui['labels'], look
+    assert await item_texts(panel, [name for name, _ in CHOICES], 'right') == ui['defaults'], look
+    if artifacts:  # after the menu's height transition
+        await page.wait_for_function("document.querySelector('.art-settings').getAnimations().length === 0")
+        await page.locator('#videoStage').screenshot(path=artifacts / f'{look}-danmaku-menu.png')
+    assert await option_texts(page, 'danmakuArea') == ui['areas'], look
+    # menu switches → danmaku bar and the shared preferences
+    for index, (name, key) in enumerate(zip(SWITCHES, ('watchDanmakuVisible', 'watchExternalDanmakuVisible'))):
+        await panel.locator(f'[data-name="{name}"]').click()
+        state = await page.evaluate(SETTINGS)
+        assert state['bar'][index] is False and state['menu'][index] is False, (look, name, state)
+        assert await page.evaluate(f"localStorage.getItem('{key}')") == '0', (look, key)
+        await panel.locator(f'[data-name="{name}"]').click()
+        state = await page.evaluate(SETTINGS)
+        assert state['bar'] == [True, True] and state['menu'] == [True, True], (look, name, state)
+    # danmaku bar → menu switches
+    for index, selector in enumerate(('#danmakuVisible', '#externalDanmakuVisible')):
+        await page.locator(selector).uncheck()
+        assert (await page.evaluate(SETTINGS))['menu'][index] is False, (look, selector)
+        await page.locator(selector).check()
+        assert (await page.evaluate(SETTINGS))['menu'] == [True, True], (look, selector)
+    for name, value in CHOICES:
+        panel = await danmaku_menu(page)
+        await panel.locator(f'[data-name="{name}"]').click()
+        await page.locator(f'{PANEL} [data-name="{name}-{value}"]').click()
+    panel = await danmaku_menu(page)
+    assert await item_texts(panel, [name for name, _ in CHOICES], 'right') == ui['chosen'], look
+    await page.wait_for_function("""() => { const sizes = [...document.querySelectorAll('#danmakuLayer div:not(:has(div))')]
+        .map(node => getComputedStyle(node).fontSize); return sizes.length && sizes.every(size => size === '28px'); }""")
+    after = await page.evaluate(SETTINGS)
+    assert (after['area'], after['opacity'], after['speed'], after['font']) == (1, '0.5', 180, '28px'), (look, after)
+    assert after['engine_height'] == after['layer_height'], (look, after)
+    assert not after['paused'], (look, 'a menu click paused the film')
+    await page.reload()
+    await expect(page.locator('#connection')).to_contain_text(UI['zh-CN']['online'])
+    await page.wait_for_function("danmakuEngine?.comments.length > 0")
+    reloaded = await page.evaluate(SETTINGS)
+    assert (reloaded['area'], reloaded['opacity'], reloaded['speed'], reloaded['font']) == (1, '0.5', 180, '28px'), \
+        (look, reloaded)
+    assert reloaded['bar'] == [True, True] and reloaded['menu'] == [True, True], (look, reloaded)
+    panel = await danmaku_menu(page)
+    assert await item_texts(panel, [name for name, _ in CHOICES], 'right') == ui['chosen'], look
+    return {'defaults': before, 'chosen': after, 'reloaded': reloaded}
+
+
 def unmatched_mark(page, title):
     return page.locator('#library .movie-row').filter(has_text=title).locator('.danmaku-unmatched')
 
@@ -242,6 +360,9 @@ async def run(args):
                         assert looks[f'{viewport}-day']['tile'] != looks[f'{viewport}-night']['tile'], looks
                     evidence['look'] = {look: {key: value for key, value in found.items() if key != 'text'}
                                         for look, found in looks.items()}
+                    evidence['danmaku_settings'] = await in_every_look(
+                        browser, server, errors,
+                        lambda look_page, look: danmaku_settings(look_page, look, args.artifacts), room='DMSET')
 
                     await play(page, 'zh-CN')
                     for prefix in ('成员弹幕', '外部滚动红', '外部顶部绿', '外部底部蓝'):
@@ -319,6 +440,12 @@ async def run(args):
                     await expect(page.locator('#matchStatus')).to_have_text(UI['en-US']['cleared'])
                     await expect(page.locator('#matchFilm')).to_have_text('“狂飙 第5集.mp4” · No match')
                     await expect(unmatched_mark(page, '狂飙')).to_have_text(UI['en-US']['unmatched'])
+                    panel = await danmaku_menu(page)
+                    await expect(panel.locator('.art-setting-item-back')).to_have_text(MENU['en-US']['menu'])
+                    english = {'labels': await item_texts(panel, SWITCHES + tuple(name for name, _ in CHOICES)),
+                               'defaults': await item_texts(panel, [name for name, _ in CHOICES], 'right'),
+                               'areas': await option_texts(page, 'danmakuArea')}
+                    assert english == {key: MENU['en-US'][key] for key in english}, english
                     evidence['copy'] = {'zh-CN': [UI['zh-CN'][key] for key in ('toggle', 'match', 'unmatched')],
                                         'en': [await toggle.inner_text(), await page.locator('#danmakuMatch summary').inner_text(),
                                                await unmatched_mark(page, '狂飙').inner_text()]}
@@ -333,6 +460,8 @@ async def run(args):
                     await expect(page.locator('#externalDanmakuToggle')).to_be_hidden()
                     await expect(page.locator('#danmakuMatch')).to_be_hidden()
                     assert not await drawn(page, '外部')
+                    panel = await danmaku_menu(page)
+                    await expect(panel.locator('[data-name="danmakuExternal"]')).to_have_count(0)
                     await page.context.close()
                 assert len(danmu.requests) == requests, danmu.requests[requests:]
                 evidence['disabled'] = {'toggle_hidden': True, 'danmu_api_requests': 0}
