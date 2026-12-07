@@ -26,6 +26,11 @@ input and the send button share a line and the "external" label does not wrap, t
 comment-matching search matches the network video input, and that the matching section
 shows platform names and work / episode titles without danmu_api's tags. With --artifacts
 it saves the danmaku bar and the library tools of each look (8 images).
+For the library's "local | network" switch (#66) it checks in the same four looks that both sides are
+offered and each shows only its own content; that a room opens on the side it shows, else on this
+device's last choice; that the network side shows the room's network source (resolved by a fixture that
+never contacts the page) with its mode, site and "unmatched" mark; and that comment matching works for
+it. With --artifacts it saves both sides of each look (8 images).
 For the player's danmaku settings (#47) it checks in the same four looks that the player
 settings menu has a "danmaku" item whose defaults keep today's look (22px, half screen, 100%,
 speed 130), that its two switches and the danmaku bar's switches follow each other, that
@@ -53,18 +58,21 @@ import asyncio
 import json
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
 import tempfile
-from contextlib import closing
+from contextlib import closing, nullcontext
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 from aiohttp.test_utils import TestServer
-from playwright.async_api import async_playwright, expect
+from playwright.async_api import TimeoutError as PlaywrightTimeout, async_playwright, expect
 
 from cinema.danmaku import DanmakuStore
+from cinema.external_media import ExternalMedia, Source
 from cinema.server import create_app
 from tests.fake_danmu_api import FakeDanmuApi, anime, comment, episode, match
 
@@ -179,8 +187,7 @@ LOOK = """() => {
     search: [css('#matchKeyword', field), css('#networkUrl', field)],
     button: [css('#matchSearchButton', ['backgroundColor', 'color', 'borderRadius', 'minHeight']),
              css('#networkResolve', ['backgroundColor', 'color', 'borderRadius', 'minHeight'])],
-    tile: [getComputedStyle(document.querySelector('.glyph-match')).backgroundColor,
-           getComputedStyle(document.querySelector('.glyph-globe')).backgroundColor],
+    tile: getComputedStyle(document.querySelector('.glyph-match')).backgroundColor,
     text: document.getElementById('danmakuMatch').innerText
   };
 }"""
@@ -270,7 +277,7 @@ async def unified_look(page, look, artifacts):
     await expect(page.locator('#matchResults button').first).to_have_text('三体 第1集腾讯视频')
     found = await page.evaluate(LOOK)
     if artifacts:
-        await page.locator('.library-tools').screenshot(path=artifacts / f'{look}-tools.png')
+        await page.locator('#danmakuMatch').screenshot(path=artifacts / f'{look}-tools.png')
     assert found['checked'] == [True, True], found
     assert found['switches'][0] == found['switches'][1], (look, found['switches'])
     assert found['switches'][0]['appearance'] == 'none', (look, found['switches'])
@@ -278,9 +285,119 @@ async def unified_look(page, look, artifacts):
     assert found['label_lines'] == [1, 1], (look, found['label_lines'])
     assert found['search'][0] == found['search'][1], (look, found['search'])
     assert found['button'][0] == found['button'][1], (look, found['button'])
-    assert found['tile'][0] != 'rgba(0, 0, 0, 0)', (look, found['tile'])
+    assert found['tile'] != 'rgba(0, 0, 0, 0)', (look, found['tile'])
     for raw in ('【', 'from tencent', 'tencent'):
         assert raw not in found['text'], (look, raw, found['text'])
+    return found
+
+
+NETWORK_TITLE = '狂飙 第5集 - 示例站'  # the fake has no automatic match for it
+
+
+class PageMedia(ExternalMedia):
+    """#66: resolves any page to one direct MP4 candidate titled `NETWORK_TITLE` that plays the
+    smoke's own film at `media`, without contacting the page."""
+
+    def __init__(self):
+        super().__init__('http://unused', 'fixture')
+        self.media = None
+
+    async def resolve(self, url, mode):
+        source_id = secrets.token_hex(12)
+        self.sources[source_id] = Source(source_id, {'url': self.media, 'kind': 'mp4', 'title': NETWORK_TITLE},
+                                         mode, url)
+        return [self.describe(source_id)]
+
+
+SIDES = ('本地', '网络')
+NAV_HIDDEN = '#siteNav{visibility:hidden}'  # the floating navigation would cover a tall capture
+
+
+async def library_side(page, chosen):
+    """#66: both library sides are offered; only the `chosen` one ('本地' or '网络') shows its content."""
+    sides = page.get_by_role('tablist', name='片库来源', exact=True)
+    for name in SIDES:
+        tab = sides.get_by_role('tab', name=name, exact=True)
+        await expect(tab).to_be_visible()
+        await expect(tab).to_have_attribute('aria-selected', 'true' if name == chosen else 'false')
+    content = {'本地': [page.locator('#library'), page.locator('#storage'), page.locator('label:has(#manageLibrary)'),
+                      page.locator('details.library-upload summary')],
+               '网络': [page.locator('#networkUrl'), page.locator('#networkMode'),
+                      page.get_by_role('button', name='解析视频', exact=True)]}
+    for name, locators in content.items():
+        for locator in locators:
+            if name == chosen:
+                await expect(locator).to_be_visible()
+            else:
+                await expect(locator).to_be_hidden()
+
+
+async def reopen(page):
+    """Reload the room page and come back to its library as the host."""
+    await page.reload()
+    await expect(page.locator('#connection')).to_contain_text(UI['zh-CN']['online'])
+    try:
+        await page.wait_for_function('isHost()', timeout=3000)
+    except PlaywrightTimeout:
+        await page.get_by_role('tab', name='成员', exact=True).click()
+        await page.locator('#claim').click()
+        await page.wait_for_function('isHost()')
+    await page.get_by_role('tab', name=UI['zh-CN']['library'], exact=True).click()
+
+
+async def library_sides(page, look, artifacts):
+    """#66: the library's \"local | network\" switch opens on the side the room shows, else on this
+    device's last choice; the network side shows the room's network source with its mode, site and
+    \"unmatched\" mark, and comment matching works for it."""
+    side = "localStorage.getItem('watchLibrarySide')"
+    sides = page.get_by_role('tablist', name='片库来源', exact=True)
+    await library_side(page, '本地')  # nothing showing and no choice yet
+    assert await page.evaluate(side) is None
+    await sides.get_by_role('tab', name='网络', exact=True).click()
+    await library_side(page, '网络')
+    assert await page.evaluate(side) == 'network'
+    await reopen(page)
+    await library_side(page, '网络')  # nothing showing: this device's last choice
+
+    await page.locator('#networkUrl').fill(f'https://video.example/{look}')
+    await page.get_by_role('button', name='解析视频', exact=True).click()
+    await page.locator('#networkResults button').first.click()
+    await expect(page.locator('#title')).to_contain_text('狂飙')
+    shelf = page.locator('#networkShelf')
+    await expect(page.locator('#networkShelfTitle')).to_have_text(f'{NETWORK_TITLE} · 直连 · video.example')
+    await expect(shelf.get_by_role('button', name='重新解析并播放本房间的网络片源', exact=True)).to_be_visible()
+    unmatched = shelf.locator('.danmaku-unmatched')
+    # Comment matching works for the network source; clearing its only match marks it unmatched.
+    await page.locator('#danmakuMatch summary').click()
+    await expect(page.locator('#matchFilm')).to_contain_text(NETWORK_TITLE)
+    await page.locator('#matchKeyword').fill('狂飙')
+    await page.locator('#matchSearch').get_by_role('button', name=UI['zh-CN']['search']).click()
+    await page.locator('#matchResults').get_by_role('button', name=re.compile(r'^狂飙\(2023\)')).click()
+    await page.locator('#matchResults button').filter(has_text='狂飙 第5集').click()
+    await expect(page.locator('#matchList')).to_contain_text('爱奇艺 · 狂飙(2023) · 狂飙 第5集')
+    await expect(unmatched).to_be_hidden()
+    await page.locator('#matchList').get_by_role('button', name='清除爱奇艺的匹配', exact=True).click()
+    await expect(page.locator('#matchFilm')).to_contain_text('未匹配')
+    await expect(unmatched).to_have_text(UI['zh-CN']['unmatched'])
+    await expect(page.locator('#danmakuMatch')).to_be_visible()
+    found = {'shelf': await page.locator('#networkShelfTitle').inner_text(), 'mark': await unmatched.inner_text()}
+    if artifacts:
+        await page.locator('#tab-library').screenshot(path=artifacts / f'{look}-library-network.png', style=NAV_HIDDEN)
+
+    # The side the room shows wins over this device's last choice.
+    await sides.get_by_role('tab', name='本地', exact=True).click()
+    assert await page.evaluate(side) == 'local'
+    await reopen(page)
+    await library_side(page, '网络')
+    await expect(unmatched).to_have_text(UI['zh-CN']['unmatched'])
+    await sides.get_by_role('tab', name='本地', exact=True).click()
+    await page.locator('#library').get_by_role('button', name=re.compile('三体')).click()
+    await expect(page.locator('#title')).to_contain_text('三体')
+    await sides.get_by_role('tab', name='网络', exact=True).click()
+    await reopen(page)
+    await library_side(page, '本地')
+    if artifacts:
+        await page.locator('#tab-library').screenshot(path=artifacts / f'{look}-library-local.png', style=NAV_HIDDEN)
     return found
 
 
@@ -846,10 +963,11 @@ async def run(args):
                           7002: [episode(10011, '【qq】 三体 第1集', 1, QQ), episode(10012, '【qq】 三体 第2集', 2, QQ + '?x=2')]}
         evidence, errors = {}, []
         async with TestServer(danmu.app, host='127.0.0.1') as danmu_server, async_playwright() as playwright:
-            apps = {}
+            apps, network = {}, PageMedia()
             for name, url in (('enabled', danmu.base_url(danmu_server)), ('disabled', '')):
                 data = root / name
-                with mock.patch.dict(os.environ, {'WATCH_DANMU_API_URL': url}):
+                with mock.patch.dict(os.environ, {'WATCH_DANMU_API_URL': url}), \
+                        (mock.patch('cinema.server.ExternalMedia', return_value=network) if url else nullcontext()):
                     apps[name] = create_app(data, 'external-danmaku-smoke-secret', secure=False)
                 subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=10',
                                 '-t', '60', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
@@ -874,6 +992,10 @@ async def run(args):
 
                     if args.artifacts:
                         args.artifacts.mkdir(parents=True, exist_ok=True)
+                    network.media = str(server.make_url('/media/' + quote(FILM)))
+                    evidence['library_sides'] = await in_every_look(
+                        browser, server, errors, lambda look_page, look: library_sides(look_page, look, args.artifacts),
+                        room='SIDE')
                     evidence['english_external_switch'] = await english_external_switch(browser, server, errors,
                                                                                         args.artifacts)
                     evidence['space_key'] = await space_key(browser, server, errors)

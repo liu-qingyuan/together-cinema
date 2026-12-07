@@ -165,7 +165,8 @@ async def run(args):
                         assert await page.evaluate('guideEvidence') == previous['e']
                         await expect(page.locator('#title')).to_have_text('local-original.mp4')
                     await expect(host.locator('html')).to_have_attribute('lang', 'en')
-                    await host.locator('details.network-video summary').click()
+                    await expect(host.get_by_role('tab', name='Local', exact=True)).to_have_attribute('aria-selected', 'true')
+                    await host.get_by_role('tab', name='Online', exact=True).click()
                     await host.get_by_role('textbox', name='Video webpage or HTTPS media URL', exact=True).fill('https://media.example/clips')
                     await expect(host.get_by_role('combobox', name='Online playback mode', exact=True)).to_have_value('direct')
                     await host.get_by_role('combobox', name='Online playback mode', exact=True).select_option('direct')
@@ -239,7 +240,7 @@ async def run(args):
                     await host.get_by_role('button', name='Take playback control', exact=True).click()
                     await expect(host.locator('#connection')).to_contain_text('Host')
                     await host.get_by_role('tab', name='Library', exact=True).click()
-                    await host.locator('details.network-video summary').click()
+                    await expect(host.get_by_role('tab', name='Online', exact=True)).to_have_attribute('aria-selected', 'true')
                     await expect(shelf).to_contain_text('网页视频 2 · Server relay · media.example')
                     await host.locator('#videoStage').hover()
                     await host.get_by_label('Pause', exact=True).click()

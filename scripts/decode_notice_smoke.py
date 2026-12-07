@@ -139,7 +139,7 @@ async def run(args):
 
                     await choose(page, 'sound-only-mpeg4.mp4')
                     await expect_notice(overlay, 'zh-CN', 'local')
-                    await expect(page.locator('.library-tools')).not_to_contain_text('通用版本')
+                    await expect(page.locator('#tab-library')).not_to_contain_text('通用版本')
                     evidence['sound-only-mpeg4'] = await page.locator('#video').evaluate(
                         "v=>({width:v.videoWidth,error:v.error?.code??null,notice:true})")
                     evidence['notice-zh-CN'] = await overlay.inner_text()
@@ -157,7 +157,7 @@ async def run(args):
                     await expect(overlay).to_be_hidden()
 
                     # HLS network source: hls.js reports a fatal error instead of a media element error.
-                    await page.locator('details.network-video summary').click()
+                    await page.get_by_role('tab', name='网络', exact=True).click()
                     await page.locator('#networkUrl').fill('https://media.example/bad.m3u8')
                     await page.locator('#networkMode').select_option('relay')
                     await page.locator('#networkResolve').click()

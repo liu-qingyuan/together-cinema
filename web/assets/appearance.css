@@ -53,6 +53,7 @@ html[data-appearance=night] #app :is(.playback-info,.comfort-panel,.comfort-shee
 html[data-appearance=night] #app :is(.comfort-sheet-intro p,.comfort-kicker,.comfort-num,.comfort-help,.comfort-guidance,.comfort-range output,.comfort-panel button,.comfort-panel select,.room-link,#hostHint,#status,.danmaku-toggle){color:var(--secondary)}
 html[data-appearance=night] #app :is(#danmakuForm,.side-tabs,#retry){background:var(--group-fill);border-color:var(--group-line);color:var(--text)}
 html[data-appearance=night] #app .side-tabs::before{background:#4a5058}
+html[data-appearance=night] #app .library-sides button[aria-selected=true]{background:#4a5058;box-shadow:none}
 html[data-appearance=night] #app .side-tabs button,html[data-appearance=night] #app #danmakuText{color:var(--text)}
 html[data-appearance=night] #app #danmakuText::placeholder{color:#b1b4b8}
 html[data-appearance=night] #app .danmaku-toggle input{background:#282d32;border-color:#969da2}
