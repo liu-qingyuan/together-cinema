@@ -24,7 +24,7 @@
 
 | 入房：输入房间码，和朋友会合 | 选片：片库就在播放器旁边 |
 | --- | --- |
-| [![雪山银河展厅与入房表单](docs/showcase/entry.webp)](docs/showcase/entry.webp) | [![共享片库与新版片库工具卡](docs/site/shots/zh-CN-library.webp)](docs/site/shots/zh-CN-library.webp) |
+| [![雪山银河展厅与入房表单](docs/showcase/entry.webp)](docs/showcase/entry.webp) | [![片库顶部的「本地 | 网络」切换，本地一边是两部演示影片和「添加视频」](docs/site/shots/zh-CN-library.webp)](docs/site/shots/zh-CN-library.webp) |
 | **陪伴：沿着胶片翻看放映记录** | **风景：换一幅只属于自己的背景** |
 | [![带日期的黑白胶片手记，此处为内置示例](docs/showcase/journal.webp)](docs/showcase/journal.webp) | [![私人风景选集中的樱花小径](docs/showcase/scenes.webp)](docs/showcase/scenes.webp) |
 
@@ -36,7 +36,7 @@
 
 - **成员弹幕**带上发送者的房间昵称，套着彩虹框，显示在外部弹幕上层，朋友说的话一眼就能认出来，也不会被盖住。
 - **外部弹幕**来自可选的自托管 [danmu_api](https://github.com/huangxd-/danmu_api)。上传的影片和网络片源会自动匹配，每条匹配都注明平台，比如腾讯视频、哔哩哔哩。
-- 自动匹配没找到或找错时，在片库工具的**弹幕匹配**里搜索作品、选择集数即可。
+- 自动匹配没找到或找错时，在片库两边下方的**弹幕匹配**里搜索作品、选择集数即可。
 - 播放器设置里的**弹幕**菜单可以调字号、显示区域、不透明度和滚动速度，只影响自己的画面。同一个设置菜单里还有**网页全屏**开关：打开后全屏会铺满浏览器窗口，iPhone 上全屏也能看到弹幕。
 
 | 播放中：成员弹幕与外部弹幕同屏 | 弹幕匹配（手机视口） |

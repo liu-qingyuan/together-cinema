@@ -24,7 +24,7 @@ One friend paused the film at 00:13; both screens stopped on the same frame. [De
 
 | Enter a room | Choose a film beside the player |
 | --- | --- |
-| [![Room-code entry beneath a starry mountain sky](docs/showcase/entry.webp)](docs/showcase/entry.webp) | [![Shared library and the new Library tools card](docs/site/shots/en-library.webp)](docs/site/shots/en-library.webp) |
+| [![Room-code entry beneath a starry mountain sky](docs/showcase/entry.webp)](docs/showcase/entry.webp) | [![Library with the Local | Online switch: two demo films and Add a video on the Local side](docs/site/shots/en-library.webp)](docs/site/shots/en-library.webp) |
 | **Browse the screening journal** | **Choose your personal scenery** |
 | [![Filmstrip of built-in sample titles and dates](docs/showcase/journal.webp)](docs/showcase/journal.webp) | [![Cherry-blossom scene in the personal gallery](docs/showcase/scenes.webp)](docs/showcase/scenes.webp) |
 
@@ -36,7 +36,7 @@ One friend paused the film at 00:13; both screens stopped on the same frame. [De
 
 - **Member comments** show the sender's room nickname and scroll in a rainbow frame drawn above external comments, so friends stand out from the crowd and are never covered.
 - **External comments** come from an optional self-hosted [danmu_api](https://github.com/huangxd-/danmu_api). Uploaded films and online videos are matched automatically, and each match is listed by its platform, such as Tencent Video or Bilibili.
-- **Comment matching** in Library tools fixes a missed or wrong match: search for the work, then pick the episode.
+- **Comment matching**, below both sides of the Library, fixes a missed or wrong match: search for the work, then pick the episode.
 - **Timed comments** in the player settings sets font size, display area, opacity and scroll speed for your screen only. The same settings menu has a **Webpage fullscreen** switch: fullscreen then fills the browser window, which keeps comments visible on iPhone.
 
 | Member and external comments while playing | Comment matching (phone viewport) |
