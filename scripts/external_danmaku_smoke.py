@@ -52,6 +52,11 @@ still seeking, and does nothing (and does not scroll) before a film is chosen; t
 dialog and the lock keep Space; that for a member who is not the host it does what the player's pause
 button does (their film pauses, the room does not, and the host's next sync plays it again); and that
 Space still scrolls the entrance.
+For the subtitle offset (#72) it gives the film two WebVTT subtitles and checks in the same four looks that
+the player menu's "subtitle offset" moves the cues of this page by 0.5 s steps and shows the offset, that a
+subtitle chosen or added later follows it, that "reset" brings back the file's times, that another member
+of the room keeps them, and that a reload or another film starts from 0; and the English copy. With
+--artifacts it saves the open offset panel of each look.
 """
 import argparse
 import asyncio
@@ -947,6 +952,165 @@ async def space_key(browser, server, errors):
     return {'host': 'toggles without scrolling', 'guest': 'same as the pause button: local pause, resynced by the host'}
 
 
+# #72: a film's two text subtitles, written for the subtitle offset check only.
+SUBTITLED = {'tracks': [{'id': '1', 'label': '中文', 'lang': 'zh', 'default': True, 'format': 'vtt'},
+                        {'id': '2', 'label': 'English', 'lang': 'en', 'format': 'vtt'}], 'unsupported_count': 0}
+SUBTITLE_FILES = {'1.vtt': 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n第一句\n\n00:00:05.000 --> 00:00:08.000\n第二句\n',
+                  '2.vtt': 'WEBVTT\n\n00:00:02.000 --> 00:00:04.000\nfirst line\n'}
+OFFSET_MENU = {'zh-CN': {'item': '字幕偏移', 'steps': ['提前 0.5 秒', '推后 0.5 秒', '归零'], 'unit': '秒'},
+               'en-US': {'item': 'Subtitle offset', 'steps': ['Earlier by 0.5 s', 'Later by 0.5 s', 'Reset'], 'unit': 's'}}
+OFFSET_STEPS = ('subtitleOffsetEarlier', 'subtitleOffsetLater', 'subtitleOffsetReset')
+# Every text track of the film: its label, mode, cue times and the text of its cues on screen.
+CUES = """() => [...document.querySelector('#video').textTracks].map(track => ({label: track.label, mode: track.mode,
+  cues: track.cues && [...track.cues].map(cue => [Math.round(cue.startTime * 100) / 100, Math.round(cue.endTime * 100) / 100]),
+  active: track.activeCues && [...track.activeCues].map(cue => cue.text)}))"""
+
+
+def write_subtitles(data):
+    folder = data / 'subtitles' / FILM
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'tracks.json').write_text(json.dumps(SUBTITLED))
+    for name, text in SUBTITLE_FILES.items():
+        (folder / name).write_text(text)
+    return folder
+
+
+async def cues_become(page, label, expected):
+    """Waits until the text track `label` has loaded with the cue times `expected`: a track that loads
+    or is chosen later moves on its load event, just after its cues appear."""
+    try:
+        await page.wait_for_function("""([label, expected]) => {
+          const track = [...document.querySelector('#video').textTracks].find(t => t.label === label);
+          return JSON.stringify(track?.cues && [...track.cues].map(cue => [Math.round(cue.startTime * 100) / 100,
+            Math.round(cue.endTime * 100) / 100])) === JSON.stringify(expected); }""", arg=[label, expected], timeout=5000)
+    except PlaywrightTimeout:
+        raise AssertionError((label, expected, await page.evaluate(CUES))) from None
+
+
+async def subtitle_offset_menu(page):
+    """Opens the player settings at the subtitle offset panel and returns that panel."""
+    panel = page.locator(PANEL)
+    if not await page.locator('.art-settings').is_visible():
+        await page.mouse.move(0, 0)
+        await page.locator('#videoStage').hover()
+        await page.locator('.art-control-setting').click()
+    if not await panel.locator('[data-name="subtitleOffsetReset"]').count():
+        if await panel.locator('.art-setting-item-back').count():
+            await panel.locator('.art-setting-item-back').click()
+        await panel.locator('[data-name="subtitleOffset"]').click()
+    await expect(panel.locator('[data-name="subtitleOffsetReset"]')).to_be_visible()
+    return panel
+
+
+async def offset_shown(page):
+    """The offset the open panel shows, and the one its menu item shows."""
+    panel = await subtitle_offset_menu(page)
+    shown = (await panel.locator('[data-name="subtitleOffsetReset"] .art-setting-item-right').inner_text()).strip()
+    item = await page.evaluate("watchArt.setting.find('subtitleOffset').$tooltip.textContent")
+    return shown, item
+
+
+async def choose_film(page, title):
+    await page.get_by_role('tab', name=UI['zh-CN']['library'], exact=True).click()
+    await page.locator('#library').get_by_role('button', name=re.compile(title)).click()
+    await expect(page.locator('#title')).to_contain_text(title)
+
+
+async def pick_subtitle(page, label):
+    """Chooses the subtitle `label` the way the player menu's subtitle item does."""
+    await page.evaluate("""label => { const select = document.querySelector('#subtitleSelect');
+      select.value = [...select.options].find(option => option.text === label).value; select.dispatchEvent(new Event('change')); }""",
+                        label)
+
+
+async def subtitle_offset(page, look, browser, server, errors, artifacts):
+    """#72: the player menu's subtitle offset moves every text subtitle of this page by 0.5 s steps,
+    also subtitles that load or are added later, resets to the file's times, leaves another member
+    alone, and is back to 0 after a reload or another film."""
+    ui = OFFSET_MENU['zh-CN']
+    zero = f'0.0 {ui["unit"]}'
+    await choose_film(page, '三体')
+    base = {'中文': [[1, 3], [5, 8]], 'English': [[2, 4]]}
+    await cues_become(page, '中文', base['中文'])
+    panel = await subtitle_offset_menu(page)
+    await expect(panel.locator('.art-setting-item-back')).to_have_text(ui['item'])
+    assert [(await panel.locator(f'[data-name="{name}"] .art-setting-item-left').inner_text()).strip()
+            for name in OFFSET_STEPS] == ui['steps'], look
+    assert await offset_shown(page) == (zero, zero), look
+    for _ in range(3):
+        await panel.locator('[data-name="subtitleOffsetLater"]').click()
+    later = f'+1.5 {ui["unit"]}'
+    assert await offset_shown(page) == (later, later), look
+    await cues_become(page, '中文', [[2.5, 4.5], [6.5, 9.5]])
+    # Shown later: at 4.2 s the first line is on screen, which the file ends at 3 s.
+    await page.evaluate("document.querySelector('#video').currentTime = 4.2")
+    await page.wait_for_function("[...document.querySelector('#video').textTracks].find(t => t.label === '中文').activeCues?.[0]?.text === '第一句'")
+    if artifacts:  # after the menu's height transition
+        await page.wait_for_function("document.querySelector('.art-settings').getAnimations().length === 0")
+        await page.locator('#videoStage').screenshot(path=artifacts / f'{look}-subtitle-offset.png', style=NAV_HIDDEN)
+    for _ in range(5):
+        await panel.locator('[data-name="subtitleOffsetEarlier"]').click()
+    earlier = f'−1.0 {ui["unit"]}'
+    assert await offset_shown(page) == (earlier, earlier), look
+    await cues_become(page, '中文', [[0, 2], [4, 7]])
+    await page.wait_for_function("[...document.querySelector('#video').textTracks].find(t => t.label === '中文').activeCues?.[0]?.text === '第二句'")
+    # Another track, loaded only once chosen, and a track added after that follow the offset too.
+    await pick_subtitle(page, 'English')
+    await cues_become(page, 'English', [[1, 3]])
+    await page.evaluate("""() => { const track = document.createElement('track'); track.label = 'added';
+      track.src = document.querySelector('#video track').src; document.querySelector('#video').append(track); track.track.mode = 'hidden'; }""")
+    await cues_become(page, 'added', [[0, 2], [4, 7]])
+    panel = await subtitle_offset_menu(page)
+    await panel.locator('[data-name="subtitleOffsetReset"]').click()
+    assert await offset_shown(page) == (zero, zero), look
+    await cues_become(page, 'English', base['English'])
+    await cues_become(page, 'added', base['中文'])
+    await page.evaluate("document.querySelector('#video track:last-of-type').remove()")
+    await pick_subtitle(page, '中文')
+    await cues_become(page, '中文', base['中文'])
+
+    # Another member of the room keeps the file's times.
+    await (await subtitle_offset_menu(page)).locator('[data-name="subtitleOffsetLater"]').click()
+    await cues_become(page, '中文', [[1.5, 3.5], [5.5, 8.5]])
+    guest = await open_room(browser, server, errors, room=re.search(r'room=(\w+)', page.url)[1])
+    await expect(guest.locator('#title')).to_contain_text('三体')
+    await cues_become(guest, '中文', base['中文'])
+    assert await offset_shown(guest) == (zero, zero), look
+    await cues_become(page, '中文', [[1.5, 3.5], [5.5, 8.5]])
+    await guest.context.close()
+
+    # A reload and another film start from 0.
+    await reopen(page)
+    await cues_become(page, '中文', base['中文'])
+    assert await offset_shown(page) == (zero, zero), look
+    await (await subtitle_offset_menu(page)).locator('[data-name="subtitleOffsetLater"]').click()
+    await choose_film(page, '狂飙')
+    assert await offset_shown(page) == (zero, zero), look
+    await (await subtitle_offset_menu(page)).locator('[data-name="subtitleOffsetLater"]').click()
+    await choose_film(page, '三体')
+    await cues_become(page, '中文', base['中文'])
+    assert await offset_shown(page) == (zero, zero), look
+    return {'base': base, 'later_1_5': [[2.5, 4.5], [6.5, 9.5]], 'earlier_1_0': [[0, 2], [4, 7]],
+            'english_earlier_1_0': [[1, 3]], 'other_member': base['中文'], 'after_reload_and_film': base['中文']}
+
+
+async def subtitle_offset_english(browser, server, errors):
+    """#72: the subtitle offset's English copy."""
+    ui = OFFSET_MENU['en-US']
+    page = await open_room(browser, server, errors, 'en-US', room='SUBEN')
+    await page.locator('#library').get_by_role('button', name=re.compile('三体')).click()
+    panel = await subtitle_offset_menu(page)
+    await expect(panel.locator('.art-setting-item-back')).to_have_text(ui['item'])
+    steps = [(await panel.locator(f'[data-name="{name}"] .art-setting-item-left').inner_text()).strip()
+             for name in OFFSET_STEPS]
+    assert steps == ui['steps'], steps
+    await panel.locator('[data-name="subtitleOffsetEarlier"]').click()
+    shown = await offset_shown(page)
+    assert shown == (f'−0.5 {ui["unit"]}',) * 2, shown
+    await page.context.close()
+    return {'item': ui['item'], 'steps': steps, 'shown': shown[0]}
+
+
 async def page_height(page):
     return await page.evaluate('document.scrollingElement.scrollHeight - innerHeight')
 
@@ -1016,6 +1180,13 @@ async def run(args):
                     evidence['danmaku_settings'] = await in_every_look(
                         browser, server, errors,
                         lambda look_page, look: danmaku_settings(look_page, look, args.artifacts), room='DMSET')
+                    subtitles = write_subtitles(root / 'enabled')
+                    evidence['subtitle_offset'] = await in_every_look(
+                        browser, server, errors,
+                        lambda look_page, look: subtitle_offset(look_page, look, browser, server, errors, args.artifacts),
+                        room='SUBOFF')
+                    evidence['subtitle_offset_english'] = await subtitle_offset_english(browser, server, errors)
+                    shutil.rmtree(subtitles)
 
                     await play(page, 'zh-CN')
                     for prefix in ('成员弹幕', '外部滚动红', '外部顶部绿', '外部底部蓝'):
