@@ -384,7 +384,12 @@ async def library_sides(page, look, artifacts):
     if artifacts:
         await page.locator('#tab-library').screenshot(path=artifacts / f'{look}-library-network.png', style=NAV_HIDDEN)
 
-    # The side the room shows wins over this device's last choice.
+    # The side the room shows wins over this device's last choice. A second member stays in the room
+    # while this page reloads: an empty room releases its network source (see the network library
+    # record), and the room would then show nothing.
+    viewer = await page.context.browser.new_context()
+    await (await viewer.new_page()).goto(page.url)
+    await page.wait_for_function('state.online === 2')
     await sides.get_by_role('tab', name='本地', exact=True).click()
     assert await page.evaluate(side) == 'local'
     await reopen(page)
@@ -396,6 +401,7 @@ async def library_sides(page, look, artifacts):
     await sides.get_by_role('tab', name='网络', exact=True).click()
     await reopen(page)
     await library_side(page, '本地')
+    await viewer.close()
     if artifacts:
         await page.locator('#tab-library').screenshot(path=artifacts / f'{look}-library-local.png', style=NAV_HIDDEN)
     return found
