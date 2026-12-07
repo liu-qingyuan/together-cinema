@@ -427,9 +427,14 @@ SHOWN_CUES = """() => [...document.querySelector('#video').textTracks].filter(tr
 
 
 async def upload_subtitle(page, name, body):
+    """Uploads through the picker, whose button and file name are the page's Chinese, not the browser's."""
+    await expect(page.locator('#subtitleUpload .file-pick-button')).to_have_text('选择文件')
+    await expect(page.locator('#subtitleFileName')).to_have_text('未选择文件')
     await page.locator('#subtitleFile').set_input_files(files={'name': name, 'mimeType': 'text/plain', 'buffer': body})
+    await expect(page.locator('#subtitleFileName')).to_have_text(name)
     await page.get_by_role('button', name='上传字幕', exact=True).click()
     await expect(page.locator('#subtitleStatus')).to_have_text(f'已加入字幕列表：{name}')
+    await expect(page.locator('#subtitleFileName')).to_have_text('未选择文件')
 
 
 async def subtitle_matching(page, look, artifacts):
@@ -448,6 +453,11 @@ async def subtitle_matching(page, look, artifacts):
     await expect(page.locator('#subtitleFilm')).to_have_text('先在放映室选一部影片或网络片源。')
     await page.locator('#library').get_by_role('button', name=re.compile('三体')).click()
     await expect(page.locator('#subtitleFilm')).to_have_text('《三体 第1集.mp4》· 0 条字幕')
+    if artifacts:  # the picker with a file chosen
+        await page.locator('#subtitleFile').set_input_files(
+            files={'name': '三体.chs.srt', 'mimeType': 'text/plain', 'buffer': SUBTITLE_GBK})
+        await tool.screenshot(path=artifacts / f'{look}-subtitle-picker.png')
+        await page.locator('#subtitleUpload').evaluate('form => form.reset()')
     await upload_subtitle(page, '三体.chs.srt', SUBTITLE_GBK)
     entry = page.locator('#subtitleList li').filter(has_text='中文 · 上传 · 三体.chs.srt')
     await expect(entry).to_have_count(1)
@@ -1046,6 +1056,9 @@ SUBTITLED = {'tracks': [{'id': '1', 'label': '中文', 'lang': 'zh', 'default': 
                         {'id': '2', 'label': 'English', 'lang': 'en', 'format': 'vtt'}], 'unsupported_count': 0}
 SUBTITLE_FILES = {'1.vtt': 'WEBVTT\n\n00:00:01.000 --> 00:00:03.000\n第一句\n\n00:00:05.000 --> 00:00:08.000\n第二句\n',
                   '2.vtt': 'WEBVTT\n\n00:00:02.000 --> 00:00:04.000\nfirst line\n'}
+# Their names, as the list (#70) gives them with their source, and a subtitle a member uploads later.
+ZH, EN, ADDED = '内嵌 · 中文', '内嵌 · English', '中文 · 上传 · 补充.chs.srt'
+SUBTITLE_ADDED = '1\n00:00:02,000 --> 00:00:04,000\n补充一句\n'.encode('gbk')
 OFFSET_MENU = {'zh-CN': {'item': '字幕偏移', 'steps': ['提前 0.5 秒', '推后 0.5 秒', '归零'], 'unit': '秒'},
                'en-US': {'item': 'Subtitle offset', 'steps': ['Earlier by 0.5 s', 'Later by 0.5 s', 'Reset'], 'unit': 's'}}
 OFFSET_STEPS = ('subtitleOffsetEarlier', 'subtitleOffsetLater', 'subtitleOffsetReset')
@@ -1114,13 +1127,13 @@ async def pick_subtitle(page, label):
 
 async def subtitle_offset(page, look, browser, server, errors, artifacts):
     """#72: the player menu's subtitle offset moves every text subtitle of this page by 0.5 s steps,
-    also subtitles that load or are added later, resets to the file's times, leaves another member
+    also subtitles that load or a member uploads later, resets to the file's times, leaves another member
     alone, and is back to 0 after a reload or another film."""
     ui = OFFSET_MENU['zh-CN']
     zero = f'0.0 {ui["unit"]}'
     await choose_film(page, '三体')
-    base = {'中文': [[1, 3], [5, 8]], 'English': [[2, 4]]}
-    await cues_become(page, '中文', base['中文'])
+    base = {ZH: [[1, 3], [5, 8]], EN: [[2, 4]], ADDED: [[2, 4]]}
+    await cues_become(page, ZH, base[ZH])
     panel = await subtitle_offset_menu(page)
     await expect(panel.locator('.art-setting-item-back')).to_have_text(ui['item'])
     assert [(await panel.locator(f'[data-name="{name}"] .art-setting-item-left').inner_text()).strip()
@@ -1130,10 +1143,10 @@ async def subtitle_offset(page, look, browser, server, errors, artifacts):
         await panel.locator('[data-name="subtitleOffsetLater"]').click()
     later = f'+1.5 {ui["unit"]}'
     assert await offset_shown(page) == (later, later), look
-    await cues_become(page, '中文', [[2.5, 4.5], [6.5, 9.5]])
+    await cues_become(page, ZH, [[2.5, 4.5], [6.5, 9.5]])
     # Shown later: at 4.2 s the first line is on screen, which the file ends at 3 s.
     await page.evaluate("document.querySelector('#video').currentTime = 4.2")
-    await page.wait_for_function("[...document.querySelector('#video').textTracks].find(t => t.label === '中文').activeCues?.[0]?.text === '第一句'")
+    await page.wait_for_function("[...document.querySelector('#video').textTracks].find(t => t.label === '内嵌 · 中文').activeCues?.[0]?.text === '第一句'")
     if artifacts:  # after the menu's height transition
         await page.wait_for_function("document.querySelector('.art-settings').getAnimations().length === 0")
         await page.locator('#videoStage').screenshot(path=artifacts / f'{look}-subtitle-offset.png', style=NAV_HIDDEN)
@@ -1141,46 +1154,57 @@ async def subtitle_offset(page, look, browser, server, errors, artifacts):
         await panel.locator('[data-name="subtitleOffsetEarlier"]').click()
     earlier = f'−1.0 {ui["unit"]}'
     assert await offset_shown(page) == (earlier, earlier), look
-    await cues_become(page, '中文', [[0, 2], [4, 7]])
-    await page.wait_for_function("[...document.querySelector('#video').textTracks].find(t => t.label === '中文').activeCues?.[0]?.text === '第二句'")
-    # Another track, loaded only once chosen, and a track added after that follow the offset too.
-    await pick_subtitle(page, 'English')
-    await cues_become(page, 'English', [[1, 3]])
-    await page.evaluate("""() => { const track = document.createElement('track'); track.label = 'added';
-      track.src = document.querySelector('#video track').src; document.querySelector('#video').append(track); track.track.mode = 'hidden'; }""")
-    await cues_become(page, 'added', [[0, 2], [4, 7]])
+    await cues_become(page, ZH, [[0, 2], [4, 7]])
+    await page.wait_for_function("[...document.querySelector('#video').textTracks].find(t => t.label === '内嵌 · 中文').activeCues?.[0]?.text === '第二句'")
+    # Another track, loaded only once chosen, and a subtitle uploaded after that follow the offset too:
+    # the upload joins in Chinese, which Chrome shows by itself until this page restores the choice.
+    await pick_subtitle(page, EN)
+    await cues_become(page, EN, [[1, 3]])
+    english = await page.locator('#subtitleSelect').input_value()
+    await page.locator('#subtitleMatch').evaluate('details => { details.open = true }')
+    await upload_subtitle(page, '补充.chs.srt', SUBTITLE_ADDED)
+    await expect(page.locator('#subtitleSelect option')).to_have_count(4)
+    await expect(page.locator('#subtitleSelect')).to_have_value(english)
+    await page.wait_for_function(f"""({CUES})().filter(track => track.mode === 'showing')
+      .map(track => track.label).join() === {json.dumps(EN)}""")
+    await pick_subtitle(page, ADDED)
+    await cues_become(page, ADDED, [[1, 3]])
     panel = await subtitle_offset_menu(page)
     await panel.locator('[data-name="subtitleOffsetReset"]').click()
     assert await offset_shown(page) == (zero, zero), look
-    await cues_become(page, 'English', base['English'])
-    await cues_become(page, 'added', base['中文'])
-    await page.evaluate("document.querySelector('#video track:last-of-type').remove()")
-    await pick_subtitle(page, '中文')
-    await cues_become(page, '中文', base['中文'])
+    await cues_become(page, ADDED, base[ADDED])
+    # The English track, moved while shown and switched off since, has the file's times when shown again.
+    await pick_subtitle(page, EN)
+    await cues_become(page, EN, base[EN])
+    await page.evaluate("""label => fetch('/api/subtitles/' + encodeURIComponent(selected) + '/' +
+      [...document.querySelectorAll('#video track')].find(t => t.label === label).dataset.id, {method: 'DELETE'})""", ADDED)
+    await expect(page.locator('#subtitleSelect option')).to_have_count(3)
+    await pick_subtitle(page, ZH)
+    await cues_become(page, ZH, base[ZH])
 
     # Another member of the room keeps the file's times.
     await (await subtitle_offset_menu(page)).locator('[data-name="subtitleOffsetLater"]').click()
-    await cues_become(page, '中文', [[1.5, 3.5], [5.5, 8.5]])
+    await cues_become(page, ZH, [[1.5, 3.5], [5.5, 8.5]])
     guest = await open_room(browser, server, errors, room=re.search(r'room=(\w+)', page.url)[1])
     await expect(guest.locator('#title')).to_contain_text('三体')
-    await cues_become(guest, '中文', base['中文'])
+    await cues_become(guest, ZH, base[ZH])
     assert await offset_shown(guest) == (zero, zero), look
-    await cues_become(page, '中文', [[1.5, 3.5], [5.5, 8.5]])
+    await cues_become(page, ZH, [[1.5, 3.5], [5.5, 8.5]])
     await guest.context.close()
 
     # A reload and another film start from 0.
     await reopen(page)
-    await cues_become(page, '中文', base['中文'])
+    await cues_become(page, ZH, base[ZH])
     assert await offset_shown(page) == (zero, zero), look
     await (await subtitle_offset_menu(page)).locator('[data-name="subtitleOffsetLater"]').click()
     await choose_film(page, '狂飙')
     assert await offset_shown(page) == (zero, zero), look
     await (await subtitle_offset_menu(page)).locator('[data-name="subtitleOffsetLater"]').click()
     await choose_film(page, '三体')
-    await cues_become(page, '中文', base['中文'])
+    await cues_become(page, ZH, base[ZH])
     assert await offset_shown(page) == (zero, zero), look
     return {'base': base, 'later_1_5': [[2.5, 4.5], [6.5, 9.5]], 'earlier_1_0': [[0, 2], [4, 7]],
-            'english_earlier_1_0': [[1, 3]], 'other_member': base['中文'], 'after_reload_and_film': base['中文']}
+            'english_earlier_1_0': [[1, 3]], 'other_member': base[ZH], 'after_reload_and_film': base[ZH]}
 
 
 async def subtitle_offset_english(browser, server, errors):
