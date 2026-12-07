@@ -1,8 +1,8 @@
 # Viewer interface screenshots
 
 The twelve WebPs are photographs of the running UI (six per language).
-The existing entry card is unchanged. Library, Direct and Relay show the
-grouped tool cards; Upload shows a real, throttled local demo transfer and its
+The existing entry card is unchanged. Library shows the Local | Online
+switch on its Local side; Direct and Relay show the Online side's URL form; Upload shows a real, throttled local demo transfer and its
 ETA. Voice shows the night-mode controls, without joining a call.
 
 To refresh the changed panels, run `python -m scripts.capture_site_shots` from
