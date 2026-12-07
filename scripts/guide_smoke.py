@@ -228,6 +228,36 @@ async def run(args):
                     response = await host.request.get(str(server.make_url('/api/network/expired/source')))
                     assert response.status == 410 and response.headers['x-cinema-error'] == 'source_expired'
                     assert await host.locator('#video').evaluate('v=>v.currentSrc') == current
+                    # The room keeps the last selected online video across a reload; Play finds it again.
+                    media.bytes_sent = 0
+                    shelf = host.locator('#networkShelfTitle')
+                    await expect(shelf).to_contain_text('网页视频 2 · Server relay · media.example')
+                    before_file = await host.evaluate('selected')
+                    await host.reload()
+                    await expect(host.locator('#connection')).to_contain_text('Following')
+                    await host.get_by_role('tab', name='Members', exact=True).click()
+                    await host.get_by_role('button', name='Take playback control', exact=True).click()
+                    await expect(host.locator('#connection')).to_contain_text('Host')
+                    await host.get_by_role('tab', name='Library', exact=True).click()
+                    await host.locator('details.network-video summary').click()
+                    await expect(shelf).to_contain_text('网页视频 2 · Server relay · media.example')
+                    await host.locator('#videoStage').hover()
+                    await host.get_by_label('Pause', exact=True).click()
+                    for page in pages:
+                        await page.wait_for_function("document.querySelector('#video').paused")
+                    browser_reads = [[], []]
+                    await host.get_by_role('button', name="Find and play this room's online video again", exact=True).click()
+                    await expect(host.locator('#networkStatus')).to_contain_text('Found again')
+                    for page in pages:
+                        await page.wait_for_function('file=>selected&&selected!==file', arg=before_file)
+                        await expect(page.locator('#title')).to_contain_text('网页视频 2')
+                        await page.wait_for_function("document.querySelector('#video').readyState>=2")
+                    await host.locator('#videoStage').hover()
+                    await host.get_by_label('Play', exact=True).click()
+                    replay_drift = await assert_playing(pages)
+                    for reads in browser_reads:
+                        assert any('/api/network/' in url and '/play' in url for url in reads), reads
+                        assert not any('media.example' in url for url in reads), reads
                     assert not errors, errors
                     result = {'fixture': 'owned generated red/440Hz and blue/660Hz H.264/AAC clips, non-YouTube two-video page',
                               'transport': 'only media.example mapped to local HTTP fixture; public URL policy retained',
@@ -240,6 +270,8 @@ async def run(args):
                               'guest_origin_blocked_server_relay_plays': 'passed',
                               'dynamic_disabled_and_empty_candidates_keep_current_film': 'passed',
                               'quota_expired_http_errors_keep_current_selection': 'passed',
+                              'network_library_entry_after_reload_plays_again': 'passed',
+                              'network_library_replay_relay_drift_seconds': replay_drift,
                               'browser_errors': errors,
                               'not_verified': ['public origin DNS/TLS', 'real third-party providers', 'production', 'real mobile devices', 'mid-stream quota exhaustion']}
                     print(json.dumps(result, ensure_ascii=False, indent=2))
