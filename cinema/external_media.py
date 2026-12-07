@@ -185,6 +185,18 @@ class ExternalMedia:
    if size>MAX_MANIFEST:raise ValueError('网页或播放列表超出1MiB上限')
    chunks.append(chunk)
   return b''.join(chunks)
+ async def subtitle_file(self,url,limit=2*1024**2):
+  """A site subtitle file's bytes, through the same public-address requests as media."""
+  response=await self.request(url)
+  try:
+   if response.status!=200:raise ValueError('字幕地址返回HTTP '+str(response.status))
+   chunks=[];size=0
+   async for chunk in response.content.iter_chunked(CHUNK_SIZE):
+    size+=len(chunk)
+    if size>limit:raise ValueError('网站字幕超出大小上限')
+    chunks.append(chunk)
+   return b''.join(chunks)
+  finally:response.release()
  async def resolve(self,url,mode):
   public_url(url)
   if mode not in ('direct','relay'):raise ValueError('请选择直连或中转')

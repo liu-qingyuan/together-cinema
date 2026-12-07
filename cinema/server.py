@@ -28,6 +28,7 @@ from .network_library import NetworkLibrary, pick, shown
 from .storage import free_bytes, has_room
 from .subtitles import extract_subtitles, list_subtitles, subtitle_path, remove_subtitles
 from . import subtitles
+from . import site_subtitles
 
 WEB_DIR = Path(__file__).resolve().parent.parent / 'web'
 RATES = (.5, .75, 1, 1.25, 1.5, 2)
@@ -840,12 +841,31 @@ def create_app(data_dir=None, password=None, secure=None):
                 with suppress(asyncio.CancelledError):
                     await job
 
+    site_jobs = {}  # page owner -> the task adding its site subtitles
+
+    async def resolve_network(url, mode):
+        """`network.resolve`, then add the page's own subtitles to its list in the background."""
+        choices = await network.resolve(url, mode)
+        source = next((network.sources[c['file'][4:]] for c in choices if c['file'][4:] in network.sources), None)
+        tracks = source.info.get('subtitles') if source else None
+        owner = source and 'page:' + page_key(source.page)
+        if tracks and owner not in site_jobs:
+            async def add():
+                try:
+                    if await site_subtitles.store(data_dir, owner, tracks, network.subtitle_file, subtitle_lock):
+                        await subtitles_changed(owner)
+                except Exception:  # site subtitles are extra; the source plays without them
+                    logging.exception('Could not add the site subtitles of %s', owner)
+            site_jobs[owner] = asyncio.create_task(add())
+            site_jobs[owner].add_done_callback(lambda _: site_jobs.pop(owner, None))
+        return choices
+
     async def network_resolve(request):
         async def work():
             body = await request.json()
             if not isinstance(body, dict) or not isinstance(body.get('url'), str) or len(body['url']) > 4096:
                 raise ValueError('无效网址')
-            return await network.resolve(body['url'], body.get('mode', 'relay'))
+            return await resolve_network(body['url'], body.get('mode', 'relay'))
         return web.json_response({'choices': await resolving(request, work()), 'resources': network.stats()})
 
     async def network_library_play(request):
@@ -856,7 +876,7 @@ def create_app(data_dir=None, password=None, secure=None):
             raise web.HTTPNotFound(text='这个房间还没有网络片源', headers={'X-Cinema-Error': 'network_library_empty'})
 
         async def work():
-            choices = await network.resolve(entry['page'], entry['mode'])
+            choices = await resolve_network(entry['page'], entry['mode'])
             sources = [network.sources[choice['file'][4:]] for choice in choices]
             chosen = pick(sources, entry)
             for source in sources:
@@ -912,6 +932,9 @@ def create_app(data_dir=None, password=None, secure=None):
         try:
             yield
         finally:
+            for job in list(site_jobs.values()):
+                job.cancel()
+            await asyncio.gather(*site_jobs.values(), return_exceptions=True)
             await network.close()
 
     app.cleanup_ctx.append(parallel_uploads.lifecycle)
