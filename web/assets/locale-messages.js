@@ -260,6 +260,8 @@ globalThis.CinemaMessages = {
   "subtitleMatch.title": {"zh-CN":"字幕匹配","en":"Subtitle matching"},
   "subtitleMatch.film": {"zh-CN":"《{name}》· {count} 条字幕","en":"“{name}” · {count} subtitle tracks"},
   "subtitleMatch.file": {"zh-CN":"上传字幕文件","en":"Upload a subtitle file"},
+  "subtitleMatch.choose": {"zh-CN":"选择文件","en":"Choose file"},
+  "subtitleMatch.noFile": {"zh-CN":"未选择文件","en":"No file chosen"},
   "subtitleMatch.language": {"zh-CN":"字幕语言","en":"Subtitle language"},
   "subtitleMatch.auto": {"zh-CN":"按文件名识别语言","en":"Language from file name"},
   "subtitleMatch.upload": {"zh-CN":"上传字幕","en":"Upload subtitles"},
