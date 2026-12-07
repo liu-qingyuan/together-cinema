@@ -210,6 +210,14 @@ def create_app(data_dir=None, password=None, secure=None):
             return page_key(source.page) if source else None
         return file if file in films.files() else None
 
+    def member_danmaku(file, room):
+        """`(key, room)` of the member danmaku of `file` shown in `room`: a film's name in
+        that room; for a network source `page:<normalised page address>`, shared by every room
+        and kept among the default room's (no film name holds the address's `/`)."""
+        if file.startswith('net:'):
+            return 'page:' + page_key(network.sources[file[4:]].page), '01'
+        return file, room
+
     async def external_changed(key):
         """Tell the rooms showing `key` (a film, or any network source of the page `key`)
         that its external danmaku changed, naming the file each room shows."""
@@ -479,7 +487,7 @@ def create_app(data_dir=None, password=None, secure=None):
         name = request.match_info['name']
         if name not in available():
             raise web.HTTPNotFound()
-        return web.json_response({'comments': comments.list(name, room_code(request.query.get('room','01')))}, headers={'Cache-Control': 'private, no-store'})
+        return web.json_response({'comments': comments.list(*member_danmaku(name, room_code(request.query.get('room','01'))))}, headers={'Cache-Control': 'private, no-store'})
 
     async def delete_video(request):
         name = request.match_info['name']
@@ -649,10 +657,16 @@ def create_app(data_dir=None, password=None, secure=None):
                                 raise ValueError('请先选择正在观看的影片')
                             if now - last_comment.get(peer, -1000) < 1.0:
                                 raise ValueError('弹幕发送太快，每秒最多一条')
-                            comment = comments.add(name, data.get('text'), room.snapshot()['position'], room.code,
+                            key, store_room = member_danmaku(name, room.code)
+                            comment = comments.add(key, data.get('text'), room.snapshot()['position'], store_room,
                                                    room.members[peer]['name'])
                             last_comment[peer] = now
-                            await room.event(dict(type='danmaku', file=name, comment=comment, sender=peer))
+                            # A page's comments reach every room showing it, under the room's own `net:` ID.
+                            showing = [r for r in list(rooms.values()) if r.file and r.file.startswith('net:')
+                                       and r.file[4:] in network.sources and member_danmaku(r.file, r.code)[0] == key
+                                       ] if name.startswith('net:') else [room]
+                            for shown in showing:
+                                await shown.event(dict(type='danmaku', file=shown.file, comment=comment, sender=peer))
                         except ValueError as error:
                             await ws.send_json({'type': 'error', 'code': 'danmaku_invalid', 'error': str(error)})
                     elif data.get('type') == 'chat':
