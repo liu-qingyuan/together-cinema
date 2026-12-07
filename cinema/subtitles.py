@@ -169,8 +169,9 @@ def to_vtt(raw, filename):
     return vtt
 
 
-def add_track(data_dir, owner, vtt, lang, source, title):
-    """Add a WebVTT track from `source` (not `embedded`) to the owner's list; returns its row."""
+def add_track(data_dir, owner, vtt, lang, source, title, file_id=None):
+    """Add a WebVTT track from `source` (not `embedded`) to the owner's list; returns its row.
+    An `opensubtitles` track keeps the `file_id` it was downloaded from (see `downloaded`)."""
     if source not in SOURCES or source == 'embedded' or not re.fullmatch(r'[a-z]{2,3}', lang):
         raise ValueError('无效字幕信息')
     folder = _folder(data_dir, owner)
@@ -179,11 +180,17 @@ def add_track(data_dir, owner, vtt, lang, source, title):
     if owner.startswith('page:'):
         data['page'] = owner[5:]
     row = {'id': 'e' + secrets.token_hex(6), 'label': title, 'lang': lang, 'default': False,
-           'format': 'vtt', 'source': source}
+           'format': 'vtt', 'source': source, **({'file_id': int(file_id)} if file_id is not None else {})}
     (folder / (row['id'] + '.vtt')).write_text(vtt, encoding='utf-8')
     data.setdefault('tracks', []).append(row)
     _write_manifest(folder, data)
     return row
+
+
+def downloaded(data_dir, owner):
+    """The OpenSubtitles file IDs the owner's list already holds: never downloaded again."""
+    return {int(row['file_id']) for row in _read_manifest(_folder(data_dir, owner)).get('tracks', [])
+            if row.get('source') == 'opensubtitles' and 'file_id' in row}
 
 
 def remove_track(data_dir, owner, track_id):

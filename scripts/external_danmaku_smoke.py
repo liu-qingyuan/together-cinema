@@ -37,6 +37,12 @@ named with its language and source and is shown, and that its delete button need
 computer in day, that another member sees a new subtitle at once and keeps their choice, and that a
 network source takes uploads that members delete directly. With --artifacts it saves the library of
 each look (4 images).
+For OpenSubtitles (#73), against the local fake of tests/fake_opensubtitles.py, it checks in the same
+four looks that "subtitle matching" searches the shown film by its file hash with its cleaned name and
+Chinese + English prefilled, shows the remaining downloads, adds a chosen result to the list and shows it,
+and does not download it twice; on a computer in day, a changed keyword and language, another member seeing
+the download at once, and the used-up allowance; without the settings the search is hidden and the fake
+sees no request. With --artifacts it saves the library with results in each look (4 images).
 For the player's danmaku settings (#47) it checks in the same four looks that the player
 settings menu has a "danmaku" item whose defaults keep today's look (22px, half screen, 100%,
 speed 130), that its two switches and the danmaku bar's switches follow each other, that
@@ -85,7 +91,9 @@ from playwright.async_api import TimeoutError as PlaywrightTimeout, async_playwr
 from cinema.danmaku import DanmakuStore
 from cinema.external_media import ExternalMedia, Source
 from cinema.server import create_app
+from cinema.opensubtitles import moviehash
 from tests.fake_danmu_api import FakeDanmuApi, anime, comment, episode, match
+from tests.fake_opensubtitles import FakeOpenSubtitles, result as subtitle_result
 
 FILM = 'a1b2c3d4-三体 第1集.mp4'
 UNMATCHED = 'b2c3d4e5-狂飙 第5集.mp4'  # the fake has no automatic match for it
@@ -508,6 +516,84 @@ async def subtitle_matching(page, look, artifacts):
         await expect(page.locator('#subtitleStatus')).to_have_text('已删除字幕：中文 · 上传 · 狂飙.chs.srt')
         await expect(page.locator('#subtitleList li')).to_have_count(0)
         found['network'] = 'uploaded, shown and deleted without "manage"'
+    return found
+
+
+# #73: the fake OpenSubtitles' results for the smoke film, by its file hash and by name.
+HASH_RELEASE, NAME_RELEASE, SPARE_RELEASE = 'Three.Body.S01E01.WEB.chs', 'Three.Body.S01E01.en', 'Three.Body.S01E01.cht'
+
+
+async def subtitle_search(page, look, artifacts, fake):
+    """#73: with OpenSubtitles set up, "subtitle matching" searches the shown film by its file hash
+    first with its cleaned name and Chinese + English prefilled; a chosen result joins the list as
+    `中文 · OpenSubtitles · <release>`, is shown, and the remaining downloads follow; choosing it
+    again downloads nothing. On a computer in day it also checks a changed keyword and language, that
+    another member sees the download at once, and the used-up allowance."""
+    tool = page.locator('#subtitleMatch')
+    await tool.locator('summary').click()
+    await expect(page.locator('#subtitleSearchPanel')).to_be_hidden()  # no film yet
+    await page.locator('#library').get_by_role('button', name=re.compile('三体')).click()
+    await expect(page.locator('#subtitleSearchPanel')).to_be_visible()
+    await expect(page.locator('#subtitleKeyword')).to_have_value('三体 S01E01')
+    await expect(page.locator('#subtitleSearchLang')).to_have_value('en,zh-cn,zh-tw')
+    left = fake.remaining
+    await expect(page.locator('#subtitleQuota')).to_have_text(f'今日剩余下载次数：{left}')
+    downloads = len([r for r in fake.requests if r[0] == '/download'])
+    await page.locator('#subtitleSearchButton').click()
+    await expect(page.locator('#subtitleSearchStatus')).to_have_text('按影片文件找到 2 条字幕，点选一条下载。')
+    assert len([r for r in fake.requests if r[0] == '/download']) == downloads, 'a search downloaded'
+    await expect(page.locator('#subtitleList li')).to_have_count(0)  # nothing is chosen for the members
+    result = page.locator('#subtitleResults button').filter(has_text=HASH_RELEASE)
+    await expect(result).to_contain_text('中文 · 下载 1200 次')
+    if look == 'desktop-day':
+        guest = await page.context.browser.new_context()
+        other = await guest.new_page()
+        await other.goto(page.url)
+        await expect(other.locator('#subtitleSelect option')).to_have_count(1)  # only "off"
+    await result.click()
+    name = f'中文 · OpenSubtitles · {HASH_RELEASE}'
+    await expect(page.locator('#subtitleSearchStatus')).to_have_text(f'已加入字幕列表：{name}')
+    entry = page.locator('#subtitleList li').filter(has_text=name)
+    await expect(entry).to_have_count(1)
+    await page.wait_for_function(f'({SHOWN_CUES})().includes("哈希字幕")')
+    await expect(page.locator('#subtitleQuota')).to_have_text(f'今日剩余下载次数：{left - 1}')
+    await expect(result).to_contain_text('中文 · 已在字幕列表')
+    found = {'entry': await entry.inner_text(), 'quota': await page.locator('#subtitleQuota').inner_text(),
+             'cues': await page.evaluate(SHOWN_CUES)}
+    if artifacts:
+        await page.locator('#tab-library').screenshot(path=artifacts / f'{look}-subtitle-search.png', style=NAV_HIDDEN)
+    await result.click()
+    await expect(page.locator('#subtitleSearchStatus')).to_have_text(f'这条字幕已在列表中，没有重复下载：{name}')
+    assert len([r for r in fake.requests if r[0] == '/download']) == downloads + 1, 'a result was downloaded twice'
+
+    if look == 'desktop-day':
+        await expect(other.locator('#subtitleSelect option')).to_have_count(2)  # live for the other member
+        found['other_member'] = await other.locator('#subtitleSelect option').all_inner_texts()
+        await guest.close()
+        await page.locator('#subtitleKeyword').fill('Three Body')
+        await page.locator('#subtitleSearchLang').select_option('en')
+        await page.locator('#subtitleSearchButton').click()
+        await expect(page.locator('#subtitleSearchStatus')).to_have_text('按名称找到 1 条字幕，点选一条下载。')
+        await expect(page.locator('#subtitleResults button')).to_have_text([re.compile(NAME_RELEASE)])
+        assert fake.requests[-1][1] == {'languages': 'en', 'query': 'three body'}, fake.requests[-1]
+        await page.locator('#subtitleKeyword').fill('三体 S01E01')
+        await page.locator('#subtitleSearchLang').select_option('zh-cn,zh-tw')
+        await page.locator('#subtitleSearchButton').click()
+        spare = page.locator('#subtitleResults button').filter(has_text=SPARE_RELEASE)
+        fake.remaining = 0
+        await spare.click()
+        await expect(page.locator('#subtitleSearchStatus')).to_have_text('字幕未保存：今日额度已用完，可以改用下方的上传字幕。')
+        await expect(page.locator('#subtitleQuota')).to_have_text('今日额度已用完，可以改用下方的上传字幕。')
+        await expect(page.locator('#subtitleList li')).to_have_count(1)
+        await expect(page.locator('#subtitleUpload')).to_be_visible()
+        found['quota_out'] = await page.locator('#subtitleQuota').inner_text()
+        if artifacts:
+            await tool.screenshot(path=artifacts / f'{look}-subtitle-quota-out.png')
+        fake.remaining = left - 1
+    # The film's list is shared by every look: leave it empty for the next one.
+    await page.locator('#manageLibrary').check()
+    await entry.get_by_role('button').click()
+    await expect(page.locator('#subtitleList li')).to_have_count(0)
     return found
 
 
@@ -1245,11 +1331,16 @@ async def run(args):
                                  episode(10006, '【renren】 狂飙 第6集', 6, '41837-296930')],
                           7002: [episode(10011, '【qq】 三体 第1集', 1, QQ), episode(10012, '【qq】 三体 第2集', 2, QQ + '?x=2')]}
         evidence, errors = {}, []
-        async with TestServer(danmu.app, host='127.0.0.1') as danmu_server, async_playwright() as playwright:
+        subtitle_site = FakeOpenSubtitles()
+        subtitle_site.by_query = {'three body': [subtitle_result(7302, NAME_RELEASE, 'en', text='Name subtitle')]}
+        async with TestServer(danmu.app, host='127.0.0.1') as danmu_server, async_playwright() as playwright, \
+                TestServer(subtitle_site.app, host='127.0.0.1') as subtitle_server:
             apps, network = {}, PageMedia()
             for name, url in (('enabled', danmu.base_url(danmu_server)), ('disabled', '')):
                 data = root / name
-                with mock.patch.dict(os.environ, {'WATCH_DANMU_API_URL': url}), \
+                # #73: OpenSubtitles only with external danmaku, so the disabled app shows neither.
+                settings = subtitle_site.environ(subtitle_server) if url else {}
+                with mock.patch.dict(os.environ, {'WATCH_DANMU_API_URL': url, **settings}), \
                         (mock.patch('cinema.server.ExternalMedia', return_value=network) if url else nullcontext()):
                     apps[name] = create_app(data, 'external-danmaku-smoke-secret', secure=False)
                 subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=10',
@@ -1257,6 +1348,9 @@ async def run(args):
                                 str(data / 'media' / FILM)], check=True, capture_output=True)
                 if name == 'enabled':
                     shutil.copy(data / 'media' / FILM, data / 'media' / UNMATCHED)
+                    subtitle_site.by_hash = {moviehash(data / 'media' / FILM): [
+                        subtitle_result(7301, HASH_RELEASE, 'zh-cn', text='哈希字幕', hash_match=True),
+                        subtitle_result(7303, SPARE_RELEASE, 'zh-tw', text='繁体字幕', hash_match=True)]}
                 members = DanmakuStore(data)
                 for step in range(60):
                     members.add(FILM, f'成员弹幕{step}', .2 + step, ROOM)
@@ -1282,6 +1376,10 @@ async def run(args):
                     evidence['subtitle_matching'] = await in_every_look(
                         browser, server, errors, lambda look_page, look: subtitle_matching(look_page, look, args.artifacts),
                         room='SUBM')
+                    evidence['subtitle_search'] = await in_every_look(
+                        browser, server, errors,
+                        lambda look_page, look: subtitle_search(look_page, look, args.artifacts, subtitle_site),
+                        room='SUBS')
                     evidence['english_external_switch'] = await english_external_switch(browser, server, errors,
                                                                                         args.artifacts)
                     evidence['space_key'] = await space_key(browser, server, errors)
@@ -1402,7 +1500,7 @@ async def run(args):
                                                await unmatched_mark(page, '狂飙').inner_text()]}
                     await page.context.close()
 
-                requests = len(danmu.requests)
+                requests, subtitle_requests = len(danmu.requests), len(subtitle_site.requests)
                 async with TestServer(apps['disabled'], host='127.0.0.1') as server:
                     page = await open_room(browser, server, errors)
                     await expect(page.locator('#library').get_by_role('button', name=re.compile('三体'))).to_be_visible()
@@ -1411,12 +1509,17 @@ async def run(args):
                     await expect(page.locator('#externalDanmakuToggle')).to_be_hidden()
                     await expect(page.locator('#danmakuMatch')).to_be_hidden()
                     await expect(page.locator('#subtitleMatch')).to_be_visible()  # #70: not tied to external danmaku
+                    await page.locator('#subtitleMatch summary').click()  # #73: no OpenSubtitles, only uploads
+                    await expect(page.locator('#subtitleUpload')).to_be_visible()
+                    await expect(page.locator('#subtitleSearchPanel')).to_be_hidden()
                     assert not await drawn(page, '外部')
                     panel = await danmaku_menu(page)
                     await expect(panel.locator('[data-name="danmakuExternal"]')).to_have_count(0)
                     await page.context.close()
                 assert len(danmu.requests) == requests, danmu.requests[requests:]
-                evidence['disabled'] = {'toggle_hidden': True, 'danmu_api_requests': 0}
+                assert len(subtitle_site.requests) == subtitle_requests, subtitle_site.requests[subtitle_requests:]
+                evidence['disabled'] = {'toggle_hidden': True, 'danmu_api_requests': 0, 'opensubtitles_requests': 0,
+                                        'subtitle_search_hidden': True}
                 assert not errors, errors
                 result = {'chrome': browser.version, 'evidence': evidence, 'browser_errors': errors,
                           'not_verified': ['a real danmu_api container or platform', 'Safari / mobile browsers',
