@@ -51,6 +51,7 @@ class Source:
  was_active:bool=False
  completed:bool=False
  tasks:set=field(default_factory=set)
+ choice:int=0
 @dataclass
 class FragmentData:
     body: bytes
@@ -215,10 +216,10 @@ class ExternalMedia:
      choices=json.loads(body)['choices']
    if not choices:raise ValueError('未发现可播放的公开媒体')
    registered=[]
-   for choice in choices[:min(5,MAX_SOURCES-len(self.sources))]:
+   for index,choice in enumerate(choices[:min(5,MAX_SOURCES-len(self.sources))]):
     public_url(choice['url'])
     if choice.get('audio_url'):public_url(choice['audio_url'])
-    source_id=secrets.token_hex(12);self.sources[source_id]=Source(source_id,choice,mode,url);registered.append(self.describe(source_id))
+    source_id=secrets.token_hex(12);self.sources[source_id]=Source(source_id,choice,mode,url,choice=index);registered.append(self.describe(source_id))
    return registered
   finally:self.resolve_busy=False
  def describe(self,source_id):

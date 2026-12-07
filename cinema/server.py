@@ -23,6 +23,7 @@ from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
 from .library import EXTENSIONS, Library
 from .external_media import ExternalMedia
+from .network_library import NetworkLibrary, pick, shown
 from .storage import free_bytes, has_room
 from .subtitles import list_subtitles, subtitle_path, remove_subtitles
 
@@ -153,10 +154,12 @@ class Room:
         self.updated = time.monotonic()
         return True
 
-    async def broadcast(self, memory=None):
+    async def broadcast(self, memory=None, network_library=None):
         state = self.snapshot()
         if memory is not None:
             state['memory'] = memory
+        if network_library is not None:
+            state['network_library'] = network_library
         self.rate_dirty = False
         await self.event(state)
 
@@ -227,6 +230,7 @@ def create_app(data_dir=None, password=None, secure=None):
 
     external = ExternalDanmaku(os.environ.get('WATCH_DANMU_API_URL', ''), comments.path, external_changed)
     history = WatchHistory(data_dir)
+    shelf = NetworkLibrary(data_dir)
     last_comment = {}
     upload_lock = asyncio.Lock()
     reserve = int(os.environ.get('RESERVE_BYTES', str(2 * 1024**3)))
@@ -627,7 +631,8 @@ def create_app(data_dir=None, password=None, secure=None):
             except sqlite3.Error:
                 logging.exception('Could not read screening history')
                 memories = []
-            await ws.send_json({'memories':memories,'type':'hello','id':peer,'room':room.code,'chat':room.chat,'member_token':member_token})
+            await ws.send_json({'memories':memories,'type':'hello','id':peer,'room':room.code,'chat':room.chat,'member_token':member_token,
+                                'network_library':shown(shelf.get(room.code))})
             await room.broadcast()
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
@@ -637,6 +642,7 @@ def create_app(data_dir=None, password=None, secure=None):
                     if not isinstance(data, dict):
                         continue
                     if data.get('type') == 'control':
+                        previous = room.file
                         if room.update(peer, data, available()):
                             entry = None
                             if not room.paused and room.file != room.remembered_file:
@@ -645,7 +651,13 @@ def create_app(data_dir=None, password=None, secure=None):
                                     room.remembered_file = room.file
                                 except sqlite3.Error:
                                     logging.exception('Could not save screening history')
-                            await room.broadcast(entry)
+                            shelved = None
+                            if room.file != previous and room.file.startswith('net:'):
+                                try:
+                                    shelved = shelf.save(room.code, network.sources[room.file[4:]], film_title(room.file, network))
+                                except sqlite3.Error:
+                                    logging.exception('Could not save the network library')
+                            await room.broadcast(entry, shelved)
                             if room.file.startswith('net:'):
                                 source = network.sources[room.file[4:]]
                                 external.track_page(page_key(source.page), film_title(room.file, network))
@@ -733,18 +745,16 @@ def create_app(data_dir=None, password=None, secure=None):
             await room.broadcast()
         return ws
 
-    async def network_resolve(request):
+    async def resolving(request, work):
+        """Await `work`, a resolution, while its client stays; errors as HTTP 400/502."""
         job = None
         try:
-            body = await request.json()
-            if not isinstance(body, dict) or not isinstance(body.get('url'), str) or len(body['url']) > 4096:
-                raise ValueError('无效网址')
-            job = asyncio.create_task(network.resolve(body['url'], body.get('mode', 'relay')))
+            job = asyncio.create_task(work)
             while not job.done():
                 await asyncio.wait({job}, timeout=.25)
                 if request.transport is None or request.transport.is_closing():
                     raise ConnectionResetError('解析客户端已断开')
-            return web.json_response({'choices': await job, 'resources': network.stats()})
+            return await job
         except (ValueError, TypeError, AttributeError) as e:
             raise web.HTTPBadRequest(text=str(e), headers={'X-Cinema-Error': 'network_invalid'})
         except (RuntimeError, asyncio.TimeoutError, ConnectionError, ClientError) as e:
@@ -754,6 +764,31 @@ def create_app(data_dir=None, password=None, secure=None):
                 job.cancel()
                 with suppress(asyncio.CancelledError):
                     await job
+
+    async def network_resolve(request):
+        async def work():
+            body = await request.json()
+            if not isinstance(body, dict) or not isinstance(body.get('url'), str) or len(body['url']) > 4096:
+                raise ValueError('无效网址')
+            return await network.resolve(body['url'], body.get('mode', 'relay'))
+        return web.json_response({'choices': await resolving(request, work()), 'resources': network.stats()})
+
+    async def network_library_play(request):
+        """Resolve the room's network library entry again; returns the candidate chosen last
+        time for the host to select. A failure keeps the entry."""
+        entry = shelf.get(room_code(request.match_info['room']))
+        if entry is None:
+            raise web.HTTPNotFound(text='这个房间还没有网络片源', headers={'X-Cinema-Error': 'network_library_empty'})
+
+        async def work():
+            choices = await network.resolve(entry['page'], entry['mode'])
+            sources = [network.sources[choice['file'][4:]] for choice in choices]
+            chosen = pick(sources, entry)
+            for source in sources:
+                if source is not chosen:
+                    await network.release(source.id)
+            return network.describe(chosen.id)
+        return web.json_response({'choice': await resolving(request, work()), 'resources': network.stats()})
 
     async def network_describe(request):
         return web.json_response(network.describe(request.match_info['source_id']))
@@ -824,6 +859,7 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/covers/{id}/{size}.webp', cover_asset)
     app.router.add_post('/api/network/resolve', network_resolve)
     app.router.add_get('/api/network/stats', network_stats)
+    app.router.add_post('/api/network/library/{room}', network_library_play)
     app.router.add_get('/api/network/{source_id}/source', network_describe)
     app.router.add_post('/api/network/{source_id}/complete', network_complete)
     app.router.add_get('/api/network/{source_id}/play', network.play)
