@@ -121,7 +121,7 @@ async def run(args):
                 for language in ['zh-CN', 'en']:
                     await host.locator('#interfaceLanguage').select_option(language)
                 await host.get_by_role('tab', name='Library', exact=True).click()
-                await host.locator('details.network-video summary').click()
+                await host.get_by_role('tab', name='Online', exact=True).click()
                 await host.get_by_role('textbox', name='Video webpage or HTTPS media URL', exact=True).fill('http://localhost/private')
                 await host.get_by_role('button', name='Find videos', exact=True).click()
                 await expect(host.locator('#networkStatus')).to_contain_text('No playable public media')

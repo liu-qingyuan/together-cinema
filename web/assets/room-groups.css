@@ -47,17 +47,38 @@
 }
 .voice-dock h3 {font: 650 16px/1.4 var(--room-sans); margin: 0 0 14px}
 /* Grouped library and call settings. Native details owns keyboard and open state. */
-.social-panel :is(.library-tools,.voice-dock) {
+.social-panel :is(.tool-group,.voice-dock) {
   padding:10px; min-width:0; border:1px solid var(--group-line);
   background:var(--group-fill); border-radius:21px;
 }
-.social-panel .library-tools {margin-block-start:16px}
-.social-panel :is(.tools-heading,.voice-heading) {display:flex;align-items:center;gap:9px;margin:0;padding:2px 5px 10px}
-.social-panel .tools-heading {justify-content:space-between;flex-wrap:wrap;gap:0 6px}
-.social-panel :is(.tools-heading h3,.voice-heading) {font:650 15px/1.4 var(--room-sans);letter-spacing:0;color:var(--text);margin:0}
-.social-panel .tools-heading a {display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font:550 12px/1.4 var(--room-sans);color:var(--secondary);text-decoration:none}
+.social-panel .tool-group {margin-block-start:12px}
+.social-panel .voice-heading {display:flex;align-items:center;gap:9px;margin:0;padding:2px 5px 10px;font:650 15px/1.4 var(--room-sans);letter-spacing:0;color:var(--text)}
+/* Library: title with the guide link, the local | network switch, then the chosen side. */
+.social-panel .library-heading {gap:0 6px;flex-wrap:wrap}
+.social-panel .library-heading h2 {margin:0;font:650 16px/1.4 var(--room-sans);letter-spacing:0}
+.social-panel .library-heading a {display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font:550 12px/1.4 var(--room-sans);color:var(--secondary);text-decoration:none;border-radius:9px}
+.social-panel .library-sides {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; margin:6px 0 4px; padding:4px;
+  background:var(--group-fill); border:1px solid var(--group-line); border-radius:999px;
+}
+.social-panel .library-sides button {
+  min-height:40px; padding:6px 10px; border:0; border-radius:999px; background:transparent;
+  color:var(--secondary); font:560 13px/1.4 var(--room-sans); cursor:pointer;
+}
+.social-panel .library-sides button[aria-selected=true] {background:var(--surface);color:var(--text);font-weight:650;box-shadow:0 1px 4px #26384824}
+.social-panel .library-sides button:focus-visible {outline:2px solid var(--scene-accent);outline-offset:-3px}
+@media(forced-colors:active){.social-panel .library-sides button[aria-selected=true] {outline:2px solid Highlight;outline-offset:-2px}}
+.social-panel .library-bar {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding:0 4px}
+.social-panel .library-bar label {display:inline-flex;align-items:center;gap:5px;min-height:44px;font:550 12px/1.4 var(--room-sans)}
+.social-panel .library-side .library {margin:6px 0 0}
+.social-panel .network-card {padding:12px 12px 14px;background:var(--surface);border-radius:14px;font:400 13px/1.5 var(--room-sans);color:var(--text);overflow-wrap:anywhere}
+.social-panel .network-card + .network-card {margin-top:4px}
+.social-panel #networkResults:not(:empty) {margin-top:10px}
+.social-panel #networkShelf .muted {font-size:12px;color:var(--secondary)}
+.social-panel .network-entry {flex:1;min-width:0;display:grid;gap:2px}
+.social-panel #networkShelfTitle {font-weight:600;line-height:1.5}
+.social-panel .danmaku-unmatched {color:var(--secondary);font-size:11px}
 .social-panel .tool-disclosure {margin:0;padding:0;min-width:0;border:0;background:var(--surface);border-radius:14px}
-.social-panel .library-tools .tool-disclosure + .tool-disclosure {margin-top:4px}
 .social-panel details.tool-disclosure > summary {
   display:grid;grid-template-columns:30px minmax(0,1fr) 9px;gap:10px;align-items:center;
   min-height:50px;padding:8px 14px 8px 10px;margin:0;border-radius:14px;
@@ -76,11 +97,10 @@
 }
 @media(hover:hover){
   .social-panel .tool-disclosure > summary:hover {background:color-mix(in srgb,var(--text) 5%,transparent)}
-  .social-panel .tools-heading a:hover {text-decoration:underline}
+  .social-panel .library-heading a:hover {text-decoration:underline}
 }
-.social-panel :is(.tools-heading a,.tool-disclosure > summary):focus-visible {outline:2px solid transparent;outline-offset:-3px;box-shadow:inset 0 0 0 2px var(--scene-accent)}
-.social-panel .tools-heading a {border-radius:9px}
-@media(forced-colors:active){.social-panel :is(.tools-heading a,.tool-disclosure > summary):focus-visible {outline-color:Highlight}}
+.social-panel :is(.library-heading a,.tool-disclosure > summary):focus-visible {outline:2px solid transparent;outline-offset:-3px;box-shadow:inset 0 0 0 2px var(--scene-accent)}
+@media(forced-colors:active){.social-panel :is(.library-heading a,.tool-disclosure > summary):focus-visible {outline-color:Highlight}}
 .tool-glyph {display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--tile);color:var(--glyph);flex:none}
 .tool-glyph svg {width:19px;height:19px}
 .glyph-globe {--tile:#e2effa;--glyph:#285c88}.glyph-upload {--tile:#e1f1ec;--glyph:#216454}
@@ -91,16 +111,16 @@
 [data-appearance=night] .glyph-upload {--tile:#263e37;--glyph:#99d4be}
 [data-appearance=night] :is(.glyph-mic,.glyph-sound) {--tile:#40364b;--glyph:#d3b8e9}
 .social-panel .tool-body {margin:0 10px;padding:12px 2px 14px;border-top:1px solid var(--group-line);font:400 13px/1.5 var(--room-sans);color:var(--text);overflow-wrap:anywhere}
-.social-panel .tool-body :is(#networkForm,.upload) {margin:0;padding:0;border:0}
-.social-panel .tool-body :is(#networkStatus,#uploadStatus,p) {font-size:12px;line-height:1.55;color:var(--secondary)}
-.social-panel .tool-body :is(#networkUrl,#file) {width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.social-panel :is(.tool-body,.network-card) :is(#networkForm,.upload) {margin:0;padding:0;border:0}
+.social-panel .tool-body :is(#uploadStatus,p),.social-panel #networkStatus {font-size:12px;line-height:1.55;color:var(--secondary)}
+.social-panel :is(.tool-body,.network-card) :is(#networkUrl,#file) {width:100%;max-width:100%;min-width:0;box-sizing:border-box}
 .social-panel .tool-body #file {font:inherit;display:block;margin-block:8px}
 .social-panel .tool-body #file::file-selector-button {padding:7px 10px;border:1px solid var(--group-line);border-radius:9px;background:var(--group-fill);color:var(--text);margin-inline-end:6px}
-.social-panel .tool-body .network-row select {flex:1 1 12rem}
+.social-panel .network-card .network-row select {flex:1 1 12rem}
 .social-panel .tool-body #matchSearch label {display:block;font-size:11px;margin-bottom:8px}
 .social-panel .tool-body #matchSearch .network-row {flex-wrap:nowrap}
 .social-panel .tool-body #matchKeyword {flex:1 1 auto;min-width:0;padding:10px;color:var(--text);font-size:12px;appearance:none}
-.social-panel .tool-body :is(#upload,#networkResolve,#matchSearchButton) {background:var(--text);color:var(--surface);border:0;min-height:44px;font:600 13px/1.4 var(--room-sans)}
+.social-panel :is(.tool-body,.network-card) :is(#upload,#networkResolve,#matchSearchButton) {background:var(--text);color:var(--surface);border:0;min-height:44px;font:600 13px/1.4 var(--room-sans)}
 .social-panel .voice-dock {padding:14px;margin:4px 5px 0}
 .social-panel .voice-settings {margin-top:12px}
 .social-panel .voice-settings .tool-body label:first-child {margin-top:0}
