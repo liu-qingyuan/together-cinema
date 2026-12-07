@@ -48,7 +48,7 @@
     "cinema/network_library.py",
     "tests/test_network_library.py"
   ],
-  "fingerprint": "sha256:231b8b4c16c787b902b42c77b39e99fa1eb3688b526c7e64c7bf1138e02653d5"
+  "fingerprint": "sha256:199849b755817a6ab9c10406e428a55c3ddea96017f11e0fd8ec748f50f43711"
 }
 ---
 
@@ -109,7 +109,7 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 视频处理面板每行只显示影片名、状态（等待处理／处理中／处理失败）和进度：处理中显示进度条与百分比，失败时显示原因；可取消或清理源文件。不显示预计耗时或排队估算，`/api/conversions` 只返回任务列表，任务记录不保存只为估算存在的字段。原“转为通用版本”接口已移除，请求它返回 404／405 且不创建任务。行样式在 `room-groups.css`，复用组内圆角与颜色。`tests/test_mkv.py` 经 HTTP 与真实转换子进程验证响应里没有估算字段，`tests/test_server.py` 验证原接口不可用。
 
-服务器不重新编码视频。上传结束时 watch 按文件内容（不看扩展名）判定所有容器：8bit H.264 4:2:0，以及 HEVC、AV1、VP8、VP9（不限分辨率和位深；浏览器很少能解 10bit H.264，故拒绝）在扩展名与实际容器同为 MP4／M4V／WebM 时原样入库（201；ffprobe 分不出 Matroska 与 WebM，`.webm` 只在视频为 VP8／VP9／AV1、音频为 Opus／Vorbis 或无音频时才算 WebM），MKV、AVI 及改了扩展名的文件只换成 MP4 封装、音轨不是 AAC-LC 立体声时只转音轨（202 入队）；需要重新编码的视频、需换封装的 HDR 和无法读取（含探测超时）的文件当场返回 422，分别带 `upload_needs_reencode`、`upload_hdr`、`upload_unreadable`，不建任务并清理临时文件，界面按本机语言提示在电脑上转成 H.264 MP4 后重新上传。片库上传提示与双语指南说明同一规则；上传不切换房间片源。`tests/test_mkv.py`、`tests/test_avi.py`、`tests/test_mp4_upload.py` 经 HTTP 与真实转换子进程验证只换封装、三类拒绝和改名 AVI。指南同时说明格式标签、本机标记与解码失败提示层，并以独立段落（`#convert`）给出在本机转成 H.264 + AAC MP4 的两种方法：HandBrake 的「Fast 1080p30」预设，以及一行可复制的 ffmpeg 命令（丢弃字幕轨，音频转 AAC 立体声）。
+服务器不重新编码视频。上传结束时 watch 按文件内容（不看扩展名）判定所有容器：8bit H.264 4:2:0，以及 HEVC、AV1、VP8、VP9（不限分辨率和位深；浏览器很少能解 10bit H.264，故拒绝）在扩展名与实际容器同为 MP4／M4V／WebM 时原样入库（201；ffprobe 分不出 Matroska 与 WebM，`.webm` 只在视频为 VP8／VP9／AV1、音频为 Opus／Vorbis 或无音频时才算 WebM），MKV、AVI 及改了扩展名的文件只换成 MP4 封装、音轨不是 AAC-LC 立体声时只转音轨（202 入队）；原样入库的影片带内嵌字幕轨时，入库前在后台线程按与转换相同的方式提取（文字字幕含 mov_text、WebM 的 WebVTT 转为 VTT，PGS 存为 SUP，其余编码计入 `unsupported_count`），出现在这部片的字幕列表；提取失败只记日志，影片照常入库、没有字幕；不带字幕轨的文件不调用提取，入库与以前相同（`tests/test_subtitles.py` 用现场生成的 MP4／WebM 样片验证）；需要重新编码的视频、需换封装的 HDR 和无法读取（含探测超时）的文件当场返回 422，分别带 `upload_needs_reencode`、`upload_hdr`、`upload_unreadable`，不建任务并清理临时文件，界面按本机语言提示在电脑上转成 H.264 MP4 后重新上传。片库上传提示与双语指南说明同一规则；上传不切换房间片源。`tests/test_mkv.py`、`tests/test_avi.py`、`tests/test_mp4_upload.py` 经 HTTP 与真实转换子进程验证只换封装、三类拒绝和改名 AVI。指南同时说明格式标签、本机标记与解码失败提示层，并以独立段落（`#convert`）给出在本机转成 H.264 + AAC MP4 的两种方法：HandBrake 的「Fast 1080p30」预设，以及一行可复制的 ffmpeg 命令（丢弃字幕轨，音频转 AAC 立体声）。
 
 
 ## 限制与剩余

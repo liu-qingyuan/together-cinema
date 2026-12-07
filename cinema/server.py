@@ -10,6 +10,7 @@ import os
 import secrets
 import logging
 import sqlite3
+import subprocess
 import time
 from pathlib import Path
 
@@ -25,7 +26,7 @@ from .library import EXTENSIONS, Library
 from .external_media import ExternalMedia
 from .network_library import NetworkLibrary, pick, shown
 from .storage import free_bytes, has_room
-from .subtitles import list_subtitles, subtitle_path, remove_subtitles
+from .subtitles import extract_subtitles, list_subtitles, subtitle_path, remove_subtitles
 
 WEB_DIR = Path(__file__).resolve().parent.parent / 'web'
 RATES = (.5, .75, 1, 1.25, 1.5, 2)
@@ -535,6 +536,12 @@ def create_app(data_dir=None, password=None, secure=None):
             if not has_room(media, total * 1.25, reserve):
                 raise web.HTTPInsufficientStorage(text='空间不足：视频处理需同时容纳原文件和输出文件，并保留 2 GiB')
             return web.json_response(enqueue(data_dir, temporary, original), status=202)
+        if any(s.get('codec_type') == 'subtitle' for s in metadata.get('streams', [])):
+            try:
+                await asyncio.to_thread(extract_subtitles, data_dir, temporary, name, metadata)
+            except (ValueError, OSError, subprocess.TimeoutExpired):
+                # Embedded subtitles are extra; the video still joins the library without them.
+                logging.exception('Could not extract embedded subtitles')
         temporary.chmod(0o644)
         temporary.replace(media / name)
         await library_changed()
