@@ -168,6 +168,9 @@ async def run(args):
                     await page.context.close()
 
                     page = await open_room(browser, server, errors, locale='en-US')
+                    # The room may still show the HLS source (the server releases it on a later sweep),
+                    # and a room showing a network source opens on the network side of the library.
+                    await page.locator('#librarySideLocal').click()
                     await choose(page, 'sound-only-mpeg4.mp4')
                     await expect_notice(page.locator('#playbackNotice'), 'en-US', 'local')
                     evidence['notice-en'] = await page.locator('#playbackNotice').inner_text()
