@@ -48,7 +48,7 @@
     "cinema/network_library.py",
     "tests/test_network_library.py"
   ],
-  "fingerprint": "sha256:231b8b4c16c787b902b42c77b39e99fa1eb3688b526c7e64c7bf1138e02653d5"
+  "fingerprint": "sha256:a3933d7a050d7d82b171da6ada6b5dc61f3cddcc863ee4599c5d6e8443b22457"
 }
 ---
 
@@ -111,6 +111,8 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 服务器不重新编码视频。上传结束时 watch 按文件内容（不看扩展名）判定所有容器：8bit H.264 4:2:0，以及 HEVC、AV1、VP8、VP9（不限分辨率和位深；浏览器很少能解 10bit H.264，故拒绝）在扩展名与实际容器同为 MP4／M4V／WebM 时原样入库（201；ffprobe 分不出 Matroska 与 WebM，`.webm` 只在视频为 VP8／VP9／AV1、音频为 Opus／Vorbis 或无音频时才算 WebM），MKV、AVI 及改了扩展名的文件只换成 MP4 封装、音轨不是 AAC-LC 立体声时只转音轨（202 入队）；需要重新编码的视频、需换封装的 HDR 和无法读取（含探测超时）的文件当场返回 422，分别带 `upload_needs_reencode`、`upload_hdr`、`upload_unreadable`，不建任务并清理临时文件，界面按本机语言提示在电脑上转成 H.264 MP4 后重新上传。片库上传提示与双语指南说明同一规则；上传不切换房间片源。`tests/test_mkv.py`、`tests/test_avi.py`、`tests/test_mp4_upload.py` 经 HTTP 与真实转换子进程验证只换封装、三类拒绝和改名 AVI。指南同时说明格式标签、本机标记与解码失败提示层，并以独立段落（`#convert`）给出在本机转成 H.264 + AAC MP4 的两种方法：HandBrake 的「Fast 1080p30」预设，以及一行可复制的 ffmpeg 命令（丢弃字幕轨，音频转 AAC 立体声）。
 
+片库“本地 | 网络”下方、“弹幕匹配”之后是“字幕匹配”（English: Subtitle matching），不依赖外部弹幕是否开启，作用于房间正在放映的影片或网络片源：列出它的共享字幕列表，成员可上传 `.srt`／`.ass`／`.ssa`／`.vtt`（单个 ≤2 MB，语言默认按文件名识别，也可选中文／English／日本語／한국어）。字幕存储与接口在 `cinema/subtitles.py`：拥有者是片库文件名（`data/subtitles/<影片名>/`，删除影片时一起删除）或网络片源的 `page:<规范化网页地址>`（`data/page-subtitles/<sha256(地址)>/`，同一网址的不同 `net:` 编号共用，长期保留）；`tracks.json` 每条可带 `source`（`embedded`／`site`／`upload`／`opensubtitles`，缺省为 `embedded`），`add_track(data_dir, owner, vtt, lang, source, title)` 是外挂和网站字幕的唯一写入口。上传按 UTF-8（含 BOM）、UTF-16（带 BOM）、GB18030、Big5 依次解码（GB18030 读出的非 ASCII 字符超过一成不在 GB2312 常用字内时改用 Big5），再由 ffmpeg 转成 UTF-8 WebVTT，ASS／SSA 样式丢失；格式不对、超限、编码无法识别或没有字幕内容时分别返回 400／413／422 和 `subtitle_type`、`subtitle_too_large`、`subtitle_encoding`、`subtitle_invalid`，不保存。`GET /api/subtitles/{name}` 与轨道读取接受 `net:<id>`，每条给出 `label`（中文名称）、`title`、`lang`、`source`、`external`；页面按本机语言组名：外挂为“语言 · 来源 · 文件名”，内嵌为“内嵌 · 语言”（有自己的标题时再加标题），语言用该语言自己的名称。`POST /api/subtitles/{name}`（multipart `file`、可选 `lang`）和 `DELETE /api/subtitles/{name}/{track}` 改动列表后，向正在放映该影片或该网址的房间发 `{"type": "subtitles", "file": <该房间的文件名或 net:id>}`；页面只增减字幕，不改本机当前选择，原先已打开字幕但列表为空的人显示第一条，所选那条被删时按原规则改选。内嵌字幕删除返回 403 `subtitle_embedded`；本地影片的外挂字幕只在片库“管理”打开时显示删除按钮，网络片源的外挂字幕成员直接可删。页面也为网络片源加载字幕列表。Chrome 会自动显示与浏览器语言相同的新加字幕轨，页面在 `textTracks` 的 `change` 时恢复本机选择。`tests/test_subtitle_matching.py` 经 HTTP 与 WebSocket 覆盖以上行为。
+
 
 ## 限制与剩余
 
@@ -125,5 +127,7 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 “本设备可能无法播放”是浏览器 `MediaCapabilities` 的预判，只用本机 Chrome 与合成样片验证，与 Safari、手机真机的实际播放结果是否一致尚未验收；新上传或改动的影片在首次打开片库时才探测；超过约 2 秒仍未探测完的片先不显示格式，探测完成后不主动推送，要等下一次加载片库（如片库变化、换片）才显示。只换封装入库的 4K、10bit 影片只用合成样片验证，在真实设备上的播放尚未验收。
 
 网络一边的“未匹配弹幕”标注只在房间正在放映这一条时显示（状态按当前 `net:` 编号读取）；自动匹配记为未匹配不广播，标注要等下次换片、刷新或匹配改动才出现。“本地 | 网络”切换只在 Chrome 的桌面与手机视口模拟中验证，未在 iPhone 实机上验证。介绍页的片库截图拍的是未启用外部弹幕的演示站，不含“弹幕匹配”段；`docs/showcase/library.webp`（截图导览）仍是旧版片库布局，现有拍摄脚本不覆盖它。没有清除这一条的入口，只能由房主选中新的网络片源替换。重新解析取回候选只用本地 fixture 验证，真实网站重新解析后能否按标题或顺序取回同一候选尚未验证。
+
+“字幕匹配”只有上传：OpenSubtitles 搜索下载和网站自带字幕尚未接入（#73、#74）。Big5 判断是启发式，GBK 编码的大量繁体字或生僻字文件可能被误判；UTF-16 只认带 BOM 的文件。字幕列表没有条数上限，网址字幕从不清理。字幕匹配在 S2（`scripts/external_danmaku_smoke.py` 的 `in_every_look`）中只用 Chrome 桌面与手机视口模拟验证，未在 Safari 或真机上验证。
 
 浏览器测试需要可选的 Playwright、Chrome（或已安装的 Chromium）和 ffmpeg；不纳入无浏览器依赖的 unittest 默认命令。390×844／320×568 模拟、偏好模拟及移除可选增强规则的基础 CSS 检查，不构成手机实机或实际无滤镜引擎验收。

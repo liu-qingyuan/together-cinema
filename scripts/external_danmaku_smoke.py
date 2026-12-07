@@ -31,6 +31,12 @@ offered and each shows only its own content; that a room opens on the side it sh
 device's last choice; that the network side shows the room's network source (resolved by a fixture that
 never contacts the page) with its mode, site and "unmatched" mark; and that comment matching works for
 it. With --artifacts it saves both sides of each look (8 images).
+For subtitle matching (#70) it checks in the same four looks that "subtitle matching" sits below both
+library sides (also without external danmaku), that an uploaded GBK subtitle joins the film's list
+named with its language and source and is shown, and that its delete button needs "manage"; on a
+computer in day, that another member sees a new subtitle at once and keeps their choice, and that a
+network source takes uploads that members delete directly. With --artifacts it saves the library of
+each look (4 images).
 For the player's danmaku settings (#47) it checks in the same four looks that the player
 settings menu has a "danmaku" item whose defaults keep today's look (22px, half screen, 100%,
 speed 130), that its two switches and the danmaku bar's switches follow each other, that
@@ -407,6 +413,89 @@ async def library_sides(page, look, artifacts):
     return found
 
 
+# #70: subtitle files a member uploads, GBK and plain UTF-8; each cue covers the film's first minute.
+SUBTITLE_GBK = ('1\n00:00:00,000 --> 00:01:00,000\n字幕测试\n'.encode('gbk'))
+SUBTITLE_EN = b'1\n00:00:00,000 --> 00:01:00,000\nSubtitle test\n'
+# The text of the cues the video shows now.
+SHOWN_CUES = """() => [...document.querySelector('#video').textTracks].filter(track => track.mode === 'showing')
+  .flatMap(track => [...(track.activeCues || [])].map(cue => cue.text))"""
+
+
+async def upload_subtitle(page, name, body):
+    await page.locator('#subtitleFile').set_input_files(files={'name': name, 'mimeType': 'text/plain', 'buffer': body})
+    await page.get_by_role('button', name='上传字幕', exact=True).click()
+    await expect(page.locator('#subtitleStatus')).to_have_text(f'已加入字幕列表：{name}')
+
+
+async def subtitle_matching(page, look, artifacts):
+    """#70: "subtitle matching" sits below both library sides beside "comment matching", whatever the
+    side; an uploaded GBK subtitle joins the film's list named with its language and source and is
+    shown at once. A local film's uploaded subtitle is deleted only with "manage" on. On a computer in
+    day it also checks that another member sees the new subtitle at once without losing their choice,
+    and that a network source takes uploads and lets members delete them directly."""
+    tool = page.locator('#subtitleMatch')
+    sides = page.get_by_role('tablist', name='片库来源', exact=True)
+    for side in ('网络', '本地'):
+        await sides.get_by_role('tab', name=side, exact=True).click()
+        await expect(tool.locator('summary')).to_have_text('字幕匹配')
+        await expect(tool).to_be_visible()
+    await tool.locator('summary').click()
+    await expect(page.locator('#subtitleFilm')).to_have_text('先在放映室选一部影片或网络片源。')
+    await page.locator('#library').get_by_role('button', name=re.compile('三体')).click()
+    await expect(page.locator('#subtitleFilm')).to_have_text('《三体 第1集.mp4》· 0 条字幕')
+    await upload_subtitle(page, '三体.chs.srt', SUBTITLE_GBK)
+    entry = page.locator('#subtitleList li').filter(has_text='中文 · 上传 · 三体.chs.srt')
+    await expect(entry).to_have_count(1)
+    await expect(page.locator('#subtitleFilm')).to_have_text('《三体 第1集.mp4》· 1 条字幕')
+    await page.wait_for_function(f'({SHOWN_CUES})().includes("字幕测试")')
+    chosen = await page.locator('#subtitleSelect').input_value()
+    await expect(entry.get_by_role('button')).to_have_count(0)  # "manage" is off
+    await page.locator('#manageLibrary').check()
+    await expect(entry.get_by_role('button', name='删除字幕 中文 · 上传 · 三体.chs.srt', exact=True)).to_be_visible()
+    found = {'entry': await entry.inner_text(), 'cues': await page.evaluate(SHOWN_CUES),
+             'tile': await page.evaluate("getComputedStyle(document.querySelector('.glyph-subtitle')).backgroundColor")}
+    assert found['tile'] != 'rgba(0, 0, 0, 0)', (look, found)
+    if artifacts:
+        await page.locator('#tab-library').screenshot(path=artifacts / f'{look}-subtitle-match.png', style=NAV_HIDDEN)
+
+    if look == 'desktop-day':
+        guest = await page.context.browser.new_context()
+        other = await guest.new_page()
+        await other.goto(page.url)
+        await other.wait_for_function(f'({SHOWN_CUES})().includes("字幕测试")')
+        await upload_subtitle(page, 'movie.en.srt', SUBTITLE_EN)
+        await expect(other.locator('#subtitleSelect option')).to_have_count(3)
+        await expect(other.locator('#subtitleSelect')).to_have_value(chosen)  # their choice stays
+        assert await other.evaluate(SHOWN_CUES) == ['字幕测试'], ('another member lost their subtitle choice', await other.evaluate(
+            "[...document.querySelector('#video').textTracks].map(t => [t.label, t.mode, t.activeCues && [...t.activeCues].map(c => c.text)])"))
+        found['other_member'] = await other.locator('#subtitleSelect option').all_inner_texts()
+        await entry.get_by_role('button').click()
+        await expect(other.locator('#subtitleSelect option')).to_have_count(2)  # the shown one went: the next
+        await other.wait_for_function(f'({SHOWN_CUES})().includes("Subtitle test")')
+        await guest.close()
+    # The film's list is shared by every look: leave it empty for the next one.
+    rows = page.locator('#subtitleList li')
+    while left := await rows.count():
+        await rows.first.get_by_role('button').click()
+        await expect(rows).to_have_count(left - 1)
+
+    if look == 'desktop-day':
+        await page.locator('#manageLibrary').uncheck()  # a network source's subtitles need no "manage"
+        await sides.get_by_role('tab', name='网络', exact=True).click()
+        await page.locator('#networkUrl').fill('https://video.example/subtitles')
+        await page.get_by_role('button', name='解析视频', exact=True).click()
+        await page.locator('#networkResults button').first.click()
+        await expect(page.locator('#subtitleFilm')).to_contain_text('0 条字幕')
+        await upload_subtitle(page, '狂飙.chs.srt', SUBTITLE_GBK)
+        await page.wait_for_function(f'({SHOWN_CUES})().includes("字幕测试")')
+        network_entry = page.locator('#subtitleList li').filter(has_text='中文 · 上传 · 狂飙.chs.srt')
+        await network_entry.get_by_role('button', name='删除字幕 中文 · 上传 · 狂飙.chs.srt', exact=True).click()
+        await expect(page.locator('#subtitleStatus')).to_have_text('已删除字幕：中文 · 上传 · 狂飙.chs.srt')
+        await expect(page.locator('#subtitleList li')).to_have_count(0)
+        found['network'] = 'uploaded, shown and deleted without "manage"'
+    return found
+
+
 # #47: the player menu's danmaku item; setting names and the copy of its panel.
 MENU = {'zh-CN': {'menu': '弹幕', 'labels': ['显示弹幕', '显示外部弹幕', '字号', '显示区域', '不透明度', '滚动速度'],
                   'defaults': ['中', '半屏', '100%', '中'], 'chosen': ['大', '全屏', '50%', '快'],
@@ -777,7 +866,7 @@ async def fullscreen_choice(browser, server, errors, data, artifacts):
 
     # iPhone with image (PGS) subtitles: the system player cannot draw them, so the page keeps the player.
     folder = data / 'subtitles' / FILM
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)  # subtitle_matching (#70) leaves the film an empty list
     (folder / 'tracks.json').write_text(json.dumps(
         {'tracks': [{'id': '2', 'format': 'pgs', 'label': '原简中', 'lang': 'zh', 'default': True}],
          'unsupported_count': 0}))
@@ -1002,6 +1091,9 @@ async def run(args):
                     evidence['library_sides'] = await in_every_look(
                         browser, server, errors, lambda look_page, look: library_sides(look_page, look, args.artifacts),
                         room='SIDE')
+                    evidence['subtitle_matching'] = await in_every_look(
+                        browser, server, errors, lambda look_page, look: subtitle_matching(look_page, look, args.artifacts),
+                        room='SUBM')
                     evidence['english_external_switch'] = await english_external_switch(browser, server, errors,
                                                                                         args.artifacts)
                     evidence['space_key'] = await space_key(browser, server, errors)
@@ -1123,6 +1215,7 @@ async def run(args):
                     await wait_drawn(page, '成员弹幕')
                     await expect(page.locator('#externalDanmakuToggle')).to_be_hidden()
                     await expect(page.locator('#danmakuMatch')).to_be_hidden()
+                    await expect(page.locator('#subtitleMatch')).to_be_visible()  # #70: not tied to external danmaku
                     assert not await drawn(page, '外部')
                     panel = await danmaku_menu(page)
                     await expect(panel.locator('[data-name="danmakuExternal"]')).to_have_count(0)

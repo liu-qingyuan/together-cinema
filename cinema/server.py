@@ -26,6 +26,7 @@ from .external_media import ExternalMedia
 from .network_library import NetworkLibrary, pick, shown
 from .storage import free_bytes, has_room
 from .subtitles import list_subtitles, subtitle_path, remove_subtitles
+from . import subtitles
 
 WEB_DIR = Path(__file__).resolve().parent.parent / 'web'
 RATES = (.5, .75, 1, 1.25, 1.5, 2)
@@ -228,11 +229,24 @@ def create_app(data_dir=None, password=None, secure=None):
             if room.file and external_record(room.file) == key:
                 await room.event({'type': 'external_danmaku', 'file': room.file})
 
+    def subtitle_owner(file):
+        """The owner of the subtitle list of a film or network source (see `cinema.subtitles`),
+        None if unknown: a film's name, or `page:<normalised page address>`."""
+        key = external_record(file)
+        return 'page:' + key if key and file.startswith('net:') else key
+
+    async def subtitles_changed(owner):
+        """Tell the rooms showing `owner`'s film or page that its subtitle list changed."""
+        for room in list(rooms.values()):
+            if room.file and subtitle_owner(room.file) == owner:
+                await room.event({'type': 'subtitles', 'file': room.file})
+
     external = ExternalDanmaku(os.environ.get('WATCH_DANMU_API_URL', ''), comments.path, external_changed)
     history = WatchHistory(data_dir)
     shelf = NetworkLibrary(data_dir)
     last_comment = {}
     upload_lock = asyncio.Lock()
+    subtitle_lock = asyncio.Lock()  # one writer of the subtitle lists' manifests at a time
     reserve = int(os.environ.get('RESERVE_BYTES', str(2 * 1024**3)))
     max_upload = int(os.environ.get('MAX_UPLOAD_BYTES', str(8 * 1024**3)))
     # Optional trusted same-host TLS listener. Never derive it from request headers.
@@ -469,17 +483,71 @@ def create_app(data_dir=None, password=None, secure=None):
         return web.FileResponse(p, headers={'Cache-Control': 'private, no-store',
                                             'X-Content-Type-Options': 'nosniff'})
 
-    async def subtitle_list(request):
-        name = request.match_info['name']
-        if name not in films.files():
+    def requested_owner(request):
+        owner = subtitle_owner(request.match_info['name'])
+        if owner is None:
             raise web.HTTPNotFound(text='影片不存在')
-        return web.json_response(list_subtitles(data_dir, name), headers={'Cache-Control': 'no-store'})
+        return owner
+
+    async def subtitle_list(request):
+        return web.json_response(list_subtitles(data_dir, requested_owner(request)), headers={'Cache-Control': 'no-store'})
+
+    def subtitle_refused(error, text):
+        return {'text': text, 'headers': {'X-Cinema-Error': error}}
+
+    async def subtitle_upload(request):
+        """A member's SRT / ASS / SSA / VTT file (multipart `file`, optional `lang`) joins the
+        list as UTF-8 WebVTT; refused with a reason, and nothing kept, when it cannot be read."""
+        owner = requested_owner(request)
+        kind = subtitle_refused('subtitle_type', '仅支持 SRT / ASS / SSA / VTT 字幕文件')
+        if request.content_type != 'multipart/form-data':
+            raise web.HTTPBadRequest(**kind)
+        reader = await request.multipart()
+        raw, filename, lang = None, None, ''
+        while (part := await reader.next()) is not None:
+            if part.name == 'file' and part.filename:
+                filename = part.filename
+                if (Path(filename).name != filename or len(filename) > 180 or
+                        Path(filename).suffix.lower() not in subtitles.UPLOAD_EXTENSIONS):
+                    raise web.HTTPBadRequest(**kind)
+                raw = bytearray()
+                while chunk := await part.read_chunk():
+                    raw.extend(chunk)
+                    if len(raw) > subtitles.MAX_UPLOAD:
+                        raise web.HTTPRequestEntityTooLarge(
+                            subtitles.MAX_UPLOAD, len(raw), **subtitle_refused('subtitle_too_large', '字幕文件不能超过 2 MB'))
+            elif part.name == 'lang':
+                lang = await part.text()
+        if raw is None:
+            raise web.HTTPBadRequest(**kind)
+        if lang and not re.fullmatch(r'[a-z]{2,3}', lang):
+            raise web.HTTPBadRequest(text='无效字幕语言')
+        try:
+            vtt = await asyncio.to_thread(subtitles.to_vtt, bytes(raw), filename)
+        except subtitles.Invalid as error:
+            raise web.HTTPUnprocessableEntity(**subtitle_refused(error.code, str(error)))
+        async with subtitle_lock:
+            requested_owner(request)  # a film deleted while its subtitle was converted
+            subtitles.add_track(data_dir, owner, vtt, lang or subtitles.guess_language(filename), 'upload', filename)
+        await subtitles_changed(owner)
+        return web.json_response(list_subtitles(data_dir, owner), status=201, headers={'Cache-Control': 'no-store'})
+
+    async def subtitle_delete(request):
+        """Removes an external subtitle; embedded ones stay. The page shows a local film's
+        delete buttons only while "manage" is on, as for films."""
+        owner = requested_owner(request)
+        try:
+            async with subtitle_lock:
+                subtitles.remove_track(data_dir, owner, request.match_info['track'])
+        except KeyError:
+            raise web.HTTPNotFound(text='字幕不存在或已经删除')
+        except PermissionError:
+            raise web.HTTPForbidden(**subtitle_refused('subtitle_embedded', '内嵌字幕不能删除'))
+        await subtitles_changed(owner)
+        return web.json_response(list_subtitles(data_dir, owner), headers={'Cache-Control': 'no-store'})
 
     async def subtitle_track(request):
-        name = request.match_info['name']
-        if name not in films.files():
-            raise web.HTTPNotFound()
-        path = subtitle_path(data_dir, name, request.match_info['track'])
+        path = subtitle_path(data_dir, requested_owner(request), request.match_info['track'])
         if path is None or path.suffix != '.' + request.match_info['extension']:
             raise web.HTTPNotFound()
         content_type = 'application/octet-stream' if path.suffix == '.sup' else 'text/vtt; charset=utf-8'
@@ -869,6 +937,8 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/api/library', library)
     app.router.add_get('/api/subtitles/{name}', subtitle_list)
     app.router.add_get('/api/subtitles/{name}/{track}.{extension}', subtitle_track)
+    app.router.add_post('/api/subtitles/{name}', subtitle_upload)
+    app.router.add_delete('/api/subtitles/{name}/{track}', subtitle_delete)
     app.router.add_get('/api/danmaku/{name}', danmaku_history)
     app.router.add_get('/api/external-danmaku/{name}', external_danmaku)
     app.router.add_get('/api/external-danmaku/{name}/matches', external_matches)
