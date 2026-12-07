@@ -48,7 +48,7 @@
     "cinema/network_library.py",
     "tests/test_network_library.py"
   ],
-  "fingerprint": "sha256:d98f49bc7adfb43d7626b2c6bdd253ef3aa713b8a7bb5b0ecea324effdd16e69"
+  "fingerprint": "sha256:b631173ad1cd903f61496229bd3f68fe0017d6b3b0b589a22c34fa50e7e79b0a"
 }
 ---
 

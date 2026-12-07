@@ -677,8 +677,8 @@ def create_app(data_dir=None, password=None, secure=None):
                             showing = [r for r in list(rooms.values()) if r.file and r.file.startswith('net:')
                                        and r.file[4:] in network.sources and member_danmaku(r.file, r.code)[0] == key
                                        ] if name.startswith('net:') else [room]
-                            for shown in showing:
-                                await shown.event(dict(type='danmaku', file=shown.file, comment=comment, sender=peer))
+                            for viewing in showing:
+                                await viewing.event(dict(type='danmaku', file=viewing.file, comment=comment, sender=peer))
                         except ValueError as error:
                             await ws.send_json({'type': 'error', 'code': 'danmaku_invalid', 'error': str(error)})
                     elif data.get('type') == 'chat':
