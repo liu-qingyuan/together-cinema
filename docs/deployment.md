@@ -37,6 +37,21 @@ Linux须允许Docker内非特权用户命名空间；我们不关闭Chromium沙�
 - **资源占用**：空闲约40MiB。腾讯视频单集有约5万条弹幕，取一集的峰值约300MiB。因此容器内存上限是384MiB，`memswap_limit` 取相同值，不靠swap撑住；watch 取弹幕的请求全局串行。1GB内存的主机启用前，要先核算各容器内存上限的总和。
 - **停用**：从 `COMPOSE_PROFILES` 中删除 `danmaku`，清空 `WATCH_DANMU_API_URL`，然后执行 `docker compose --profile danmaku stop danmu`，再运行 `./install.sh`。
 
+## 可选字幕搜索（OpenSubtitles.com）
+
+“字幕匹配”可以搜索并下载 OpenSubtitles.com 的字幕。需要在 [consumers](https://www.opensubtitles.com/consumers) 申请 API key，并注册一个免费账号，然后在 `.env` 中填写：
+
+```dotenv
+OPENSUBTITLES_API_KEY=...
+OPENSUBTITLES_USERNAME=...
+OPENSUBTITLES_PASSWORD=...
+```
+
+三项都填好后运行 `./install.sh` 生效；任何一项为空时只隐藏搜索，上传字幕照常可用，也不会向 OpenSubtitles 发请求。
+
+- **发送的数据**：搜索时，本地影片发送文件哈希（文件大小加首尾各 64 KiB 计算）和清洗后的片名，网络片源发送整理后的网页标题；请求带 `User-Agent: TogetherCinema v1`。成员点选结果后才登录账号并下载。
+- **额度**：每次下载占用账号当天的一次额度，以 OpenSubtitles 返回的剩余次数为准，界面会显示。同一条结果已在字幕列表中时不再下载。额度用完时界面提示改用上传。
+
 ## 语音（外部TURN）
 
 语音采用WebRTC，公网麦克风需要HTTPS。填写：

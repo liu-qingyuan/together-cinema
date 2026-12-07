@@ -19,7 +19,9 @@ from .parallel_upload import ParallelUploads
 from . import playback_policy
 from .conversion import CONVERSION_EXTENSIONS, PENDING, enqueue, list_jobs
 from .danmaku import DanmakuStore
-from .external_danmaku import Expired, ExternalDanmaku, Unavailable, page_key, page_keyword, platform, search_keyword
+from .external_danmaku import (Expired, ExternalDanmaku, Unavailable, match_name, page_key, page_keyword, platform,
+                               search_keyword)
+from . import opensubtitles
 from .watch_history import WatchHistory, film_title
 from .covers import SharedCovers
 from .library import EXTENSIONS, Library
@@ -243,6 +245,10 @@ def create_app(data_dir=None, password=None, secure=None):
                 await room.event({'type': 'subtitles', 'file': room.file})
 
     external = ExternalDanmaku(os.environ.get('WATCH_DANMU_API_URL', ''), comments.path, external_changed)
+    subtitle_service = opensubtitles.OpenSubtitles(
+        os.environ.get('OPENSUBTITLES_API_KEY'), os.environ.get('OPENSUBTITLES_USERNAME'),
+        os.environ.get('OPENSUBTITLES_PASSWORD'), os.environ.get('OPENSUBTITLES_API_URL'))
+    download_lock = asyncio.Lock()  # one OpenSubtitles download at a time, so none is paid for twice
     history = WatchHistory(data_dir)
     shelf = NetworkLibrary(data_dir)
     last_comment = {}
@@ -546,6 +552,93 @@ def create_app(data_dir=None, password=None, secure=None):
             raise web.HTTPForbidden(**subtitle_refused('subtitle_embedded', '内嵌字幕不能删除'))
         await subtitles_changed(owner)
         return web.json_response(list_subtitles(data_dir, owner), headers={'Cache-Control': 'no-store'})
+
+    def opensubtitles_owner(request):
+        if not subtitle_service.enabled:
+            raise web.HTTPNotFound(text='未配置 OpenSubtitles', headers={'X-Cinema-Error': 'opensubtitles_disabled'})
+        return request.match_info['name'], requested_owner(request)
+
+    def opensubtitles_keyword(file):
+        """The search prefill: a film's name as external danmaku matches it, a page's tidied title."""
+        title = film_title(file, network)
+        return page_keyword(title) if file.startswith('net:') else match_name(file)[0]
+
+    def opensubtitles_refused(error):
+        """Nothing was kept; the page shows the reason (the service's own words, untranslated)."""
+        if isinstance(error, opensubtitles.QuotaExhausted):
+            return web.HTTPTooManyRequests(**subtitle_refused('opensubtitles_quota', '今日额度已用完，可以改用上传字幕'))
+        code = 'opensubtitles_auth' if isinstance(error, opensubtitles.AuthFailed) else 'opensubtitles_unavailable'
+        return web.HTTPBadGateway(**subtitle_refused(code, str(error)[:300]))
+
+    async def opensubtitles_state(request):
+        if not subtitle_service.enabled:
+            return private_json({'enabled': False})
+        file, _ = opensubtitles_owner(request)
+        return private_json({'enabled': True, 'keyword': opensubtitles_keyword(file),
+                             'languages': opensubtitles.DEFAULT_LANGUAGES})
+
+    async def opensubtitles_quota(request):
+        opensubtitles_owner(request)
+        try:
+            return private_json({'remaining': await subtitle_service.quota()})
+        except opensubtitles.Unavailable as error:
+            raise opensubtitles_refused(error)
+
+    async def opensubtitles_search(request):
+        """Results for the keyword in the languages; a local film searched by its prefilled name is
+        first looked up by its file hash, and by name only when the hash finds nothing."""
+        file, owner = opensubtitles_owner(request)
+        keyword = request.query.get('keyword', '').strip()
+        if not 1 <= len(keyword) <= 100:
+            raise web.HTTPBadRequest(text='关键词为 1～100 字')
+        try:
+            languages = opensubtitles.languages(request.query.get('languages', opensubtitles.DEFAULT_LANGUAGES))
+        except ValueError:
+            raise web.HTTPBadRequest(text='无效字幕语言')
+        path = None if file.startswith('net:') else films.files().get(file)
+        found, by = [], 'query'
+        try:
+            if path and keyword == opensubtitles_keyword(file):
+                film_hash = await asyncio.to_thread(opensubtitles.moviehash, path)
+                if film_hash:
+                    found, by = await subtitle_service.search(languages, moviehash=film_hash), 'hash'
+            if not found:
+                found, by = await subtitle_service.search(languages, query=keyword), 'query'
+        except opensubtitles.Unavailable as error:
+            raise opensubtitles_refused(error)
+        kept = subtitles.downloaded(data_dir, owner)
+        return private_json({'by': by, 'results': [{**row, 'lang': opensubtitles.track_language(row['language']),
+                                                    'downloaded': row['file_id'] in kept} for row in found]})
+
+    async def opensubtitles_download(request):
+        """A chosen result joins the list as `<language> · OpenSubtitles · <release>`. A result the
+        list already holds is not downloaded again; a failure keeps nothing."""
+        _, owner = opensubtitles_owner(request)
+        try:
+            body = await request.clone(client_max_size=4096).json()
+            file_id, lang, release = body['file_id'], opensubtitles.track_language(body['language']), body['release']
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise web.HTTPBadRequest(text='字幕信息无效')
+        if (isinstance(file_id, bool) or not isinstance(file_id, int) or not 0 < file_id < 2**53 or
+                not re.fullmatch(r'[a-z]{2,3}', lang) or not isinstance(release, str) or not 1 <= len(release) <= 200):
+            raise web.HTTPBadRequest(text='字幕信息无效')
+        async with download_lock:
+            if file_id in subtitles.downloaded(data_dir, owner):
+                return private_json({**list_subtitles(data_dir, owner), 'reused': True})
+            try:
+                raw, remaining = await subtitle_service.download(file_id)
+            except opensubtitles.Unavailable as error:
+                raise opensubtitles_refused(error)
+            try:
+                vtt = await asyncio.to_thread(subtitles.to_vtt, raw, 'opensubtitles.srt')
+            except subtitles.Invalid as error:
+                raise web.HTTPUnprocessableEntity(**subtitle_refused(error.code, str(error)))
+            async with subtitle_lock:
+                requested_owner(request)  # a film deleted while its subtitle was downloaded
+                subtitles.add_track(data_dir, owner, vtt, lang, 'opensubtitles', release, file_id=file_id)
+        await subtitles_changed(owner)
+        return web.json_response({**list_subtitles(data_dir, owner), 'reused': False, 'remaining': remaining},
+                                 status=201, headers={'Cache-Control': 'private, no-store'})
 
     async def subtitle_track(request):
         path = subtitle_path(data_dir, requested_owner(request), request.match_info['track'])
@@ -918,6 +1011,7 @@ def create_app(data_dir=None, password=None, secure=None):
     app.cleanup_ctx.append(films.lifecycle)
     app.cleanup_ctx.append(network_lifecycle)
     app.cleanup_ctx.append(external.lifecycle)
+    app.cleanup_ctx.append(subtitle_service.lifecycle)
     app.cleanup_ctx.append(boost_watchdog)
     app.router.add_get('/', index)
     app.router.add_get('/help/{name}', guide)
@@ -946,6 +1040,10 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/api/subtitles/{name}/{track}.{extension}', subtitle_track)
     app.router.add_post('/api/subtitles/{name}', subtitle_upload)
     app.router.add_delete('/api/subtitles/{name}/{track}', subtitle_delete)
+    app.router.add_get('/api/subtitles/{name}/opensubtitles', opensubtitles_state)
+    app.router.add_get('/api/subtitles/{name}/opensubtitles/quota', opensubtitles_quota)
+    app.router.add_get('/api/subtitles/{name}/opensubtitles/search', opensubtitles_search)
+    app.router.add_post('/api/subtitles/{name}/opensubtitles', opensubtitles_download)
     app.router.add_get('/api/danmaku/{name}', danmaku_history)
     app.router.add_get('/api/external-danmaku/{name}', external_danmaku)
     app.router.add_get('/api/external-danmaku/{name}/matches', external_matches)

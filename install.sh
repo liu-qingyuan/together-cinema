@@ -14,6 +14,8 @@ Usage: ./install.sh [--network] [--danmaku] [--domain HOST] [--port PORT] [--che
   --help          Show this help without Docker or filesystem changes
 Secrets are generated once in .env (mode600); media lives in a named Docker volume.
 No sudo, automatic backups, remote shell download, or global prune is performed.
+Optional OpenSubtitles search: fill OPENSUBTITLES_API_KEY, OPENSUBTITLES_USERNAME and
+OPENSUBTITLES_PASSWORD in .env (see .env.example), then rerun ./install.sh.
 HELP
 }
 fail() { printf '%s\n' "Error: $*" >&2; exit 1; }
@@ -73,6 +75,9 @@ COMPOSE_PROFILES=
 RESERVE_BYTES=2147483648
 WATCH_TURN_URLS=
 WATCH_TURN_SECRET=
+OPENSUBTITLES_API_KEY=
+OPENSUBTITLES_USERNAME=
+OPENSUBTITLES_PASSWORD=
 ENV
   mv ".env.tmp.$$" .env
  fi
