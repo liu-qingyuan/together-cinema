@@ -5,6 +5,7 @@ import ctypes
 from urllib.parse import urlsplit,parse_qs
 from aiohttp import web
 from .external_media import public_url
+from .site_subtitles import choose as choose_subtitles
 MAX_OUTPUT=4*1024*1024
 class Extractor:
  def __init__(self,command=None,timeout=35,temp_root='/tmp'):
@@ -87,6 +88,9 @@ class Extractor:
    heights.add(height)
    if len(choices)>=5:break
   if not choices:raise RuntimeError('未找到本版本支持的H.264/AAC网络片源；没有下载或转码视频')
+  tracks=choose_subtitles(data)
+  if tracks:
+   for choice in choices:choice['subtitles']=tracks
   return choices
 
 def create_app(engine=None,token=None):

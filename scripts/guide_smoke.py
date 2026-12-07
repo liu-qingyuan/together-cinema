@@ -3,6 +3,7 @@
 Uses Chrome/Playwright and ffmpeg, temporary generated clips and a controlled
 non-YouTube origin. Only transport to https://media.example is mapped to a local
 HTTP fixture; production discovery, selection, relay and room code run unchanged.
+The extractor's answer for a YouTube-style page is a fixture of yt-dlp's JSON.
 This does not verify public DNS/TLS, real providers, production or mobile devices.
 """
 import argparse
@@ -20,7 +21,10 @@ from playwright.async_api import async_playwright, expect
 from yarl import URL
 
 from cinema.external_media import ExternalMedia, public_url
+from cinema.extractor import Extractor
 from cinema.server import create_app
+
+SITE_PAGE = 'https://www.youtube.com/watch?v=GuideSmoke1'
 
 
 OBSERVE = """(() => {
@@ -80,11 +84,26 @@ async def run(args):
         async def no_candidates(request):
             return web.json_response({'choices': []})
 
+        async def site_resolve(request):
+            """The extractor's answer for SITE_PAGE: yt-dlp's JSON as `Extractor.candidates` reads it."""
+            return web.json_response({'choices': Extractor.candidates({
+                'title': 'Site subtitle fixture', 'formats': [
+                    {'url': 'https://media.example/two.mp4', 'protocol': 'https', 'vcodec': 'avc1.42C01E',
+                     'acodec': 'mp4a.40.2', 'height': 180, 'width': 320}],
+                'subtitles': {'en': [{'ext': 'vtt', 'url': 'https://media.example/site.en.vtt'}]},
+                'automatic_captions': {'fr': [{'ext': 'vtt', 'url': 'https://media.example/auto.fr.vtt'}]}})})
+
+        async def site_subtitle(request):
+            origin_reads.append(request.path)
+            return web.Response(text='WEBVTT\n\n00:00:01.000 --> 00:00:30.000\nHello from the site\n', content_type='text/vtt')
+
         origin_app = web.Application()
         origin_app.router.add_get('/clips', origin_page)
         origin_app.router.add_get('/{name:one.mp4|two.mp4}', origin_media)
         origin_app.router.add_get('/empty', empty_page)
         origin_app.router.add_post('/resolve-page', no_candidates)
+        origin_app.router.add_post('/resolve', site_resolve)
+        origin_app.router.add_get('/{name:site.en.vtt|auto.fr.vtt}', site_subtitle)
         async with TestServer(origin_app, host='127.0.0.1') as origin:
             class FixtureTransport(ExternalMedia):
                 async def request(self, url, method='GET', headers=None):
@@ -259,6 +278,19 @@ async def run(args):
                     for reads in browser_reads:
                         assert any('/api/network/' in url and '/play' in url for url in reads), reads
                         assert not any('media.example' in url for url in reads), reads
+                    # A page the extractor resolves brings its human-made subtitles, never automatic ones (#74).
+                    media.extractor_url = str(origin.make_url('')).rstrip('/')
+                    await host.get_by_role('textbox', name='Video webpage or HTTPS media URL', exact=True).fill(SITE_PAGE)
+                    await host.get_by_role('button', name='Find videos', exact=True).click()
+                    await expect(host.locator('#networkResults button')).to_have_count(1)
+                    await host.locator('#networkResults button').first.click()
+                    for page, name in zip(pages, ['Website · English', '网站 · English']):
+                        await expect(page.locator('#title')).to_contain_text('Site subtitle fixture')
+                        await expect(page.locator('#subtitleSelect option', has_text=name)).to_have_count(1)
+                        assert await page.locator('#subtitleSelect option').count() == 2  # off + the site track
+                        cue = await page.evaluate("async()=>(await fetch(document.querySelector('#video track[data-id]').src)).text()")
+                        assert 'Hello from the site' in cue, cue
+                    assert '/site.en.vtt' in origin_reads and '/auto.fr.vtt' not in origin_reads, origin_reads
                     assert not errors, errors
                     result = {'fixture': 'owned generated red/440Hz and blue/660Hz H.264/AAC clips, non-YouTube two-video page',
                               'transport': 'only media.example mapped to local HTTP fixture; public URL policy retained',
@@ -273,6 +305,7 @@ async def run(args):
                               'quota_expired_http_errors_keep_current_selection': 'passed',
                               'network_library_entry_after_reload_plays_again': 'passed',
                               'network_library_replay_relay_drift_seconds': replay_drift,
+                              'site_subtitles_listed_automatic_captions_skipped': 'passed',
                               'browser_errors': errors,
                               'not_verified': ['public origin DNS/TLS', 'real third-party providers', 'production', 'real mobile devices', 'mid-stream quota exhaustion']}
                     print(json.dumps(result, ensure_ascii=False, indent=2))

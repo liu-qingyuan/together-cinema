@@ -46,9 +46,11 @@
     "tests/test_mkv.py",
     "tests/test_server.py",
     "cinema/network_library.py",
-    "tests/test_network_library.py"
+    "tests/test_network_library.py",
+    "cinema/site_subtitles.py",
+    "tests/test_site_subtitles.py"
   ],
-  "fingerprint": "sha256:a9eccd04b0681fa63ed303678fc11991bbf0b5cce0188e718d0bd323c2b1c0ca"
+  "fingerprint": "sha256:1d1f320febf5ff5c94d777bef8e738aa5857a2f48852f43f16f5f8b3ec6155cb"
 }
 ---
 
@@ -113,6 +115,8 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 片库“本地 | 网络”下方、“弹幕匹配”之后是“字幕匹配”（English: Subtitle matching），不依赖外部弹幕是否开启，作用于房间正在放映的影片或网络片源：列出它的共享字幕列表，成员可上传 `.srt`／`.ass`／`.ssa`／`.vtt`（单个 ≤2 MB，语言默认按文件名识别，也可选中文／English／日本語／한국어）。选文件用页面自己的“选择文件”按钮（English: Choose file），旁边显示所选文件名或“未选择文件”，不显示浏览器原生文案；原生文件框透明地盖在这一行上，点击、键盘和表单必填检查仍由它处理。字幕存储与接口在 `cinema/subtitles.py`：拥有者是片库文件名（`data/subtitles/<影片名>/`，删除影片时一起删除）或网络片源的 `page:<规范化网页地址>`（`data/page-subtitles/<sha256(地址)>/`，同一网址的不同 `net:` 编号共用，长期保留）；`tracks.json` 每条可带 `source`（`embedded`／`site`／`upload`／`opensubtitles`，缺省为 `embedded`），`add_track(data_dir, owner, vtt, lang, source, title)` 是外挂和网站字幕的唯一写入口。上传按 UTF-8（含 BOM）、UTF-16（带 BOM）、GB18030、Big5 依次解码（GB18030 读出的非 ASCII 字符超过一成不在 GB2312 常用字内时改用 Big5），再由 ffmpeg 转成 UTF-8 WebVTT，ASS／SSA 样式丢失；格式不对、超限、编码无法识别或没有字幕内容时分别返回 400／413／422 和 `subtitle_type`、`subtitle_too_large`、`subtitle_encoding`、`subtitle_invalid`，不保存。`GET /api/subtitles/{name}` 与轨道读取接受 `net:<id>`，每条给出 `label`（中文名称）、`title`、`lang`、`source`、`external`；页面按本机语言组名：外挂为“语言 · 来源 · 文件名”，内嵌为“内嵌 · 语言”（有自己的标题时再加标题），语言用该语言自己的名称。`POST /api/subtitles/{name}`（multipart `file`、可选 `lang`）和 `DELETE /api/subtitles/{name}/{track}` 改动列表后，向正在放映该影片或该网址的房间发 `{"type": "subtitles", "file": <该房间的文件名或 net:id>}`；页面只增减字幕，不改本机当前选择，原先已打开字幕但列表为空的人显示第一条，所选那条被删时按原规则改选。内嵌字幕删除返回 403 `subtitle_embedded`；本地影片的外挂字幕只在片库“管理”打开时显示删除按钮，网络片源的外挂字幕成员直接可删。页面也为网络片源加载字幕列表。Chrome 会自动显示与浏览器语言相同的新加字幕轨，页面在 `textTracks` 的 `change` 时恢复本机选择。`tests/test_subtitle_matching.py` 经 HTTP 与 WebSocket 覆盖以上行为。
 
+网站自带字幕（`cinema/site_subtitles.py`）：解析器（`cinema/extractor.py`）从 yt-dlp 的 `subtitles`（人工字幕，从不读 `automatic_captions`，跳过 `live_chat`）为每个语言键选一种可转换格式（依次 vtt、srt、ass、ssa，只要 HTTPS 地址），最多 8 条、中文和英文排前，随每个候选的 `subtitles` 返回。服务器解析网址（含网络片库“播放”的重新解析）后在后台下载：经 `ExternalMedia.subtitle_file` 走公网地址过滤与同一出站会话（≤2 MB），按上传的路径转成 WebVTT，以 `source='site'` 写入该网址的 `page:` 字幕列表，完成后发 `subtitles` 事件。语言取语言键的主标签（`zh-Hans`→`zh`），与主标签不同的完整键作为标题，故名称为“网站 · English”或“网站 · 中文 · zh-Hans”；网站字幕和内嵌一样不能删除。去重按网址：列表里已有网站字幕时不再下载，同一网址的解析任务同时只有一个。单条下载或转换失败只跳过该条；没有人工字幕时不下载、不建目录。`tests/test_site_subtitles.py` 用 yt-dlp JSON fixture 覆盖以上行为，`scripts/guide_smoke.py` 在浏览器里验证列表显示与字幕内容。
+
 
 ## 限制与剩余
 
@@ -128,6 +132,6 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 网络一边的“未匹配弹幕”标注只在房间正在放映这一条时显示（状态按当前 `net:` 编号读取）；自动匹配记为未匹配不广播，标注要等下次换片、刷新或匹配改动才出现。“本地 | 网络”切换只在 Chrome 的桌面与手机视口模拟中验证，未在 iPhone 实机上验证。介绍页的片库截图拍的是未启用外部弹幕的演示站，不含“弹幕匹配”段；`docs/showcase/library.webp`（截图导览）仍是旧版片库布局，现有拍摄脚本不覆盖它。没有清除这一条的入口，只能由房主选中新的网络片源替换。重新解析取回候选只用本地 fixture 验证，真实网站重新解析后能否按标题或顺序取回同一候选尚未验证。
 
-“字幕匹配”只有上传：OpenSubtitles 搜索下载和网站自带字幕尚未接入（#73、#74）。Big5 判断是启发式，GBK 编码的大量繁体字或生僻字文件可能被误判；UTF-16 只认带 BOM 的文件。字幕列表没有条数上限，网址字幕从不清理。字幕匹配在 S2（`scripts/external_danmaku_smoke.py` 的 `in_every_look`）中只用 Chrome 桌面与手机视口模拟验证，未在 Safari 或真机上验证。
+“字幕匹配”只有上传：OpenSubtitles 搜索下载尚未接入（#73）。网站自带字幕只经 yt-dlp 解析的网址（当前为 YouTube）取得，只用 fixture 验证，未对真实网站验证；网站后来新增或改动的字幕不会再取，解析器镜像需随版本重建。Big5 判断是启发式，GBK 编码的大量繁体字或生僻字文件可能被误判；UTF-16 只认带 BOM 的文件。字幕列表没有条数上限，网址字幕从不清理。字幕匹配在 S2（`scripts/external_danmaku_smoke.py` 的 `in_every_look`）中只用 Chrome 桌面与手机视口模拟验证，未在 Safari 或真机上验证。
 
 浏览器测试需要可选的 Playwright、Chrome（或已安装的 Chromium）和 ffmpeg；不纳入无浏览器依赖的 unittest 默认命令。390×844／320×568 模拟、偏好模拟及移除可选增强规则的基础 CSS 检查，不构成手机实机或实际无滤镜引擎验收。
