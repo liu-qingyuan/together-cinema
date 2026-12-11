@@ -27,6 +27,22 @@ def check_opening_film(browser, base):
     page.close()
     print('opening film: loads in its chapter, unloaded after leaving; only the room player holds a media source')
 
+QUARK_UA = ('Mozilla/5.0 (Linux; U; Android 14; zh-CN; V2309A Build/UP1A.231005.007) AppleWebKit/537.36 '
+            '(KHTML, like Gecko) Version/4.0 Chrome/123.0.6312.80 Quark/7.4.0.660 Mobile Safari/537.36')
+
+def check_takeover_browser(browser, base):
+    """Browsers known to take over page videos never get the opening clip."""
+    context = browser.new_context(user_agent=QUARK_UA, viewport={'width':390,'height':844})
+    page = context.new_page()
+    page.goto(base + '/?room=QK' + uuid.uuid4().hex[:6].upper())
+    page.wait_for_selector('[data-scene-choice=anime][aria-pressed=true]')
+    page.locator('#roomOpening').evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+    page.wait_for_timeout(1500)
+    expect(page.locator('body')).to_have_attribute('data-room-motion','')
+    assert page.evaluate(f"!{FILM}.hasAttribute('src') && {FILM}.networkState===HTMLMediaElement.NETWORK_EMPTY")
+    context.close()
+    print('takeover browser (Quark UA): opening clip never loaded, other motion kept')
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=18880)
@@ -37,6 +53,7 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
         check_opening_film(browser, f'http://127.0.0.1:{args.port}')
+        check_takeover_browser(browser, f'http://127.0.0.1:{args.port}')
         for size in [(1360,870), (390,844)]:
             context = browser.new_context(locale='zh-CN', viewport=dict(zip(('width','height'),size)))
             page = context.new_page()
