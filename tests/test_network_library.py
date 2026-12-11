@@ -173,5 +173,28 @@ class NetworkLibraryTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(b'sig=', saved)
 
 
+    async def test_empty_room_keeps_its_source_within_grace_then_releases_it(self):
+        """B: an emptied room keeps its selected source and selection for `RECONNECT_GRACE`
+        seconds (shortened here); afterwards both go as before. Unselected candidates keep
+        their own 120-second rule."""
+        with mock.patch('cinema.server.RECONNECT_GRACE', .8, create=True):
+            host, _ = await self.join('ROOMA')
+            files = await self.resolve(PAGE)
+            await self.select(host, files[1])
+            await asyncio.sleep(.5)  # several sweeps of the 0.2-second watchdog see it shown
+            await host.close()
+            await asyncio.sleep(.5)
+            self.assertIn(files[1][4:], self.network.sources)
+            back, _ = await self.join('ROOMA')
+            self.assertEqual((await self.event(back, 'state'))['file'], files[1])
+            await back.close()
+            async with asyncio.timeout(3):
+                while files[1][4:] in self.network.sources:
+                    await asyncio.sleep(.1)
+            self.assertIn(files[0][4:], self.network.sources)  # never selected: 120-second rule
+            late, _ = await self.join('ROOMA')
+            self.assertIsNone((await self.event(late, 'state'))['file'])
+            self.assertEqual((await self.shelf('ROOMA'))['title'], '网页视频 2')
+
 if __name__ == '__main__':
     unittest.main()

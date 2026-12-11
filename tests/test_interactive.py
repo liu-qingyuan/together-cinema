@@ -57,7 +57,9 @@ class InteractiveWebSocketTests(unittest.IsolatedAsyncioTestCase):
   await b.send_json({'type':'boost','file':'clip.mp4','active':True});await b.send_json({'type':'ping'});self.assertEqual((await b.receive_json())['playback_rate'],1)
   await a.send_json({'type':'boost','file':'clip.mp4','active':True});self.assertEqual((await a.receive_json())['playback_rate'],2);self.assertEqual((await b.receive_json())['playback_rate'],2)
   await a.send_json({'type':'boost','file':'clip.mp4','active':False});self.assertEqual((await a.receive_json())['playback_rate'],1);self.assertEqual((await b.receive_json())['playback_rate'],1)
-  await a.send_json({'type':'boost','file':'clip.mp4','active':True});await a.receive_json();await b.receive_json();await a.close();handoff=await b.receive_json();self.assertEqual(handoff['host'],hb['id']);self.assertEqual(handoff['playback_rate'],1);await b.close()
+  await a.send_json({'type':'boost','file':'clip.mp4','active':True});await a.receive_json();await b.receive_json()
+  with patch('cinema.server.RECONNECT_GRACE',.3):await a.close();away=await b.receive_json()
+  self.assertIsNone(away['host']);self.assertEqual(away['playback_rate'],1);handoff=await b.receive_json(timeout=2);self.assertEqual(handoff['host'],hb['id']);self.assertEqual(handoff['playback_rate'],1);await b.close()
  async def test_watchdog_restores_both_even_if_snapshot_already_expired(self):
   import asyncio
   a,b,_,_=await self.peers();await self.control(a,b);await a.send_json({'type':'boost','file':'clip.mp4','active':True});await a.receive_json();await b.receive_json()

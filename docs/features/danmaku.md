@@ -4,7 +4,7 @@
     "cinema/danmaku.py",
     "tests/test_interactive.py"
   ],
-  "fingerprint": "sha256:7a729a88c5f76ec4e6ddfecda94f9a20cd1af0519fe8e02daabb2b52517172ca"
+  "fingerprint": "sha256:effea06faaf2fa1a0fb1c6dd8f5705c412aa1fa7666f916dc5efdeaf95c5745a"
 }
 ---
 

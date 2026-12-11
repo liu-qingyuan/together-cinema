@@ -136,8 +136,11 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         await a.send_json({'type':'control','file':'clip.mp4','position':17,'paused':True})
         self.assertEqual((await a.receive_json())['position'],17)
         self.assertEqual((await b.receive_json())['position'],17)
-        await a.close()
-        self.assertEqual((await b.receive_json())['host'],hello['id'])
+        with patch('cinema.server.RECONNECT_GRACE',.3):  # the host's grace, shortened
+            await a.close()
+            away=await b.receive_json()
+        self.assertIsNone(away['host']);self.assertEqual(away['host_away'],'朋友')
+        self.assertEqual((await b.receive_json(timeout=2))['host'],hello['id'])
         self.assertNotEqual(first,hello['id']);await b.close()
 
 
