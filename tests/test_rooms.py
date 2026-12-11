@@ -89,3 +89,46 @@ class SignalFilter(unittest.TestCase):
               {'candidate':{'candidate':'c','sdpMLineIndex':11}},{'candidate':{'candidate':'c','sdpMid':'m'*65}},{'candidate':{'candidate':'c'*3001}},
               {'candidate':{'candidate':'c','usernameFragment':'u'*257}},{'candidate':{'candidate':'c'},'pad':'x'*12000}]:
    self.assertIsNone(clean_signal(bad),bad)
+
+
+class HostReconnectGrace(unittest.IsolatedAsyncioTestCase):
+ """A host who drops keeps the role for `RECONNECT_GRACE` seconds, recognised by nickname;
+ the grace is shortened here, never waited for in full."""
+ async def asyncSetUp(self):
+  from unittest.mock import patch
+  grace=patch('cinema.server.RECONNECT_GRACE',.6,create=True);grace.start();self.addCleanup(grace.stop)
+  tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+  self.client=TestClient(TestServer(create_app(Path(tmp.name),'fixture-pass-123',secure=False)));await self.client.start_server();self.addAsyncCleanup(self.client.close)
+  await self.client.post('/api/login',json={'room':'GR'})
+ async def join(self,name):
+  ws=await self.client.ws_connect('/ws?room=GR&name='+name);self.addAsyncCleanup(ws.close)
+  hello=await ws.receive_json(timeout=2);state=await ws.receive_json(timeout=2);return ws,hello['id'],state
+ async def state(self,ws,check,timeout=3):
+  import asyncio
+  async with asyncio.timeout(timeout):
+   while True:
+    row=await ws.receive_json()
+    if row['type']=='state' and check(row):return row
+ async def test_host_back_within_grace_is_host_again_and_others_see_the_absence(self):
+  host,_,_=await self.join('Alice');guest,_,_=await self.join('Bob')
+  await host.close()
+  away=await self.state(guest,lambda s:s['online']==1)
+  self.assertIsNone(away['host']);self.assertEqual(away['host_away'],'Alice')
+  other,other_id,_=await self.join('Carol')  # someone else arriving meanwhile does not take over
+  back,back_id,state=await self.join('Alice')
+  self.assertEqual(state['host'],back_id);self.assertIsNone(state['host_away'])
+  self.assertNotEqual(state['host'],other_id)
+ async def test_host_not_back_within_grace_passes_to_a_member(self):
+  host,_,_=await self.join('Alice');guest,guest_id,_=await self.join('Bob')
+  await host.close()
+  handed=await self.state(guest,lambda s:s['host'] is not None)
+  self.assertEqual(handed['host'],guest_id);self.assertIsNone(handed['host_away'])
+  back,back_id,state=await self.join('Alice')
+  self.assertEqual(state['host'],guest_id)
+ async def test_claim_during_grace_takes_over(self):
+  host,_,_=await self.join('Alice');guest,guest_id,_=await self.join('Bob')
+  await host.close();await self.state(guest,lambda s:s['online']==1)
+  await guest.send_json({'type':'claim'})
+  claimed=await self.state(guest,lambda s:s['host']==guest_id);self.assertIsNone(claimed['host_away'])
+  back,back_id,state=await self.join('Alice')
+  self.assertEqual(state['host'],guest_id)

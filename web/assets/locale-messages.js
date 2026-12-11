@@ -97,6 +97,7 @@ globalThis.CinemaMessages = {
   "room.onlineGuest": {"zh-CN":"{count} 人在线 · 同步中","en":"{count} online · Following"},
   "room.hostHint": {"zh-CN":"你是房主 · 控制同步进度","en":"You are the host · Playback control"},
   "room.guestHint": {"zh-CN":"同步观看 · 房主控制进度","en":"Watching together · Host controls playback"},
+  "room.hostAway": {"zh-CN":"房主 {name} 暂时离开 · 60 秒内回来仍是房主","en":"Host {name} stepped away · Still host if back within 60 s"},
   "room.you": {"zh-CN":"{name}（你）","en":"{name} (you)"},
   "room.host": {"zh-CN":"房主","en":"Host"},
   "room.guest": {"zh-CN":"一起看","en":"Watching together"},

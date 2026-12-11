@@ -169,5 +169,43 @@ class NetworkExternalDanmakuTests(unittest.IsolatedAsyncioTestCase):
         await self.external('net:unknown', status=404)
 
 
+    async def test_after_a_watch_restart_members_read_the_match_and_a_stale_id_is_refused_cleanly(self):
+        """A watch restart forgets every `net:` ID. The room's network library entry, played
+        again, gets a new ID whose page keeps its match, so a member joining afterwards reads the
+        external comments; the old ID is refused (404 or a danmaku error), never a server error."""
+        page = 'https://www.bhtv-fixture.com/vodplay/363-1-1.html'
+        self.danmu.matches = {'三体 S01E01': match('三体', QQ)}
+        self.danmu.comments = {QQ: [comment(1, 1, 16777215, '重启后')]}
+        old = await self.resolve(page, '三体 第1集 · 片源1')
+        host = await self.watching('ROOMA', old)
+        self.assertEqual(await self.settled(page), ['matched'])
+        await host.close()
+        await self.client.close()
+        self.network = FixtureMedia()
+        self.network.count = 100  # real IDs are random: never the old one again
+        self.network.titles[page] = '三体 第1集 · 片源1'
+        with mock.patch.dict(os.environ, {'WATCH_DANMU_API_URL': self.danmu.base_url(self.danmu_server)}), \
+                mock.patch('cinema.server.ExternalMedia', return_value=self.network):
+            self.client = TestClient(TestServer(create_app(self.root, 'fixture-session-key', secure=False)))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+        await self.client.post('/api/login', json={'room': 'ROOMA'})
+
+        await self.external(old, status=404)
+        self.assertEqual((await self.client.get('/api/danmaku/' + old + '?room=ROOMA')).status, 404)
+        response = await self.client.post('/api/network/library/ROOMA')
+        self.assertEqual(response.status, 200, await response.text())
+        new = (await response.json())['choice']['file']
+        host = await self.watching('ROOMA', new)
+        member = await self.client.ws_connect('/ws?room=ROOMA')
+        self.addAsyncCleanup(member.close)
+        self.assertEqual((await self.event(member, 'state'))['file'], new)
+        body = await self.external(new)
+        self.assertEqual((body['status'], [row['text'] for row in body['comments']]), ('matched', ['重启后']))
+        await member.send_json({'type': 'danmaku', 'file': old, 'text': '旧编号'})
+        self.assertEqual((await self.event(member, 'error'))['code'], 'danmaku_invalid')
+        await member.send_json({'type': 'danmaku', 'file': new, 'text': '新编号'})
+        self.assertEqual((await self.event(member, 'danmaku'))['comment']['text'], '新编号')
+
 if __name__ == '__main__':
     unittest.main()

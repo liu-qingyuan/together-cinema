@@ -248,16 +248,31 @@ async def run(args):
                     response = await host.request.get(str(server.make_url('/api/network/expired/source')))
                     assert response.status == 410 and response.headers['x-cinema-error'] == 'source_expired'
                     assert await host.locator('#video').evaluate('v=>v.currentSrc') == current
-                    # The room keeps the last selected online video across a reload; Play finds it again.
+                    # A host who reloads is host again and the same source plays on: no takeover, no
+                    # new resolution; meanwhile the guest is told the host stepped away.
                     media.bytes_sent = 0
                     shelf = host.locator('#networkShelfTitle')
                     await expect(shelf).to_contain_text('网页视频 2 · Server relay · media.example')
                     before_file = await host.evaluate('selected')
+                    await guest.evaluate("""()=>{const hint=document.querySelector('#hostHint');window.hostHints=[];
+                      new MutationObserver(()=>hostHints.push(hint.textContent)).observe(hint,{childList:true,subtree:true,characterData:true})}""")
+                    browser_reads = [[], []]
                     await host.reload()
-                    await expect(host.locator('#connection')).to_contain_text('Following')
-                    await host.get_by_role('tab', name='Members', exact=True).click()
-                    await host.get_by_role('button', name='Take playback control', exact=True).click()
                     await expect(host.locator('#connection')).to_contain_text('Host')
+                    assert await host.evaluate('selected') == before_file
+                    await host.wait_for_function("document.querySelector('#video').readyState>=2")
+                    # Without a gesture since the reload the host's browser may refuse to play; the room plays on.
+                    played = await guest.locator('#video').evaluate('v=>v.currentTime')
+                    await guest.wait_for_function("t=>document.querySelector('#video').currentTime>t+3", arg=played)
+                    assert not await guest.locator('#video').evaluate('v=>v.paused')
+                    if await host.locator('#video').evaluate('v=>v.paused'):
+                        await host.locator('#videoStage').hover()
+                        await host.get_by_label('Play', exact=True).click()
+                    await assert_playing(pages)
+                    assert any(f'/api/network/{before_file[4:]}/play' in url for url in browser_reads[0]), browser_reads[0]
+                    assert not any('/api/network/library/' in url for url in browser_reads[0]), browser_reads[0]
+                    assert any('暂时离开' in hint for hint in await guest.evaluate('hostHints')), await guest.evaluate('hostHints')
+                    # The room keeps the last selected online video across a reload; Play finds it again.
                     await host.get_by_role('tab', name='Library', exact=True).click()
                     await expect(host.get_by_role('tab', name='Online', exact=True)).to_have_attribute('aria-selected', 'true')
                     await expect(shelf).to_contain_text('网页视频 2 · Server relay · media.example')
@@ -272,6 +287,8 @@ async def run(args):
                         await page.wait_for_function('file=>selected&&selected!==file', arg=before_file)
                         await expect(page.locator('#title')).to_contain_text('网页视频 2')
                         await page.wait_for_function("document.querySelector('#video').readyState>=2")
+                    # A Play within the page's settle window after a film change is undone by the next sync.
+                    await host.wait_for_function('Date.now()>suppressUntil')
                     await host.locator('#videoStage').hover()
                     await host.get_by_label('Play', exact=True).click()
                     replay_drift = await assert_playing(pages)
@@ -303,6 +320,7 @@ async def run(args):
                               'guest_origin_blocked_server_relay_plays': 'passed',
                               'dynamic_disabled_and_empty_candidates_keep_current_film': 'passed',
                               'quota_expired_http_errors_keep_current_selection': 'passed',
+                              'host_reload_stays_host_and_source_plays_on': 'passed',
                               'network_library_entry_after_reload_plays_again': 'passed',
                               'network_library_replay_relay_drift_seconds': replay_drift,
                               'site_subtitles_listed_automatic_captions_skipped': 'passed',

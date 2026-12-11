@@ -51,10 +51,10 @@ HTMLVideoElement.prototype.getVideoPlaybackQuality=function(){
   const real=quality.call(this);return window.pageHidden?{totalVideoFrames:0,droppedVideoFrames:0,creationTime:real.creationTime}:real};
 window.setPageHidden=hidden=>{window.pageHidden=hidden;document.dispatchEvent(new Event('visibilitychange'))};"""
 UI = {
-    'zh-CN': {'online': '在线', 'library': '片库', 'play': '播放',
+    'zh-CN': {'online': '在线', 'library': '片库', 'play': '播放', 'members': '成员',
               'local': ['无法解码', '在电脑上', 'H.264 MP4', '重新上传'],
               'network': ['无法解码', '网络片源'], 'not_network': '重新上传'},
-    'en-US': {'online': 'online', 'library': 'Library', 'play': 'Play',
+    'en-US': {'online': 'online', 'library': 'Library', 'play': 'Play', 'members': 'Members',
               'local': ['cannot decode', 'on a computer', 'H.264 MP4', 'upload it again'],
               'network': ['cannot decode', 'online video'], 'not_network': 'upload'},
 }
@@ -71,6 +71,11 @@ async def open_room(browser, server, errors, init_script=None, locale='zh-CN', r
     await page.goto(str(server.make_url('/?room=' + room)))
     await expect(page.locator('#connection')).to_contain_text(UI[locale]['online'])
     await page.locator('#roomLabel').click()  # Real audio activation.
+    await page.wait_for_function('state')
+    if await page.evaluate('state.host_away'):  # The last viewer's hold on the host role (60 s).
+        await page.get_by_role('tab', name=UI[locale]['members'], exact=True).click()
+        await page.locator('#claim').click()
+        await page.wait_for_function('isHost()')
     await page.get_by_role('tab', name=UI[locale]['library'], exact=True).click()
     return page
 

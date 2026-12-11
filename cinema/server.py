@@ -34,6 +34,8 @@ from . import site_subtitles
 
 WEB_DIR = Path(__file__).resolve().parent.parent / 'web'
 RATES = (.5, .75, 1, 1.25, 1.5, 2)
+# Seconds a dropped host keeps the role, and an emptied room its network source, for a reconnect.
+RECONNECT_GRACE = 60
 
 
 def valid_rate(rate):
@@ -73,6 +75,8 @@ class Room:
         self.last_used = time.monotonic()
         self.clients = {}
         self.host = None
+        self.host_away = None  # the nickname of a host who dropped, holding the role until `host_back_by`
+        self.host_back_by = 0.0
         self.file = None
         self.library_version = 0
         self.paused = True
@@ -137,7 +141,25 @@ class Room:
         return dict(type='state', room=self.code, members=[dict(id=k, **v) for k,v in self.members.items()], host=self.host, file=self.file, paused=self.paused,
                     position=self.position + (0 if self.paused else max(0, now - self.updated) * self.playback_rate),
                     playback_rate=self.playback_rate, boosting=bool(self.boost_until), base_rate=self.base_rate,
-                    online=len(self.clients), library_version=self.library_version, server_time=time.time())
+                    online=len(self.clients), library_version=self.library_version, server_time=time.time(),
+                    host_away=self.host_away)
+
+    def take_host(self, peer, name):
+        """Make a joining `peer` host if nobody holds the role or it is the host coming back."""
+        if self.host is None and self.host_away in (None, name):
+            self.host, self.host_away = peer, None
+
+    def drop_host(self, name):
+        """The host left: hold the role for them for `RECONNECT_GRACE` seconds."""
+        self.reset_boost()
+        self.host, self.host_away, self.host_back_by = None, name, time.monotonic() + RECONNECT_GRACE
+
+    def expire_host_away(self):
+        """Past the grace, hand the role to a member as before; True if it changed."""
+        if self.host_away is None or time.monotonic() < self.host_back_by:
+            return False
+        self.host, self.host_away = next(iter(self.clients), None), None
+        return True
 
     def update(self, actor, data, available):
         if actor != self.host:
@@ -790,8 +812,7 @@ def create_app(data_dir=None, password=None, secure=None):
         room.members[peer] = dict(name=name,voice=False,muted=False)
         last_chat = -1000.0
         signal_times = []
-        if room.host is None:
-            room.host = peer
+        room.take_host(peer, name)
         member_token = secrets.token_urlsafe(32)
         cover_members[member_token] = (ws, request.cookies.get('watch_session'))
         try:
@@ -891,7 +912,7 @@ def create_app(data_dir=None, password=None, secure=None):
                             await room.broadcast()
                     elif data.get('type') == 'claim':
                         room.reset_boost()
-                        room.host = peer
+                        room.host, room.host_away = peer, None
                         await room.broadcast()
                     elif data.get('type') == 'ping':
                         await ws.send_json(room.snapshot())
@@ -904,8 +925,7 @@ def create_app(data_dir=None, password=None, secure=None):
             room.last_used = time.monotonic()
             last_comment.pop(peer, None)
             if room.host == peer:
-                room.reset_boost()
-                room.host = next(iter(room.clients), None)
+                room.drop_host(name)
             if not room.clients:
                 room.remembered_file = None
                 room.position = room.snapshot()['position']
@@ -996,7 +1016,8 @@ def create_app(data_dir=None, password=None, secure=None):
             while True:
                 await asyncio.sleep(0.2)
                 for room in list(rooms.values()):
-                    if room.expire_boost() or room.rate_dirty:
+                    handed = room.expire_host_away()
+                    if room.expire_boost() or handed or room.rate_dirty:
                         await room.broadcast()
                 active = set()
                 for room in list(rooms.values()):
@@ -1006,7 +1027,9 @@ def create_app(data_dir=None, password=None, secure=None):
                     if source:
                         duration = source.info.get('duration')
                         ended = source.completed or (room.paused and isinstance(duration,(int,float)) and duration>0 and room.snapshot()['position']>=duration-.5)
-                        if room.clients and not ended:
+                        # An emptied room keeps its source for a reconnect.
+                        present = room.clients or time.monotonic() - room.last_used < RECONNECT_GRACE
+                        if present and not ended:
                             active.add(room.file)
                 await network.sweep(active)
                 for room in list(rooms.values()):
