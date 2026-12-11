@@ -49,13 +49,17 @@
   const chapter = byId('roomOpening');
   let inChapter = false, chapterModule, loadAttempted = false, stopChapter;
   const film = byId('openingFilm'), lowData = matchMedia('(prefers-reduced-data: reduce)');
+  // These browsers take over page videos into their own player, so never give them the decorative clip.
+  const VIDEO_TAKEOVER = /Quark|UCBrowser|UCWEB|MQQBrowser|baiduboxapp|baidubrowser|HuaweiBrowser|MiuiBrowser|VivoBrowser|HeyTapBrowser|OppoBrowser|SogouMobileBrowser|2345Browser|QihooBrowser/i;
+  const takeover = VIDEO_TAKEOVER.test(navigator.userAgent);
   let filmWanted = false;
   function syncFilm() {
-    const wanted = inChapter && active === 'anime' && canMove() && !lowData.matches && !navigator.connection?.saveData;
+    const wanted = !takeover && inChapter && active === 'anime' && canMove() && !lowData.matches && !navigator.connection?.saveData;
     if (wanted === filmWanted) return;
     filmWanted = wanted;
-    if (!wanted) { film.pause(); film.removeAttribute('data-ready'); return; }
-    if (!film.hasAttribute('src')) film.src = '/room-art/anime-opening-v1.mp4';
+    // Fully unload when unwanted: browsers with a video takeover player grab any sourced <video>.
+    if (!wanted) { film.pause(); film.removeAttribute('data-ready'); film.removeAttribute('src'); film.load(); return; }
+    film.src = '/room-art/anime-opening-v1.mp4';
     film.play().then(()=>{if (filmWanted && !film.paused) film.setAttribute('data-ready','')}).catch(()=>{});
   }
   lowData.addEventListener('change',syncFilm);
