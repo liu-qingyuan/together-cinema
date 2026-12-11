@@ -4,6 +4,29 @@ import uuid
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
+FILM = "document.querySelector('#openingFilm')"
+# Chrome keeps currentSrc after an unload; NETWORK_EMPTY is the reliable "no resource" signal.
+SOURCED = "[...document.querySelectorAll('video')].filter(v=>v.networkState!==HTMLMediaElement.NETWORK_EMPTY||v.srcObject).map(v=>v.id)"
+
+def check_opening_film(browser, base):
+    """The decorative opening clip is fully unloaded outside its chapter, so
+    browsers that take over page videos only ever find the room player."""
+    page = browser.new_page(viewport={'width':1280,'height':800})
+    page.goto(base + '/?room=OF' + uuid.uuid4().hex[:6].upper())
+    page.wait_for_selector('[data-scene-choice=anime][aria-pressed=true]')
+    page.locator('#roomOpening').evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+    page.wait_for_function(FILM + ".currentSrc.includes('/room-art/anime-opening-v1.mp4') && " + FILM + ".readyState>=2")
+    page.locator('#advancedControls').evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+    page.wait_for_function(f"!{FILM}.hasAttribute('src') && {FILM}.networkState===HTMLMediaElement.NETWORK_EMPTY && !{FILM}.hasAttribute('data-ready')", timeout=5000)
+    page.evaluate("""async () => {const c=document.createElement('canvas'); c.width=80;c.height=60;
+      const v=document.querySelector('#video'); v.muted=true; v.srcObject=c.captureStream(1); c.getContext('2d').fillRect(0,0,80,60); await v.play();}""")
+    page.locator('#roomOpening').evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+    page.wait_for_timeout(400)
+    assert page.evaluate(SOURCED) == ['video'], page.evaluate(SOURCED)
+    assert page.evaluate(FILM + ".networkState") == 0
+    page.close()
+    print('opening film: loads in its chapter, unloaded after leaving; only the room player holds a media source')
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=18880)
@@ -13,8 +36,9 @@ def main():
     url = f'http://127.0.0.1:{args.port}/?room={room}#atmosphere'
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
+        check_opening_film(browser, f'http://127.0.0.1:{args.port}')
         for size in [(1360,870), (390,844)]:
-            context = browser.new_context(viewport=dict(zip(('width','height'),size)))
+            context = browser.new_context(locale='zh-CN', viewport=dict(zip(('width','height'),size)))
             page = context.new_page()
             errors, writes, media_events = [], [], []
             page.on('pageerror', lambda e: errors.append(str(e)))

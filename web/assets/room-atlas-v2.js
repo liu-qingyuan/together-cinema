@@ -54,8 +54,9 @@
     const wanted = inChapter && active === 'anime' && canMove() && !lowData.matches && !navigator.connection?.saveData;
     if (wanted === filmWanted) return;
     filmWanted = wanted;
-    if (!wanted) { film.pause(); film.removeAttribute('data-ready'); return; }
-    if (!film.hasAttribute('src')) film.src = '/room-art/anime-opening-v1.mp4';
+    // Fully unload when unwanted: browsers with a video takeover player grab any sourced <video>.
+    if (!wanted) { film.pause(); film.removeAttribute('data-ready'); film.removeAttribute('src'); film.load(); return; }
+    film.src = '/room-art/anime-opening-v1.mp4';
     film.play().then(()=>{if (filmWanted && !film.paused) film.setAttribute('data-ready','')}).catch(()=>{});
   }
   lowData.addEventListener('change',syncFilm);
