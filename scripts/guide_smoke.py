@@ -51,12 +51,23 @@ async def assert_playing(pages):
     return round(drift, 3)
 
 
+async def assert_status(pages, playing):
+    """The line under the player follows the host's own player at once, not the next server update."""
+    host, guest = pages
+    await expect(host.locator('#status')).to_have_text(
+        'Playing in sync' if playing else 'Paused · You control everyone’s playback', timeout=1000)
+    # A member still follows the server update, up to the host's next 2 s sync after a film change.
+    await expect(guest.locator('#status')).to_have_text('正在同步播放' if playing else '已同步暂停 · 等待房主播放')
+
+
 async def pause_resume(host, pages):
     await host.locator('#videoStage').hover()
     await host.get_by_label('Pause', exact=True).click()
     for page in pages:
         await page.wait_for_function("document.querySelector('#video').paused")
+    await assert_status(pages, False)
     await host.get_by_label('Play', exact=True).click()
+    await assert_status(pages, True)
     return await assert_playing(pages)
 
 
@@ -167,7 +178,9 @@ async def run(args):
                     for page in pages:
                         await page.wait_for_function("document.querySelector('#video').readyState>=2")
                     await host.locator('#videoStage').hover()
+                    await assert_status(pages, False)
                     await host.get_by_label('Play', exact=True).click()
+                    await assert_status(pages, True)
                     await assert_playing(pages)
                     before = []
                     for page in pages:
@@ -321,6 +334,7 @@ async def run(args):
                               'dynamic_disabled_and_empty_candidates_keep_current_film': 'passed',
                               'quota_expired_http_errors_keep_current_selection': 'passed',
                               'host_reload_stays_host_and_source_plays_on': 'passed',
+                              'status_line_follows_host_play_pause': 'passed',
                               'network_library_entry_after_reload_plays_again': 'passed',
                               'network_library_replay_relay_drift_seconds': replay_drift,
                               'site_subtitles_listed_automatic_captions_skipped': 'passed',

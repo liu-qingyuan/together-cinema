@@ -89,6 +89,8 @@ WATCH_TURN_SECRET=YOUR_TURN_SHARED_SECRET
 
 命名卷`media`存储影片、字幕、转换任务与弹幕历史；房间与在线聊天状态主要在内存。默认预留2GiB不是被占用文件，而是拒绝写满的阈值；在站点设置的“磁盘预留”里修改，上传、封面和转换立即按新值检查。转换还需要源文件+输出并存的空间，处理失败的源文件可以从任务中清理。
 
+容器日志也占磁盘：`compose.yml`里每个服务都用同一个`x-logging`设置（json-file，单个文件最多5 MB，保留2个），所以每个容器的日志最多约10 MB。上限在创建容器时生效，修改后要`docker compose up -d`重建容器；自己维护的compose文件新增服务时也要加`logging: *logging`。
+
 转换worker的资源上限是`.env`中的`CONVERTER_MEMORY`（容器内存上限）和`CONVERTER_CPUS`（可用CPU核数）。它们是Docker的`mem_limit`/`cpus`，在创建converter容器时固定，应用改不了，所以站点设置里只读显示。默认值在安装时按机器的内存和CPU推荐：内存取主机的1/4，限在384m～1g、按64m取整；CPU取主机核数的1/4，限在0.25～2（1 GiB内存、1核的机器为384m / 0.25；读不到`docker info`时也用384m / 0.25）。安装器只在缺少这两项时补写推荐值，已有值不覆盖。
 
 调大CPU可加快转换。最简单的修改方式：运行 `./install.sh --converter`，按回车保留显示的当前值，或输入新值，输入`default`则用本机推荐值。内存写成`512m`、`1g`、`1.5g`这类Docker大小（至少128m，不超过主机内存），CPU写正数（不超过主机核数）。脚本里可以不交互：`./install.sh --converter-memory 1g --converter-cpus 1`。它把值写入`.env`，只重建converter（`docker compose up -d --no-deps --force-recreate converter`），不重新构建；值没变时不动Docker；有转换在排队或进行时拒绝并不做任何修改，等转换结束后重试。
