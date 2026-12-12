@@ -24,7 +24,7 @@ One friend paused the film at 00:13; both screens stopped on the same frame. [De
 
 | Enter a room | Choose a film beside the player |
 | --- | --- |
-| [![Room-code entry beneath a starry mountain sky](docs/showcase/entry.webp)](docs/showcase/entry.webp) | [![Library with the Local | Online switch: two demo films and Add a video on the Local side](docs/site/shots/en-library.webp)](docs/site/shots/en-library.webp) |
+| [![Room-code entry beneath a starry mountain sky](docs/showcase/entry.webp)](docs/showcase/entry.webp) | [![Library with the Local / Online switch: two demo films and Add a video on the Local side](docs/site/shots/en-library.webp)](docs/site/shots/en-library.webp) |
 | **Browse the screening journal** | **Choose your personal scenery** |
 | [![Filmstrip of built-in sample titles and dates](docs/showcase/journal.webp)](docs/showcase/journal.webp) | [![Cherry-blossom scene in the personal gallery](docs/showcase/scenes.webp)](docs/showcase/scenes.webp) |
 

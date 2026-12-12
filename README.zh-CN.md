@@ -24,7 +24,7 @@
 
 | 入房：输入房间码，和朋友会合 | 选片：片库就在播放器旁边 |
 | --- | --- |
-| [![雪山银河展厅与入房表单](docs/showcase/entry.webp)](docs/showcase/entry.webp) | [![片库顶部的「本地 | 网络」切换，本地一边是两部演示影片和「添加视频」](docs/site/shots/zh-CN-library.webp)](docs/site/shots/zh-CN-library.webp) |
+| [![雪山银河展厅与入房表单](docs/showcase/entry.webp)](docs/showcase/entry.webp) | [![片库顶部的「本地／网络」切换，本地一边是两部演示影片和「添加视频」](docs/site/shots/zh-CN-library.webp)](docs/site/shots/zh-CN-library.webp) |
 | **陪伴：沿着胶片翻看放映记录** | **风景：换一幅只属于自己的背景** |
 | [![带日期的黑白胶片手记，此处为内置示例](docs/showcase/journal.webp)](docs/showcase/journal.webp) | [![私人风景选集中的樱花小径](docs/showcase/scenes.webp)](docs/showcase/scenes.webp) |
 
