@@ -714,7 +714,10 @@ let frameCheck=0;
 // A hidden tab may suspend video decoding, so zero frames only count while visible.
 function checkFrames(){clearTimeout(frameCheck);if(document.hidden)return;const source=video.currentSrc,start=video.currentTime;frameCheck=setTimeout(()=>{if(video.currentSrc===source&&!video.paused&&video.currentTime>start&&video.getVideoPlaybackQuality().totalVideoFrames===0)showDecodeNotice(true)},3000)}
 video.addEventListener('playing',checkFrames);video.addEventListener('loadstart',()=>{frameShown=false;watchFrames()});video.addEventListener('playing',()=>{if(!frameShown)watchFrames()});document.addEventListener('visibilitychange',checkFrames);
-video.addEventListener('play',control);video.addEventListener('pause',control);video.addEventListener('seeked',control);video.addEventListener('ended',control);video.addEventListener('error',()=>{if(selected?.startsWith('net:')&&video.error.code===MediaError.MEDIA_ERR_NETWORK)showPlaybackNotice('network.loadFailed');else showDecodeNotice()});
+video.addEventListener('play',control);video.addEventListener('pause',control);video.addEventListener('seeked',control);
+// The host's own play/pause is the room's state: show it now, since the server's echo of an unchanged player sets no text.
+function hostStatus(){if(isHost()&&!playBlocked&&selected)status(m(video.paused?'player.pausedHost':'player.playing'))}
+video.addEventListener('play',hostStatus);video.addEventListener('pause',hostStatus);video.addEventListener('ended',control);video.addEventListener('error',()=>{if(selected?.startsWith('net:')&&video.error.code===MediaError.MEDIA_ERR_NETWORK)showPlaybackNotice('network.loadFailed');else showDecodeNotice()});
 setInterval(()=>{if(isHost()&&!playBlocked&&selected&&video.readyState>=1&&Date.now()>suppressUntil)control();else send({type:'ping'})},2000);
 $('upload').onclick=async()=>{
  const file=$('file').files[0];if(!file)return ui('uploadStatus',m('upload.chooseFirst'));
