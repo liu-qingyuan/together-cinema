@@ -1,7 +1,8 @@
-"""Rephotograph Pages and the README in an isolated demo: python -m scripts.capture_site_shots [--only site|readme].
+"""Rephotograph Pages and the README in an isolated demo: python -m scripts.capture_site_shots [--only site|readme|hero].
 
 `site` writes docs/site/shots; `readme` writes the README feature shots and the screenshot tour
-to docs/showcase. Requires ffmpeg, cwebp, Chrome, Playwright and the application's Python deps.
+to docs/showcase; `hero` writes the showcase's hero, desktop, mobile and the animated tour.webp.
+Requires ffmpeg, cwebp, img2webp, Chrome, Playwright and the application's Python deps.
 Every capture runs a fresh loopback app on a temporary directory with generated films; subtitle
 search answers from the local OpenSubtitles fake, online videos from a fixture that never contacts
 the page, and voice uses Chrome's fake microphone with a dummy TURN address.
@@ -293,10 +294,8 @@ async def voice(browser, server, lang, root):
         await page.context.close()
 
 
-async def tour(browser, root):
-    """The Chinese screenshot tour of docs/showcase/README.md, in a two-member demo room: entry, opening,
-    library, members, journal, scenery and viewing settings. hero, desktop, mobile and tour.webp are not
-    produced here."""
+def screening_demo(root):
+    """The Chinese tour's app: 《云间来信》 (the sky scene, a subtitle from 00:10 to 00:20) and two short films."""
     data = root / 'data'
     (data / 'media').mkdir(parents=True)
     film(data / 'media/云间来信.mp4', ['-loop', '1', '-i', str(ROOT / 'web/assets/scenes/v1-sky-desktop.webp')])
@@ -307,15 +306,32 @@ async def tour(browser, root):
     (folder / 'tracks.json').write_text('{"tracks": [{"id": "1", "label": "中文", "lang": "zh", "default": true, '
                                         '"format": "vtt"}], "unsupported_count": 0}')
     (folder / '1.vtt').write_text('WEBVTT\n\n00:00:10.000 --> 00:00:20.000\n抬头看，我们窗外是同一片天。\n')
-    app = create_app(data, 'readme-shots-only', secure=False)
+    return create_app(data, 'readme-shots-only', secure=False)
+
+
+async def zh_page(browser, server, nickname, appearance, viewport, path='/?room=10', **options):
+    context = await browser.new_context(locale='zh-CN', viewport=viewport, reduced_motion='reduce', **options)
+    await context.add_init_script(f"localStorage.setItem('watchLanguage','zh-CN');localStorage.setItem('watchNickname','{nickname}');"
+                                  f"localStorage.setItem('together-cinema.appearance','{appearance}')")
+    page = await context.new_page()
+    await page.goto(str(server.make_url(path)))
+    return page
+
+
+async def pick_film(page, name):
+    await page.locator('[data-tab=library]').click()
+    await page.locator('#library').get_by_role('button', name=re.compile(name)).click()
+    await page.wait_for_function("document.querySelector('#video').readyState >= 2")
+
+
+async def tour(browser, root):
+    """The Chinese screenshot tour of docs/showcase/README.md, in a two-member demo room: entry, opening,
+    library, members, journal, scenery and viewing settings. hero(), not this, makes hero, desktop,
+    mobile and tour.webp."""
+    app = screening_demo(root)
 
     async def open_page(nickname, appearance, viewport, path='/?room=10', **options):
-        context = await browser.new_context(locale='zh-CN', viewport=viewport, reduced_motion='reduce', **options)
-        await context.add_init_script(f"localStorage.setItem('watchLanguage','zh-CN');localStorage.setItem('watchNickname','{nickname}');"
-                                      f"localStorage.setItem('together-cinema.appearance','{appearance}')")
-        page = await context.new_page()
-        await page.goto(str(server.make_url(path)))
-        return page
+        return await zh_page(browser, server, nickname, appearance, viewport, path, **options)
 
     async with TestServer(app, host='127.0.0.1') as server:
         page = await open_page('小云', 'night', {'width': 1360, 'height': 1030}, '/')
@@ -370,6 +386,168 @@ async def tour(browser, root):
         await guest.context.close()
 
 
+HERO_CHAT = [('阿岚', '我到了，今晚看这片云？'), ('小云', '好，我来按播放。'), ('阿岚', '看见了，是同一片天。')]
+SYNCED = "(t) => { const v = document.querySelector('#video'); return v.paused && Math.abs(v.currentTime - t) < 0.3 }"
+
+
+async def hero(browser, root):
+    """The README's first pictures: a light desktop and a dark phone viewport, two sessions of room 10
+    paused at 00:13 of 《云间来信》 (desktop.webp, mobile.webp and both side by side in hero.webp),
+    then the 20-second tour.webp of a fresh room."""
+    app = screening_demo(root)
+    async with TestServer(app, host='127.0.0.1') as server:
+        host = await zh_page(browser, server, '小云', 'day', {'width': 1360, 'height': 830})
+        await expect(host.locator('#connection')).to_contain_text('房主')
+        guest = await zh_page(browser, server, '阿岚', 'night', PHONE['viewport'],
+                              **{k: v for k, v in PHONE.items() if k != 'viewport'})
+        await expect(host.locator('#connection')).to_contain_text('2 人在线')
+        for who, text in HERO_CHAT:
+            page = host if who == '小云' else guest
+            await page.wait_for_timeout(600)  # The server refuses a member's second message within 0.5 s.
+            await page.fill('#chatText', text)
+            await page.press('#chatText', 'Enter')
+            await expect(host.locator('#chatMessages')).to_contain_text(text)
+        await page.locator('#chatText').blur()
+        await pick_film(host, '云间来信')
+        await host.evaluate("document.querySelector('#video').currentTime = 13")
+        await host.wait_for_function(SYNCED, arg=13)
+        await guest.wait_for_function(SYNCED, arg=13)
+        await host.locator('[data-tab=chat]').click()
+        for page, top in ((host, 82), (guest, 64)):
+            await page.wait_for_function("[...document.querySelector('#video').textTracks].some(t => t.mode === 'showing' && t.activeCues?.length)")
+            await page.evaluate(f"scrollTo(0, document.querySelector('#videoStage').getBoundingClientRect().top + scrollY - {top})")
+            await page.locator('#videoStage').hover()
+            await page.wait_for_timeout(600)
+        await shot(host, root, SHOWCASE / 'desktop.webp')
+        await shot(guest, root, SHOWCASE / 'mobile.webp')
+        await compose_hero(browser, root)
+        await host.context.close()
+        await guest.context.close()
+        await record_tour(browser, server, root)
+
+
+async def compose_hero(browser, root):
+    """Lay desktop.png and mobile.png out side by side in a browser frame and a phone frame: hero.webp."""
+    import base64
+    url = lambda name: 'data:image/png;base64,' + base64.b64encode((root / name).read_bytes()).decode()
+    context = await browser.new_context(viewport={'width': 1560, 'height': 906})
+    page = await context.new_page()
+    await page.set_content(f'''<!doctype html><html lang="zh-CN"><style>
+      body{{margin:0;width:1560px;height:906px;overflow:hidden;font-family:system-ui,-apple-system,"PingFang SC",sans-serif;
+        color:#17191f;background:linear-gradient(135deg,#f6f8fb,#e8ecf1)}}
+      .kicker{{position:absolute;left:52px;top:44px;margin:0;font-size:13px;letter-spacing:3.5px;color:#4c5262}}
+      h1{{position:absolute;left:50px;top:66px;margin:0;font-size:50px;font-weight:650;letter-spacing:1px}}
+      .meta{{position:absolute;right:56px;top:102px;margin:0;font-size:19px;color:#4c5262}}
+      .desk{{position:absolute;left:52px;top:166px;width:1080px;border-radius:14px;overflow:hidden;background:#fff;
+        box-shadow:0 24px 60px #2a344a26,0 0 0 1px #d6dbe4}}
+      .bar{{height:26px;background:#eef1f5;display:flex;gap:7px;align-items:center;padding-left:14px}}
+      .bar i{{width:9px;height:9px;border-radius:50%;background:#c5cbd6}}
+      .desk img{{display:block;width:1080px}}
+      .phone{{position:absolute;left:1208px;top:186px;padding:11px;border-radius:44px;background:#16181d;
+        box-shadow:0 24px 60px #10142540,0 0 0 2px #3a3f4b}}
+      .phone img{{display:block;width:278px;border-radius:34px}}
+      .cap{{position:absolute;margin:0;font-size:16px;color:#3c4150}} .cap b{{margin-right:12px}}
+    </style><p class="kicker">TOGETHER CINEMA &nbsp;/&nbsp; SCREENING ROOM</p><h1>不同的地方，同一帧。</h1>
+    <p class="meta">房间 10 · 2 人在线 &nbsp;/&nbsp; 实际界面 · 演示数据</p>
+    <div class="desk"><div class="bar"><i></i><i></i><i></i></div><img src="{url('desktop.png')}"></div>
+    <div class="phone"><img src="{url('mobile.png')}"></div>
+    <p class="cap" style="left:52px;top:866px"><b>01</b>桌面 · 日间模式</p>
+    <p class="cap" style="left:1212px;top:866px"><b>02</b>手机视口 · 夜间模式</p></html>''')
+    await page.evaluate('Promise.all([...document.images].map(i => i.decode()))')
+    await shot(page, root, SHOWCASE / 'hero.webp')
+    await context.close()
+
+
+TOUR_SCALE = 840 / 1360  # A 1360 × 830 desktop drawn at 840 × 513: README-sized frames without resampling.
+
+
+async def record_tour(browser, server, root):
+    """tour.webp: about 20 seconds of a fresh room from the gallery to viewing settings, as timed screenshots
+    joined by img2webp (this ffmpeg has no WebP encoder)."""
+    frames, folder = [], root / 'tour'
+    folder.mkdir()
+    page = await zh_page(browser, server, '小云', 'day', {'width': 1360, 'height': 830}, '/',
+                         device_scale_factor=TOUR_SCALE)
+
+    async def frame(hold=None, wait=0):
+        """Screenshot now; show it `hold` ms, or until the next frame when None."""
+        if wait:
+            await page.wait_for_timeout(wait)
+        png = folder / f'{len(frames):03d}.png'
+        await page.screenshot(path=png, animations='disabled')
+        frames.append([png, hold, asyncio.get_running_loop().time()])
+
+    async def scroll_to(selector, top=0, steps=5):
+        start = await page.evaluate('scrollY')
+        end = await page.evaluate(f"document.querySelector('{selector}').getBoundingClientRect().top + scrollY - {top}")
+        for n in range(1, steps + 1):
+            await page.evaluate(f'scrollTo(0, {start + (end - start) * n / steps})')
+            await frame(120)
+
+    await page.mouse.move(0, 0)
+    await frame(1400, 800)
+    for n in range(1, 3):
+        await page.locator('#entryRoomCode').fill('TOUR'[:n * 2])
+        await frame(350)
+    await page.locator('#entryRoomCode').press('Enter')
+    await expect(page.locator('#connection')).to_contain_text('房主')
+    await frame(1500, 900)
+    guest = await zh_page(browser, server, '阿岚', 'night', PHONE['viewport'], '/?room=TOUR',
+                          **{k: v for k, v in PHONE.items() if k != 'viewport'})
+    await expect(page.locator('#connection')).to_contain_text('2 人在线')
+    await scroll_to('#videoStage', 82)
+    await frame(900)
+    await page.locator('[data-tab=library]').click()
+    await frame(1300, 300)
+    await page.locator('#librarySideNetwork').click()
+    await page.locator('#networkUrl').fill('https://video.example.org/starlight-inn')
+    await page.locator('#networkUrl').blur()
+    await frame(1300, 300)
+    await page.locator('#librarySideLocal').click()
+    await frame(500, 200)
+    await pick_film(page, '云间来信')
+    await page.evaluate("document.querySelector('#video').currentTime = 8")
+    await page.wait_for_function("document.querySelector('#video').seeking === false")
+    await page.locator('[data-tab=chat]').click()
+    await page.locator('#videoStage').click()
+    await page.wait_for_function("!document.querySelector('#video').paused")
+    await guest.wait_for_function("!document.querySelector('#video').paused")
+    for n, (who, text) in enumerate([('阿岚', '同一片天！'), ('小云', '开始啦'), ('阿岚', '这朵云像鲸鱼')]):
+        sender = guest if who == '阿岚' else page
+        await sender.fill('#danmakuText', text)
+        await sender.press('#danmakuText', 'Enter')
+        if n == 0:
+            await guest.fill('#chatText', '我到了，声音也同步。')
+            await guest.press('#chatText', 'Enter')
+        for _ in range(5):
+            await frame(wait=150)
+    await page.mouse.move(600, 400)
+    for _ in range(6):
+        await frame(wait=150)
+    await page.locator('.art-control-setting').click()
+    await frame(1200, 400)
+    await page.locator('.art-settings .art-setting-panel.art-current [data-name="roomDanmaku"]').click()
+    await frame(1500, 400)
+    await page.keyboard.press('Escape')
+    await page.mouse.click(5, 5)
+    await scroll_to('#atmosphere', 0, 6)
+    await page.get_by_role('button', name=re.compile('樱花小径')).first.click()
+    await frame(1500, 900)
+    await scroll_to('#advancedControls', 0, 4)
+    await page.locator('#advancedControls summary, #advancedControls button').filter(has_text='画面与字幕').first.click()
+    await page.evaluate('document.activeElement.blur()')
+    await frame(2200, 500)
+    await guest.context.close()
+    await page.context.close()
+
+    args = ['img2webp', '-loop', '0', '-lossy', '-q', '70', '-m', '6']
+    for n, (png, hold, at) in enumerate(frames):
+        if hold is None:  # Motion: shown for as long as it took to the next screenshot.
+            hold = round((frames[n + 1][2] - at) * 1000)
+        args += ['-d', str(hold), str(png)]
+    subprocess.run([*args, '-o', str(SHOWCASE / 'tour.webp')], check=True, stdout=subprocess.DEVNULL)
+
+
 async def main(only):
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(channel='chrome', args=[
@@ -383,11 +561,14 @@ async def main(only):
             if only in (None, 'readme'):
                 with tempfile.TemporaryDirectory() as tmp:
                     await tour(browser, Path(tmp))
+            if only in (None, 'hero'):
+                with tempfile.TemporaryDirectory() as tmp:
+                    await hero(browser, Path(tmp))
         finally:
             await browser.close()
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--only', choices=('site', 'readme'))
+    parser.add_argument('--only', choices=('site', 'readme', 'hero'))
     asyncio.run(main(parser.parse_args().only))
