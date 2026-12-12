@@ -45,11 +45,60 @@
 
 以上是中文界面在本地演示环境里的实际截图：影片是生成的渐变画面，昵称是示例，外部弹幕来自本地模拟的 danmu_api，片名和平台匹配都是示例。手机尺寸由 Chrome 视口模拟，不是真机测试。
 
+## 字幕
+
+- 片库两边下方的**字幕匹配**列出这部片的字幕，并注明语言和来源。在这里上传 SRT、ASS、SSA 或 VTT 文件，就会加入整个房间的字幕列表；显示哪条字幕由每个人自己选。
+- 站主在站点设置里配好 OpenSubtitles 后，字幕匹配还能按影片的文件哈希和片名搜索 OpenSubtitles.com，并显示**今日剩余下载次数**。点选哪条才下载哪条，同一条不会重复下载。
+- 播放器设置里的**字幕偏移**每次把字幕提前或推后 0.5 秒，只影响自己的画面；换片或刷新后从 0 开始。
+
+| 字幕匹配（手机视口） | 播放器设置 → 字幕偏移 |
+| --- | --- |
+| <a href="docs/showcase/zh-CN-subtitles-matching.webp"><img src="docs/showcase/zh-CN-subtitles-matching.webp" width="300" alt="夜间的字幕匹配段：《星河旅店 第3集》的列表里有一条上传的中文字幕和一条 OpenSubtitles 下载，下面是两条搜索结果和「今日剩余下载次数：19」"></a> | <a href="docs/showcase/zh-CN-subtitles-offset.webp"><img src="docs/showcase/zh-CN-subtitles-offset.webp" width="520" alt="打开的字幕偏移菜单：提前 0.5 秒、推后 0.5 秒、归零，当前 +0.5 秒，背景是生成的渐变测试画面和一行中文字幕"></a> |
+
+以上是中文界面在本地演示环境里的实际截图：影片是生成的渐变画面，上传的字幕是示例，搜索结果来自本地模拟的 OpenSubtitles，字幕名称和下载次数都是示例。手机尺寸由 Chrome 视口模拟，不是真机测试。
+
+## 网络视频
+
+- 把片库切到**网络**，粘贴有权分享的视频网页或 HTTPS 媒体地址，选直连或服务器中转，点**解析视频**，再从候选里选一条。房主选定之前，房间正在看的影片不变。
+- 房间会把播放的这一条记为**本房间的网络片源**。刷新或重启后点**播放**重新解析；换网址即替换。网络视频的成员弹幕按网址保存。
+- 动态网页要开启可选的解析服务（`./install.sh --network`），并非所有网站都能解析。[直连和中转怎么选](https://liu-qingyuan.github.io/together-cinema/help/zh-CN.html#modes)。
+
+| 片库的「网络」一边 |
+| --- |
+| <a href="docs/showcase/zh-CN-online-video.webp"><img src="docs/showcase/zh-CN-online-video.webp" width="300" alt="片库的网络一边：填好 video.example.org 网址、直连模式、解析出两个候选，下方是本房间的网络片源和「播放」按钮"></a> |
+
+以上是中文界面在本地演示环境里的实际截图：example.org 网址没有被真正访问，由本地模拟的解析结果给出两个候选，播放的是生成的测试画面，片名都是示例。
+
+## 语音
+
+- **房间语音**在聊天下方。点「加入语音」之前麦克风不会开启；「麦克风」按钮开关麦克风，「离开」挂断。
+- 语音中的每位成员都有实时声波；「收听」滑块只调自己听到的该成员音量。**声音与声波设置**里可调麦克风增益和说话指示灵敏度。
+- 公网语音需要 HTTPS 和 TURN 服务器，在站点设置里填写（也可以写在 `.env`）。只用文字聊天不需要 TURN。
+
+| 两位成员加入房间语音 |
+| --- |
+| <a href="docs/showcase/zh-CN-voice.webp"><img src="docs/showcase/zh-CN-voice.webp" width="300" alt="聊天页里小鹿和阿杰各发了一条消息，下面的房间语音显示「麦克风已开启」「离开」「语音已连通」，每位成员一行声波，阿杰那行有收听滑块"></a> |
+
+以上是中文界面在本地演示环境里的实际截图：小鹿和阿杰是同一台电脑上的两个浏览器会话，使用 Chrome 的模拟麦克风，TURN 地址是本机占位地址，没有连接任何 TURN 服务器。
+
+## 站点设置与设置向导
+
+- `./install.sh` 结束时显示 **/admin** 地址；站点还没有管理员时，同时显示一次性的**设置码**（`docker compose logs watch` 里也有）。在 `/admin` 按设置向导走：设置码 → 管理员密码 → 字幕搜索（可跳过）→ 语音（可跳过）→ 进入站点设置。
+- 管理员在站点设置里修改**字幕搜索**（OpenSubtitles，点「测试」会登录并显示今日剩余下载次数）和**语音**（TURN），保存后立即生效。网页保存的值覆盖 `.env`；每一项都标明当前值来自哪里，可以「恢复为 .env 默认」。密钥只显示「已设置」。
+- 域名与 HTTPS、网络解析、外部弹幕、转换资源上限、磁盘预留仍由 `./install.sh` 和 `.env` 负责；**部署状态**里显示它们的当前状态和修改命令。
+- 忘记密码：在登录页点「忘记密码」，再到服务器运行 `docker compose logs watch` 找到新的设置码。设好新密码之前，旧密码仍然有效。
+
+| 设置向导 | 设置完成后的站点设置 |
+| --- | --- |
+| <a href="docs/showcase/zh-CN-admin-wizard.webp"><img src="docs/showcase/zh-CN-admin-wizard.webp" width="520" alt="设置向导：第 1 步已填入设置码，第 2 步两次输入管理员密码，下方是「完成设置」"></a> | <a href="docs/showcase/zh-CN-admin-settings.webp"><img src="docs/showcase/zh-CN-admin-settings.webp" width="300" alt="管理员已登录：字幕搜索的值由网页保存且测试登录成功，语音由网页保存，下面是 HTTPS、网络解析、外部弹幕、磁盘预留、转换资源上限的部署状态"></a> |
+
+以上是中文界面在本地演示环境里的实际截图：设置码来自这次演示，测试登录的是本地模拟的 OpenSubtitles，TURN 地址是本机占位地址。
+
 <a id="快速开始"></a><a id="加入邀请"></a><a id="视频解析"></a>
 
 ## 从这里开始
 
-- **我来搭建。** 按[部署教程](https://liu-qingyuan.github.io/together-cinema/deploy/zh-CN.html)在本机启动、配置公网 HTTPS、验证播放，并在保留片库的前提下升级。应用镜像在你自己的主机上构建。
+- **我来搭建。** 按[部署教程](https://liu-qingyuan.github.io/together-cinema/deploy/zh-CN.html)在本机启动、配置公网 HTTPS、验证播放，并在保留片库的前提下升级。应用镜像在你自己的主机上构建。装好后用安装器显示的设置码打开 `/admin` 完成设置。
 - **朋友邀请我看。** 打开邀请链接就能入房，不用 Docker 或插件。[观众指南](https://liu-qingyuan.github.io/together-cinema/help/zh-CN.html)介绍选片、字幕、同步，以及[直连和中转怎么选](https://liu-qingyuan.github.io/together-cinema/help/zh-CN.html#modes)。
 
 房间码不隔离片库。公网请使用受保护的 HTTPS，只邀请信任的人：获准进入的人可以上传、删除全站影片。请只分享有权限的内容。

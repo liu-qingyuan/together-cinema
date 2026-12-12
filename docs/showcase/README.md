@@ -5,6 +5,8 @@
 
 Captured from the running app in a local demo, using two independent browser sessions. The mobile view is a Chrome viewport capture, not a physical-device test.
 
+除 hero、desktop、mobile 和 tour 外，本页截图可用 `python -m scripts.capture_site_shots --only readme` 在临时演示环境重新拍摄。Apart from hero, desktop, mobile and tour, `python -m scripts.capture_site_shots --only readme` retakes these images in a temporary demo.
+
 ### 01　入场 / Enter the room
 
 ![雪山银河展厅，旁边的房间码输入框已填入 10](entry.webp)
@@ -33,19 +35,19 @@ The host paused the demo film at 00:13. Both sessions show that moment, with ind
 
 ### 04　片库 / Pick a film
 
-![桌面播放器与右侧展开的片库，显示三部本地演示短片](library.webp)
+![桌面播放器与右侧展开的片库：顶部是「本地 | 网络」切换，本地一边列出三部演示短片，下方是「添加视频」和「字幕匹配」](library.webp)
 
-把右栏从「聊天」切到「片库」就能选下一部，不必离开放映室。这里的短片均为演示素材。
+把右栏从「聊天」切到「片库」就能选下一部，不必离开放映室。「本地」是全站共用的片库，「网络」用来贴网址解析网络视频。这里的短片均为演示素材。
 
-The shared library opens beside the player, without leaving the room.
+The shared library opens beside the player, without leaving the room: Local for the site's films, Online for a pasted video link.
 
 ### 05　成员与观影习惯 / Shared room, personal controls
 
 | 房间成员 / People | 观影设置 / Viewing preferences |
 | --- | --- |
-| [![成员列表显示两位示例成员，语音尚未加入](members.webp)](members.webp) | [![夜间观影设置中展开的画面与字幕选项](settings.webp)](settings.webp) |
-| 查看谁在房间、谁是房主；语音需要主动加入。 | 亮度、对比度和文字字幕字号只影响自己的画面。 |
-| See who is present and who controls playback. Voice is opt-in. | Adjust the picture and text subtitles on your own screen. |
+| [![成员列表显示两位示例成员，语音尚未加入](members.webp)](members.webp) | [![夜间观影设置：界面语言、外观模式，以及展开的画面与字幕选项](settings.webp)](settings.webp) |
+| 查看谁在房间、谁是房主；语音需要主动加入。 | 界面语言、亮度、对比度和文字字幕字号只影响自己的画面。 |
+| See who is present and who controls playback. Voice is opt-in. | Adjust the language, picture and text subtitles on your own screen. |
 
 ### 06　陪伴 / Screening journal
 

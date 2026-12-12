@@ -11,21 +11,36 @@ cd together-cinema
 <p>不想用 Git？下载<a href="https://github.com/liu-qingyuan/together-cinema/archive/refs/heads/main.zip">当前 main 分支的 ZIP 源码</a>，解压并进入目录，只执行最后一行。首次构建会下载依赖；较旧的发行版可能与本指南不同。</p>
 <p class="tip"><strong>怎样算成功？</strong>在运行 Docker 的电脑打开 <code>http://127.0.0.1:8080</code>，应该能看到展厅。输入 2～8 位字母或数字建房，确认页面显示房间号。这是本机地址，不要把它发给朋友。</p>
 <p>打不开时，先看 <code>docker compose ps</code> 和 <code>docker compose logs --tail=100 watch</code>。如果端口已被占用，运行 <code>./install.sh --port 8088</code>，改用该端口访问。</p></section>
+<section id="admin"><h2>装好后打开 /admin 完成设置</h2>
+<p><code>./install.sh</code> 结束时，除了站点地址，还会显示站点设置的地址和一次性的设置码，例如：</p>
+<pre><code>Site settings: http://127.0.0.1:8080/admin
+Setup code (one-time, enter it at /admin): XXXX-XXXX-XXXX</code></pre>
+<p>站点还没有管理员时才显示设置码。没看到时，在服务器的项目目录运行 <code>docker compose logs watch</code>，日志里也有。用浏览器打开 <code>/admin</code>，按设置向导走：</p>
+<ol><li>输入设置码；</li><li>设置管理员密码（至少 8 位），点「完成设置」；</li><li>字幕搜索（OpenSubtitles）：可以点「跳过」；</li><li>语音（TURN）：可以点「跳过」；</li><li>完成后进入站点设置，以后用管理员密码登录。</li></ol>
+<p>设置码只能用一次。站点只有一位管理员，管理员和房间码互不相干：进房间不需要管理员密码，管理员密码也不能用来进房间。房间和展厅里没有 <code>/admin</code> 的入口，地址请自己记下。</p>
+<p class="tip"><strong>忘记密码？</strong>在 <code>/admin</code> 的登录页点「忘记密码」，然后在服务器上运行 <code>docker compose logs watch</code>，找到新的设置码，回到页面输入它并设置新密码。在这之前，旧密码仍然有效。</p>
+<p>站点设置里能改的是<strong>字幕搜索</strong>（OpenSubtitles 的 API key、用户名、密码）和<strong>语音</strong>（TURN 地址和 secret），保存后立即生效，不用重启。<code>.env</code> 里的值是默认值，网页保存的值会覆盖它；每一项下面都标明当前值来自 <code>.env</code> 还是网页，点「恢复为 .env 默认」可以删掉网页保存的值。密钥只显示「已设置」，留空表示保持不变。</p>
+<p>HTTPS 与域名、网络解析、外部弹幕、转换资源上限、磁盘预留仍然只能在服务器上用 <code>./install.sh</code> 和 <code>.env</code> 修改。站点设置的「部署状态」只显示它们的当前状态和要执行的命令。</p></section>
 <section id="https"><h2>用 HTTPS 邀请异地朋友</h2>
 <p>在能被公网访问的服务器上部署，把自己的域名解析到这台服务器，并允许入站 TCP 80、443。在服务器的项目目录运行下面的命令，把示例域名换成自己的：</p>
 <pre><code>./install.sh --domain cinema.example.com</code></pre>
-<p>使用 HTTPS 打开你的域名。站点登录用户名是 <code>cinema</code>，密码是私有 <code>.env</code> 里的 <code>SITE_PASSWORD</code>；<code>WATCH_PASSWORD</code> 是内部密钥，不是登录密码。如果证书还没签发，检查 DNS、端口和 <code>docker compose logs --tail=100 https</code>。</p>
+<p>使用 HTTPS 打开你的域名。站点登录用户名是 <code>cinema</code>，密码是私有 <code>.env</code> 里的 <code>SITE_PASSWORD</code>；<code>WATCH_PASSWORD</code> 是内部密钥，不是登录密码。站点设置的地址随之变成 <code>https://你的域名/admin</code>，同样先经过这层站点登录。如果证书还没签发，检查 DNS、端口和 <code>docker compose logs --tail=100 https</code>。</p>
 <p class="tip"><strong>只邀请信任的人。</strong>房间码不是访问密码，也不隔离片库。获准进入的人可以观看、上传和删除全站影片。不要把未保护的 8080 暴露到公网，不要分享 .env；邀请和网关口令请私下发送。</p>
 <p>让另一位观众打开邀请，房主在一台设备暂停再播放，两边都应跟随。<a href="../help/zh-CN.html#start">查看双人同步检查 →</a></p></section>
-<section id="options"><h2>按需开启视频解析和语音</h2>
+<section id="options"><h2>按需开启视频解析、字幕搜索和语音</h2>
 <h3>网络视频</h3><p>片库、公开 HTTPS 媒体直链和能从静态网页发现的片源都不需要浏览器镜像。要解析动态网页，请留出额外的构建空间，主机推荐至少 2 GiB 内存。在原项目目录运行：</p>
 <pre><code>./install.sh --network</code></pre>
 <p>首次公网安装也可以合用 <code>--network --domain cinema.example.com</code>。并非所有网页都能解析。选片前可看<a href="../help/zh-CN.html#modes">直连与中转的区别</a>：中转会为每位观众消耗服务器出口流量。</p>
-<h3>房间语音</h3><p>公网语音需要 HTTPS 和外部 TURN 服务。在私有 .env 中填写与该服务匹配的 <code>WATCH_TURN_URLS</code>、<code>WATCH_TURN_SECRET</code>，重新运行安装器即可应用配置。只用文字聊天不需要 TURN。</p></section>
+<h3>字幕搜索（OpenSubtitles）</h3><p>开启后，房间片库里的「字幕匹配」可以搜索并下载 OpenSubtitles.com 的字幕；不开启时仍可上传字幕文件。先在 <a href="https://www.opensubtitles.com/consumers">OpenSubtitles consumers</a> 申请 API key，并注册一个免费账号。然后打开 <code>/admin</code>，在「字幕搜索」里填写 API key、用户名和密码，点「测试」：登录成功会显示今天剩余的下载次数，测试不会保存。确认无误后点「保存」，立即生效。</p>
+<p>下载额度以 OpenSubtitles 返回的数字为准，官方说明是免费账号每天 20 个；房间里也会显示今天还剩几次。搜索时会把影片的文件哈希和片名（网络片源是网页标题）发给 OpenSubtitles。</p>
+<p>也可以把 <code>OPENSUBTITLES_API_KEY</code>、<code>OPENSUBTITLES_USERNAME</code>、<code>OPENSUBTITLES_PASSWORD</code> 写进私有 .env 作为默认值，再运行 <code>./install.sh</code>；网页保存的值会覆盖它们。</p>
+<h3>房间语音</h3><p>公网语音需要 HTTPS 和外部 TURN 服务。打开 <code>/admin</code>，在「语音（TURN）」里填写 TURN 地址（例如 <code>turn:turn.example.com:3478?transport=udp</code>，多个用逗号分隔）和 secret，点「保存」，立即生效。secret 必须与 TURN 服务的 <code>static-auth-secret</code> 一致；这里只检查地址格式，不测试连接。</p>
+<p>也可以在私有 .env 中填写 <code>WATCH_TURN_URLS</code>、<code>WATCH_TURN_SECRET</code> 作为默认值，再运行 <code>./install.sh</code>。只用文字聊天不需要 TURN。</p></section>
 <section id="maintain"><h2>更新时保留片库</h2>
 <p>先备份私有 .env 和项目数据卷，等大家看完再更新：重建会中断连接。如果最初用 Git 安装，在原目录查看变更后运行：</p>
 <pre><code>git pull --ff-only
 ./install.sh
 docker compose ps</code></pre>
 <p>如果最初用 ZIP 安装，在原目录更新源码，不要执行 git pull。保留 .env、Compose 项目名和原有命名卷。重跑安装器后，打开一部已有影片，确认字幕也在。</p>
+<p>从没有站点设置的旧版本升级后，站点照常可用；安装器结束时会显示 <code>/admin</code> 地址和设置码，随时可以去完成设置向导。.env 里已经填过的字幕搜索和语音配置会作为默认值显示出来。</p>
 <p><code>./uninstall.sh</code> 只停止项目并保留数据。追加 <code>--purge-data --yes</code> 会永久删除项目卷，包括影片和证书；日常升级不要使用。</p></section>
