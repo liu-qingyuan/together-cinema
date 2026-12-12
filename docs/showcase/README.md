@@ -5,7 +5,7 @@
 
 Captured from the running app in a local demo, using two independent browser sessions. The mobile view is a Chrome viewport capture, not a physical-device test.
 
-除 hero、desktop、mobile 和 tour 外，本页截图可用 `python -m scripts.capture_site_shots --only readme` 在临时演示环境重新拍摄。Apart from hero, desktop, mobile and tour, `python -m scripts.capture_site_shots --only readme` retakes these images in a temporary demo.
+本页截图可用 `python -m scripts.capture_site_shots --only readme` 在临时演示环境重新拍摄；双端首图、桌面与手机原图和 20 秒动态演示用 `--only hero` 重拍。`python -m scripts.capture_site_shots --only readme` retakes these images in a temporary demo; `--only hero` retakes the two-screen image, the desktop and mobile views and the 20-second tour.
 
 ### 01　入场 / Enter the room
 
