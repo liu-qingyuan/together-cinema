@@ -7,11 +7,28 @@ Source releases are published at https://github.com/liu-qingyuan/together-cinema
 GitHub Releases are source-only and published by `.github/workflows/release.yml`
 when a `vX.Y.Z` tag is pushed. Nothing else publishes them; normal pushes never do.
 
-1. On a branch, add a `## X.Y.Z — short subtitle` section at the top of
-   `CHANGELOG.md`. It becomes the release body as written, and the release title
-   is `Together Cinema X.Y.Z · short subtitle`. Say what is stable, optional and
-   known broken (including Quark), and end with a "Known limitations" line.
-   Preview it with `python3 scripts/release_notes.py vX.Y.Z`.
+1. On a branch, add a bilingual section at the top of `CHANGELOG.md`, Chinese
+   first, with the same facts in the same order in both blocks:
+   ```markdown
+   ## X.Y.Z — 中文副标题 / English subtitle
+
+   ### 中文
+
+   - ...
+   - 已知限制：...
+
+   ### English
+
+   - ...
+   - Known limitations: ...
+   ```
+   The body (both blocks) becomes the release body as written, and the release
+   title is `Together Cinema X.Y.Z · 中文副标题 / English subtitle`. Say what is
+   stable, optional and known broken (including Quark), and end each block with a
+   known-limitations line. The check refuses a section that has the two-part
+   subtitle or a language block but not all of them, puts English first, or leaves
+   a block empty; older English-only sections (`## X.Y.Z — subtitle`, no blocks)
+   remain valid. Preview it with `python3 scripts/release_notes.py vX.Y.Z`.
 2. Merge to `main` and wait for green CI on the merge commit.
 3. Tag that commit and push only the tag:
    ```sh
@@ -28,7 +45,8 @@ If the workflow fails, no release is created. Read the failed job:
   (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix on `main`, and tag
   the fixed commit. Re-run the workflow instead only for a flaky failure.
 - **check**: the tag does not match the newest CHANGELOG section, the section has
-  no subtitle or text, or the commit is not on `main`. Delete the tag, fix the
+  no subtitle or text, its language blocks are incomplete, or the commit is not on
+  `main`. Delete the tag, fix the
   CHANGELOG or tag a commit on `main`, and push the tag again.
 - **publish**: a release for the tag already exists (delete it by hand only if it is
   wrong) or the GitHub API failed; re-run the failed job once the cause is gone.
