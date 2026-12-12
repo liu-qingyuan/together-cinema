@@ -1,6 +1,8 @@
 from html.parser import HTMLParser
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import re
+import subprocess
 import unittest
 from urllib.parse import urlsplit
 
@@ -78,3 +80,16 @@ class ProjectSiteTest(unittest.TestCase):
                 alt = 'zh-CN' if lang == 'en' else 'en'
                 for page in (guide, deploy):
                     self.assertIn(alt + '.html', Links(page).urls)
+
+    def test_markdown_table_cells_keep_pipes_escaped(self):
+        # GitHub splits table rows on every unescaped |, even inside alt text or code spans.
+        root = Path(__file__).resolve().parents[1]
+        files = subprocess.run(['git', 'ls-files', '*.md'], cwd=root, capture_output=True, text=True,
+                               check=True).stdout.split()
+        for name in files:
+            for number, line in enumerate((root / name).read_text().splitlines(), 1):
+                if not line.lstrip().startswith('|'):
+                    continue
+                for cell in re.findall(r'\[([^\[\]]*)\]|`([^`]*)`', line):
+                    with self.subTest(file=name, line=number):
+                        self.assertNotRegex(''.join(cell), r'(?<!\\)\|')
