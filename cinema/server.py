@@ -31,6 +31,7 @@ from .storage import free_bytes, has_room
 from .subtitles import extract_subtitles, list_subtitles, subtitle_path, remove_subtitles
 from . import subtitles
 from . import site_subtitles
+from .site_settings import SESSION_SECONDS, Rejected, SiteSettings
 
 WEB_DIR = Path(__file__).resolve().parent.parent / 'web'
 RATES = (.5, .75, 1, 1.25, 1.5, 2)
@@ -209,6 +210,10 @@ def create_app(data_dir=None, password=None, secure=None):
     secure = secure if secure is not None else os.environ.get('COOKIE_SECURE', 'true') == 'true'
     rooms = {'01': Room('01')}
     cover_members = {}
+    site_settings = SiteSettings(data_dir, password)
+    site_settings.announce()
+    # The wizard, sign-in and forgotten password; every other /api/admin/* needs `admin_session`.
+    admin_open = {'/api/admin/setup', '/api/admin/login', '/api/admin/forgot'}
 
     def room_code(value):
         if not isinstance(value, str):
@@ -320,7 +325,11 @@ def create_app(data_dir=None, password=None, secure=None):
             if origin != scheme + '://' + request.host:
                 raise web.HTTPForbidden(text='来源不匹配', headers={'X-Cinema-Error': 'origin_mismatch'})
         public_cover_read = request.path == '/api/covers' and request.method in ('GET', 'HEAD')
-        if (request.path.startswith('/api/') and request.path != '/api/login' and not public_cover_read or
+        if request.path.startswith('/api/admin/'):
+            if (request.path not in admin_open and
+                    not site_settings.valid_session(request.cookies.get('admin_session', ''))):
+                raise web.HTTPUnauthorized(text='请先登录站点设置', headers={'X-Cinema-Error': 'admin_login_required'})
+        elif (request.path.startswith('/api/') and request.path != '/api/login' and not public_cover_read or
                 request.path.startswith('/media/') or request.path == '/ws'):
             if not authenticated(request):
                 raise web.HTTPUnauthorized(text='请先登录', headers={'X-Cinema-Error': 'login_required'})
@@ -410,6 +419,54 @@ def create_app(data_dir=None, password=None, secure=None):
         response = web.json_response({'ok': True})
         response.del_cookie('watch_session')
         return response
+
+    async def admin_page(request):
+        return web.FileResponse(WEB_DIR / 'admin.html', headers={'Cache-Control': 'no-store'})
+
+    async def admin_body(request):
+        if request.content_length and request.content_length > 4096:
+            raise web.HTTPRequestEntityTooLarge(max_size=4096, actual_size=request.content_length)
+        try:
+            body = await request.clone(client_max_size=4096).json()
+        except ValueError:
+            raise web.HTTPBadRequest(text='无效请求')
+        if not isinstance(body, dict):
+            raise web.HTTPBadRequest(text='无效请求')
+        return body
+
+    def admin_signed_in():
+        response = private_json({'ok': True})
+        response.set_cookie('admin_session', site_settings.session(),
+                            httponly=True, secure=secure, samesite='Strict', max_age=SESSION_SECONDS)
+        return response
+
+    async def admin_setup_state(request):
+        return private_json({'claimed': site_settings.claimed})
+
+    async def admin_setup(request):
+        body = await admin_body(request)
+        try:
+            site_settings.claim(body.get('code'), body.get('password'))
+        except Rejected as error:
+            raise web.HTTPBadRequest(text=str(error), headers={'X-Cinema-Error': error.code})
+        return admin_signed_in()
+
+    async def admin_login(request):
+        if not site_settings.verify((await admin_body(request)).get('password')):
+            raise web.HTTPUnauthorized(text='密码错误', headers={'X-Cinema-Error': 'admin_password_invalid'})
+        return admin_signed_in()
+
+    async def admin_forgot(request):
+        site_settings.new_setup_code()
+        return private_json({'ok': True})
+
+    async def admin_logout(request):
+        response = private_json({'ok': True})
+        response.del_cookie('admin_session')
+        return response
+
+    async def admin_session(request):
+        return private_json({'ok': True})
 
     async def library_changed(removed=None):
         for room in list(rooms.values()):
@@ -1081,6 +1138,13 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/assets/{name}', player_asset)
     app.router.add_post('/api/login', login)
     app.router.add_post('/api/logout', logout)
+    app.router.add_get('/admin', admin_page)
+    app.router.add_get('/api/admin/setup', admin_setup_state)
+    app.router.add_post('/api/admin/setup', admin_setup)
+    app.router.add_post('/api/admin/login', admin_login)
+    app.router.add_post('/api/admin/forgot', admin_forgot)
+    app.router.add_post('/api/admin/logout', admin_logout)
+    app.router.add_get('/api/admin/session', admin_session)
     app.router.add_get('/api/library', library)
     app.router.add_get('/api/subtitles/{name}', subtitle_list)
     app.router.add_get('/api/subtitles/{name}/{track}.{extension}', subtitle_track)
@@ -1111,4 +1175,6 @@ def create_app(data_dir=None, password=None, secure=None):
 
 
 if __name__ == '__main__':
+    # INFO reaches `docker compose logs watch`, where the owner finds the setup code.
+    logging.basicConfig(level=logging.INFO, format='%(levelname)s %(name)s: %(message)s')
     web.run_app(create_app(), host='0.0.0.0', port=8080, access_log=None)
