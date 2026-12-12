@@ -112,7 +112,8 @@ ENV
  fi
  printf '%s\n' "Site settings: $site_url/admin"
  # Printed only while no administrator has claimed the site; later codes appear in `docker compose logs watch`.
- setup_code=$(docker compose exec -T watch python -m cinema.site_settings)
- if [ -n "$setup_code" ]; then printf '%s\n' "Setup code (one-time, enter it at /admin): $setup_code"; fi
+ if ! setup_code=$(docker compose exec -T watch python -m cinema.site_settings); then
+  printf '%s\n' 'Could not read the setup code now; find it with: docker compose logs watch'
+ elif [ -n "$setup_code" ]; then printf '%s\n' "Setup code (one-time, enter it at /admin): $setup_code"; fi
 }
 main "$@"
