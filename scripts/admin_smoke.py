@@ -3,8 +3,9 @@
 Uses Chrome/Playwright against a loopback-only app on a temporary data directory.
 In Chinese and in English: the setup wizard with the logged setup code (skipping its subtitle
 search and voice steps), sign-out, a wrong password, sign-in, and a forgotten password replaced
-with a new code. Then (#78) the wizard filling in and testing subtitle search against the local
-OpenSubtitles fake and voice, and a room finding the search in subtitle matching (needs ffmpeg).
+with a new code; signed in, the read-only deployment status (#79), with no secret on the page.
+Then (#78) the wizard filling in and testing subtitle search against the local OpenSubtitles fake
+and voice, and a room finding the search in subtitle matching (needs ffmpeg).
 """
 import argparse
 import asyncio
@@ -27,12 +28,39 @@ from tests.fake_opensubtitles import FakeOpenSubtitles, result
 COPY = {
     'zh-CN': {'wizard': '设置向导', 'login': '管理员登录', 'reset': '设置新密码', 'signed_in': '管理员已登录',
               'wrong_code': '设置码无效', 'short': '至少 8 位', 'mismatch': '不一致', 'wrong_password': '密码错误',
-              'subtitles_step': '第 3 步：字幕搜索（可跳过）', 'voice_step': '第 4 步：语音（可跳过）'},
+              'subtitles_step': '第 3 步：字幕搜索（可跳过）', 'voice_step': '第 4 步：语音（可跳过）',
+              'status': '部署状态', 'off': '未启用', 'on': '已启用', 'network_off': '未启用（解析服务未运行）',
+              'reserve': '3 GiB', 'converter': '内存 384m，CPU 0.25 核', 'https_how': './install.sh --domain <域名>'},
     'en': {'wizard': 'Setup wizard', 'login': 'Administrator sign-in', 'reset': 'Set a new password',
            'signed_in': 'Signed in as administrator', 'wrong_code': 'setup code is invalid',
            'short': 'at least 8 characters', 'mismatch': 'do not match', 'wrong_password': 'Wrong password',
-           'subtitles_step': 'Step 3: Subtitle search (optional)', 'voice_step': 'Step 4: Voice (optional)'},
+           'subtitles_step': 'Step 3: Subtitle search (optional)', 'voice_step': 'Step 4: Voice (optional)',
+           'status': 'Deployment status', 'off': 'Off', 'on': 'On', 'network_off': 'Off (the extractor is not running)',
+           'reserve': '3 GiB', 'converter': 'Memory 384m, 0.25 CPU', 'https_how': './install.sh --domain <domain>'},
 }
+
+DANMU_TOKEN = 'd' * 64
+# Deployment settings as Compose would pass them: external danmaku on (a token-bearing address),
+# no extractor running, a 3 GiB reserve and the default conversion limits.
+DEPLOYMENT = {'WATCH_EXTRACTOR_URL': 'http://127.0.0.1:1', 'WATCH_DANMU_API_URL': 'http://danmu:9321/' + DANMU_TOKEN,
+              'RESERVE_BYTES': str(3 * 1024**3), 'CONVERTER_MEMORY': '384m', 'CONVERTER_CPUS': '0.25'}
+
+
+async def check_status(page, text):
+    """The read-only deployment status, its server commands, and no secret anywhere on the page."""
+    await expect(page.locator('#deployStatus h3')).to_have_text(text['status'])
+    await expect(page.locator('#statusHttps')).to_have_text(text['off'])
+    await expect(page.locator('#statusNetwork')).to_have_text(text['network_off'])
+    await expect(page.locator('#statusDanmaku')).to_have_text(text['on'])
+    await expect(page.locator('#statusReserve')).to_have_text(text['reserve'])
+    await expect(page.locator('#statusConverter')).to_have_text(text['converter'])
+    await expect(page.locator('#deployStatus')).to_contain_text(text['https_how'])
+    for command in ['./install.sh --network', './install.sh --danmaku', 'docs/deployment.md', 'RESERVE_BYTES',
+                    'CONVERTER_MEMORY', 'CONVERTER_CPUS']:
+        await expect(page.locator('#deployStatus')).to_contain_text(command)
+    html = await page.content()
+    for secret in [DANMU_TOKEN, 'danmu:9321', 'admin-smoke-synthetic-secret']:
+        assert secret not in html, secret
 
 
 class Codes(logging.Handler):
@@ -52,7 +80,8 @@ async def walk(browser, language, errors):
     log.setLevel(logging.INFO)
     text = COPY[language]
     with tempfile.TemporaryDirectory(prefix='cinema-admin-') as directory:
-        app = create_app(Path(directory), 'admin-smoke-synthetic-secret', secure=False)
+        with mock.patch.dict(os.environ, DEPLOYMENT):
+            app = create_app(Path(directory), 'admin-smoke-synthetic-secret', secure=False)
         async with TestServer(app, host='127.0.0.1') as server:
             context = await browser.new_context(locale=language)
             await context.add_init_script(f"localStorage.setItem('watchLanguage', '{language}')")
@@ -80,6 +109,7 @@ async def walk(browser, language, errors):
             # #78: the wizard's subtitle search and voice steps can both be skipped.
             await expect(page.locator('#subtitlesForm .wizard-only')).to_have_text(text['subtitles_step'])
             await expect(page.locator('#voiceForm')).to_be_hidden()
+            await expect(page.locator('#deployStatus')).to_be_hidden()
             await page.click('#wizardSkip')
             await expect(page.locator('#voiceForm .wizard-only')).to_have_text(text['voice_step'])
             await expect(page.locator('#subtitlesForm')).to_be_hidden()
@@ -88,6 +118,7 @@ async def walk(browser, language, errors):
             await expect(page.locator('#subtitlesForm')).to_be_visible()
             await expect(page.locator('#voiceForm')).to_be_visible()
             await expect(page.locator('#wizardSkip')).to_be_hidden()
+            await check_status(page, text)
 
             await page.reload()
             await expect(page.locator('#settingsView')).to_be_visible()
@@ -124,11 +155,13 @@ async def walk(browser, language, errors):
             other = 'en' if language == 'zh-CN' else 'zh-CN'
             await page.select_option('#interfaceLanguage', other)
             await expect(page.locator('#settingsView h2')).to_have_text(COPY[other]['signed_in'])
+            await check_status(page, COPY[other])
             await context.close()
     log.removeHandler(codes)
     return {'wizard_wrong_code_mismatch_short': 'rejected', 'claimed_and_signed_in': True,
             'wizard_subtitle_and_voice_steps_skipped': True,
-            'sign_out_wrong_password_sign_in': 'passed', 'forgot_keeps_old_password_until_new_code': 'passed'}
+            'sign_out_wrong_password_sign_in': 'passed', 'forgot_keeps_old_password_until_new_code': 'passed',
+            'deployment_status_read_only_without_secrets': 'passed'}
 
 
 async def subtitle_search(browser, errors):

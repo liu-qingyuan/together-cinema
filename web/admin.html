@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f9f7"><meta name="robots" content="noindex"><script src="/assets/locale-messages.js?v=23"></script><script src="/assets/locale.js?v=2"></script><title data-i18n="admin.title">站点设置 · Together Cinema</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f9f7"><meta name="robots" content="noindex"><script src="/assets/locale-messages.js?v=24"></script><script src="/assets/locale.js?v=2"></script><title data-i18n="admin.title">站点设置 · Together Cinema</title>
 <style>
 :root{color-scheme:light;--paper:#f8f9f7;--card:#fff;--text:#1d2126;--muted:#5d6670;--stroke:#d5dae0;--accent:#3d4ea8;--danger:#a32f2f}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#191b1f;--card:#22252b;--text:#eceef1;--muted:#a4acb6;--stroke:#3a3f47;--accent:#b1bfff;--danger:#ff9b9b}}
@@ -17,7 +17,7 @@ select{font:inherit;padding:4px;background:var(--card);color:var(--text);border:
 .settings-group{border-top:1px solid var(--stroke);margin-top:20px;padding-top:4px}h3{margin:16px 0 4px;font-size:17px}
 .source{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.source button{margin:0;padding:0;border:0;font-size:14px;text-decoration:underline}
 [role=status]{min-height:1.6em;margin:12px 0 0}[role=status].failed{color:var(--danger)}
-#settingsView:not([data-wizard]) .wizard-only,#settingsView[data-wizard] #settingsArea>:not([data-current]),#settingsView[data-wizard] #signOut{display:none}
+#settingsView:not([data-wizard]) .wizard-only,#settingsView[data-wizard] #settingsArea>:not([data-current]),#settingsView[data-wizard] #signOut,#settingsView[data-wizard] #deployStatus{display:none}
 #settingsView[data-wizard] .settings-group{border:0;margin:0}
 </style></head>
 <body>
@@ -85,6 +85,26 @@ select{font:inherit;padding:4px;background:var(--card);color:var(--text);border:
         <p role="status" id="voiceStatus"></p>
       </form>
     </div>
+    <!-- Deployment status (issue 79): read-only, from GET /api/admin/status; changed only on the server. -->
+    <style>#deployStatus h3{margin:24px 0 4px;font-size:17px}#deployStatus dl{margin:12px 0 0}#deployStatus dt{font-weight:600;margin-top:12px}#deployStatus dd{margin:0}</style>
+    <div id="deployStatus" class="settings-group">
+      <h3 data-i18n="admin.status.title">部署状态</h3>
+      <p class="hint" data-i18n="admin.status.intro">这些设置只能在服务器上修改，这里只显示当前状态，不显示任何密钥。</p>
+      <dl>
+        <dt data-i18n="admin.status.https">HTTPS</dt>
+        <dd><span id="statusHttps" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.httpsHow">启用或更换域名：在服务器上运行 ./install.sh --domain &lt;域名&gt;</p></dd>
+        <dt data-i18n="admin.status.network">网络解析</dt>
+        <dd><span id="statusNetwork" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.networkHow">启用：在服务器上运行 ./install.sh --network；停用步骤见 docs/deployment.md。</p></dd>
+        <dt data-i18n="admin.status.danmaku">外部弹幕</dt>
+        <dd><span id="statusDanmaku" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.danmakuHow">启用：在服务器上运行 ./install.sh --danmaku；停用步骤见 docs/deployment.md。</p></dd>
+        <dt data-i18n="admin.status.reserve">磁盘预留</dt>
+        <dd><span id="statusReserve" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.reserveHow">修改：编辑服务器上 .env 中的 RESERVE_BYTES（字节），然后重跑 ./install.sh。</p></dd>
+        <dt data-i18n="admin.status.converter">转换资源上限</dt>
+        <dd><span id="statusConverter" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.converterHow">修改：编辑服务器上 .env 中的 CONVERTER_MEMORY、CONVERTER_CPUS，然后重跑 ./install.sh。</p></dd>
+      </dl>
+      <p role="alert" id="statusError"></p>
+    </div>
+    <!-- End of deployment status. -->
     <button type="button" class="quiet wizard-only" id="wizardSkip" data-i18n="admin.source.skip">跳过</button>
     <button type="button" class="quiet" id="signOut" data-i18n="admin.signOut">退出登录</button>
   </section>
@@ -105,8 +125,20 @@ function show(view,reset=false){
   L.text($('setupSubmit'),L.message(reset?'admin.resetSubmit':'admin.finish'));
   $('backToLogin').hidden=!reset;
   for(const id of ['setupError','loginError'])$(id).textContent='';
-  if(view==='settings'){wizard(null);loadSettings();}
+  if(view==='settings'){wizard(null);loadSettings();loadStatus();}
   document.querySelector('#'+view+'View input')?.focus();
+}
+// Deployment status (issue 79): read-only.
+async function loadStatus(){
+  $('statusError').textContent='';
+  try{
+    const status=await api('/api/admin/status'),on=value=>L.message(value?'admin.status.on':'admin.status.off');
+    L.text($('statusHttps'),on(status.https));
+    L.text($('statusNetwork'),L.message(status.network?'admin.status.networkOn':'admin.status.networkOff'));
+    L.text($('statusDanmaku'),on(status.danmaku));
+    L.text($('statusReserve'),L.message('admin.status.reserveValue',{size:+(status.reserve_bytes/1024**3).toFixed(2)}));
+    L.text($('statusConverter'),L.message('admin.status.converterValue',{memory:status.converter_memory,cpus:status.converter_cpus}));
+  }catch(failure){L.text($('statusError'),L.error(failure));}
 }
 async function refresh(){
   if((await fetch('/api/admin/session')).ok)return show('settings');

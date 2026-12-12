@@ -14,7 +14,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from aiohttp import ClientError, WSMsgType, web
+from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 from .parallel_upload import ParallelUploads
 from . import playback_policy
 from .conversion import CONVERSION_EXTENSIONS, PENDING, enqueue, list_jobs
@@ -472,6 +472,25 @@ def create_app(data_dir=None, password=None, secure=None):
     async def admin_session(request):
         return private_json({'ok': True})
 
+    # Deployment status (issue 79): read-only, changed only with ./install.sh and .env on the server.
+    # Never includes a secret: danmaku reports only whether its (token-bearing) address is set.
+    converter_memory = os.environ.get('CONVERTER_MEMORY', '384m')
+    converter_cpus = os.environ.get('CONVERTER_CPUS', '0.25')
+
+    async def extractor_running():
+        """Whether the `network` profile's extractor answers its health check. Compose always
+        hands watch the extractor's address, so only a running extractor shows the profile is on."""
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=2), trust_env=False) as session:
+                async with session.get(network.extractor_url + '/healthz') as response:
+                    return response.status == 200
+        except (ClientError, asyncio.TimeoutError):
+            return False
+
+    async def admin_status(request):
+        return private_json({'https': secure, 'network': await extractor_running(), 'danmaku': external.enabled,
+                             'reserve_bytes': reserve, 'converter_memory': converter_memory,
+                             'converter_cpus': converter_cpus})
     # #78: subtitle search and voice settings, saved at /admin over `.env` and in effect at once.
     async def admin_settings(request):
         return private_json(settings.shown())
@@ -1183,6 +1202,7 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_post('/api/admin/forgot', admin_forgot)
     app.router.add_post('/api/admin/logout', admin_logout)
     app.router.add_get('/api/admin/session', admin_session)
+    app.router.add_get('/api/admin/status', admin_status)
     app.router.add_get('/api/admin/settings', admin_settings)
     app.router.add_post('/api/admin/settings', admin_settings_save)
     app.router.add_delete('/api/admin/settings/{name}', admin_settings_reset)
