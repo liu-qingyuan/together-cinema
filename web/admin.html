@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f9f7"><meta name="robots" content="noindex"><script src="/assets/locale-messages.js?v=22"></script><script src="/assets/locale.js?v=2"></script><title data-i18n="admin.title">站点设置 · Together Cinema</title>
+<style>
+:root{color-scheme:light;--paper:#f8f9f7;--card:#fff;--text:#1d2126;--muted:#5d6670;--stroke:#d5dae0;--accent:#3d4ea8;--danger:#a32f2f}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#191b1f;--card:#22252b;--text:#eceef1;--muted:#a4acb6;--stroke:#3a3f47;--accent:#b1bfff;--danger:#ff9b9b}}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--text);font:16px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;max-width:640px;margin:0 auto;padding:20px}
+header h1{margin:0;font-size:22px}main{max-width:640px;margin:0 auto;padding:0 20px 48px}
+section{background:var(--card);border:1px solid var(--stroke);border-radius:8px;padding:24px}h2{margin:0 0 8px;font-size:20px}
+fieldset{border:0;margin:20px 0 0;padding:0}legend{font-weight:600;padding:0}label{display:block;margin:12px 0 4px}
+input{display:block;width:100%;padding:10px 12px;border:1px solid var(--stroke);border-radius:4px;background:var(--paper);color:var(--text);font:inherit}
+button{margin:20px 12px 0 0;padding:10px 18px;border:1px solid var(--accent);border-radius:4px;background:var(--accent);color:var(--paper);font:inherit;cursor:pointer}
+button.quiet{background:transparent;color:var(--accent)}button:disabled{opacity:.6;cursor:progress}
+.hint{color:var(--muted);font-size:14px;margin:4px 0}[role=alert]{color:var(--danger);min-height:1.6em;margin:12px 0 0}
+select{font:inherit;padding:4px;background:var(--card);color:var(--text);border:1px solid var(--stroke);border-radius:4px}
+</style></head>
+<body>
+<header><h1 data-i18n="admin.heading">站点设置</h1>
+  <label class="hint"><span data-i18n="admin.language">界面语言</span> <select id="interfaceLanguage"><option value="zh-CN" lang="zh-CN">简体中文</option><option value="en" lang="en">English</option></select></label>
+</header>
+<main>
+  <section id="setupView" hidden>
+    <h2 id="setupTitle" data-i18n="admin.wizardTitle">设置向导</h2>
+    <p id="setupIntro" data-i18n="admin.wizardIntro">这个站点还没有管理员。先输入设置码，证明你能登录服务器，再设置管理员密码。</p>
+    <form id="setupForm">
+      <fieldset><legend data-i18n="admin.stepCode">第 1 步：设置码</legend>
+        <label for="setupCode" data-i18n="admin.code">设置码</label>
+        <input id="setupCode" name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required>
+        <p class="hint" data-i18n="admin.codeHint">设置码只能用一次。</p></fieldset>
+      <fieldset><legend data-i18n="admin.stepPassword">第 2 步：管理员密码</legend>
+        <label for="setupPassword" data-i18n="admin.password">管理员密码（至少 8 位）</label>
+        <input id="setupPassword" type="password" autocomplete="new-password" minlength="8" required>
+        <label for="setupConfirm" data-i18n="admin.confirm">再次输入密码</label>
+        <input id="setupConfirm" type="password" autocomplete="new-password" minlength="8" required></fieldset>
+      <button id="setupSubmit" data-i18n="admin.finish">完成设置</button><button type="button" class="quiet" id="backToLogin" data-i18n="admin.backToLogin" hidden>返回登录</button>
+      <p role="alert" id="setupError"></p>
+    </form>
+  </section>
+  <section id="loginView" hidden>
+    <h2 data-i18n="admin.loginTitle">管理员登录</h2>
+    <form id="loginForm">
+      <label for="loginPassword" data-i18n="admin.passwordLabel">管理员密码</label>
+      <input id="loginPassword" type="password" autocomplete="current-password" required>
+      <button id="loginSubmit" data-i18n="admin.signIn">登录</button><button type="button" class="quiet" id="forgot" data-i18n="admin.forgot">忘记密码</button>
+      <p role="alert" id="loginError"></p>
+    </form>
+  </section>
+  <section id="settingsView" hidden>
+    <h2 data-i18n="admin.settingsTitle">管理员已登录</h2>
+    <div id="settingsArea"><p class="hint" data-i18n="admin.placeholder">字幕搜索、语音和部署状态的设置会显示在这里。</p></div>
+    <button type="button" class="quiet" id="signOut" data-i18n="admin.signOut">退出登录</button>
+  </section>
+</main>
+<script>
+'use strict';
+const L=CinemaLocale,$=id=>document.getElementById(id);
+async function api(path,body){
+  const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!response.ok)throw await L.responseError(response);
+  return response.json();
+}
+// `reset`: a claimed site whose owner asked for a new setup code to replace a forgotten password.
+function show(view,reset=false){
+  for(const name of ['setup','login','settings'])$(name+'View').hidden=name!==view;
+  L.text($('setupTitle'),L.message(reset?'admin.resetTitle':'admin.wizardTitle'));
+  L.text($('setupIntro'),L.message(reset?'admin.resetIntro':'admin.wizardIntro'));
+  L.text($('setupSubmit'),L.message(reset?'admin.resetSubmit':'admin.finish'));
+  $('backToLogin').hidden=!reset;
+  for(const id of ['setupError','loginError'])$(id).textContent='';
+  document.querySelector('#'+view+'View input')?.focus();
+}
+async function refresh(){
+  if((await fetch('/api/admin/session')).ok)return show('settings');
+  show((await api('/api/admin/setup')).claimed?'login':'setup');
+}
+function submit(form,error,action){
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=form.querySelector('button:not([type])');button.disabled=true;$(error).textContent='';
+    try{await action();}catch(failure){L.text($(error),L.error(failure));}finally{button.disabled=false;}
+  });
+}
+submit($('setupForm'),'setupError',async()=>{
+  if($('setupPassword').value!==$('setupConfirm').value)throw L.failure('admin.passwordMismatch');
+  await api('/api/admin/setup',{code:$('setupCode').value,password:$('setupPassword').value});
+  $('setupForm').reset();show('settings');
+});
+submit($('loginForm'),'loginError',async()=>{
+  await api('/api/admin/login',{password:$('loginPassword').value});
+  $('loginForm').reset();show('settings');
+});
+$('forgot').addEventListener('click',async()=>{
+  try{await api('/api/admin/forgot',{});show('setup',true);}catch(failure){L.text($('loginError'),L.error(failure));}
+});
+$('backToLogin').addEventListener('click',()=>show('login'));
+$('signOut').addEventListener('click',async()=>{await api('/api/admin/logout',{});show('login');});
+refresh().catch(failure=>{show('login');L.text($('loginError'),L.error(failure));});
+</script>
+</body></html>

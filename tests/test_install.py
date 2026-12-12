@@ -9,7 +9,7 @@ class InstallerTests(unittest.TestCase):
  def sandbox(self):
   temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup);root=Path(temp.name)
   for n in ['install.sh','uninstall.sh']:shutil.copy2(ROOT/n,root/n)
-  (root/'bin').mkdir();stub=root/'bin/docker';stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nif [ "$1" = info ] && [ "${FAKE_DOWN:-}" = 1 ]; then exit 1; fi\nif [ "$1" = context ]; then echo fixture-context; fi\nexit 0\n');stub.chmod(0o755)
+  (root/'bin').mkdir();stub=root/'bin/docker';stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nif [ "$1" = info ] && [ "${FAKE_DOWN:-}" = 1 ]; then exit 1; fi\nif [ "$1" = context ]; then echo fixture-context; fi\nif [ "$2" = exec ]; then [ "${FAKE_EXEC_FAIL:-}" = 1 ] && exit 1; printf "%s" "${FAKE_SETUP_CODE:-}"; fi\nexit 0\n');stub.chmod(0o755)
   env=os.environ.copy();env['PATH']=str(root/'bin')+os.pathsep+env['PATH'];env['DOCKER_LOG']=str(root/'commands');return root,env
  def run_install(self,root,env,*args):return subprocess.run(['sh',str(root/'install.sh'),*args],env=env,capture_output=True,text=True)
  def test_check_generates_private_unique_secrets_without_starting(self):
@@ -39,6 +39,15 @@ class InstallerTests(unittest.TestCase):
   self.assertEqual(read(existing)['COMPOSE_PROFILES'],'network,danmaku');self.assertNotEqual(tokens[0],tokens[1])
  def test_install_waits_and_preserves_data_no_backup_or_prune(self):
   root,env=self.sandbox();p=self.run_install(root,env);self.assertEqual(p.returncode,0,p.stderr);commands=(root/'commands').read_text();self.assertIn('up --build --detach --wait',commands);self.assertNotIn('prune',commands);self.assertNotIn(' save ',commands);self.assertNotIn('down',commands)
+ def test_install_ends_with_the_site_settings_address_and_an_unclaimed_setup_code(self):
+  root,env=self.sandbox();env['FAKE_SETUP_CODE']='ABCD-EFGH-JKLM';p=self.run_install(root,env);self.assertEqual(p.returncode,0,p.stderr)
+  self.assertIn('http://127.0.0.1:8080/admin',p.stdout);self.assertIn('ABCD-EFGH-JKLM',p.stdout)
+  self.assertIn('compose exec -T watch python -m cinema.site_settings',(root/'commands').read_text())
+  env['FAKE_SETUP_CODE']='';p=self.run_install(root,env,'--domain','cinema.example.com');self.assertEqual(p.returncode,0,p.stderr)
+  self.assertIn('https://cinema.example.com/admin',p.stdout);self.assertNotIn('ABCD-EFGH-JKLM',p.stdout);self.assertNotIn('Setup code',p.stdout)
+ def test_setup_code_lookup_failure_does_not_fail_a_healthy_install(self):
+  root,env=self.sandbox();env['FAKE_EXEC_FAIL']='1';p=self.run_install(root,env);self.assertEqual(p.returncode,0,p.stderr)
+  self.assertIn('http://127.0.0.1:8080/admin',p.stdout);self.assertIn('docker compose logs watch',p.stdout);self.assertNotIn('Setup code (one-time',p.stdout)
  def test_bad_domain_port_or_unknown_flags_have_no_side_effect(self):
   for args in [('--domain','bad.example;touch pwn'),('--domain','https://example.com'),('--port','70000'),('--port','abc'),('--unknown',)]:
    root,env=self.sandbox();p=self.run_install(root,env,*args);self.assertNotEqual(p.returncode,0);self.assertFalse((root/'.env').exists());self.assertFalse((root/'commands').exists())

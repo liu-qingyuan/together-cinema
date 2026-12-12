@@ -29,7 +29,7 @@ class TranslationContract(unittest.TestCase):
     def test_dictionary_and_first_party_references_are_complete(self):
         messages = load_messages()
         validate_messages(messages)
-        paths = [ROOT / 'web/index.html'] + [ROOT / ('web/assets/' + name) for name in
+        paths = [ROOT / 'web/index.html', ROOT / 'web/admin.html'] + [ROOT / ('web/assets/' + name) for name in
             ['site-nav.js', 'memory-reel.js', 'room-atlas-v2.js', 'locale.js']]
         prefixes = '|'.join(sorted({key.split('.')[0] for key in messages}))
         for path in paths:

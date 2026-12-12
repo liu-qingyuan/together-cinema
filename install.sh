@@ -14,6 +14,7 @@ Usage: ./install.sh [--network] [--danmaku] [--domain HOST] [--port PORT] [--che
   --help          Show this help without Docker or filesystem changes
 Secrets are generated once in .env (mode600); media lives in a named Docker volume.
 No sudo, automatic backups, remote shell download, or global prune is performed.
+After install, open /admin and enter the printed setup code to claim site settings.
 Optional OpenSubtitles search: fill OPENSUBTITLES_API_KEY, OPENSUBTITLES_USERNAME and
 OPENSUBTITLES_PASSWORD in .env (see .env.example), then rerun ./install.sh.
 HELP
@@ -102,8 +103,17 @@ ENV
  docker compose up --build --detach --wait --wait-timeout 180
  domain=$(get_value CADDY_SITE)
  if [ -n "$domain" ]; then
-  printf '%s\n' "Ready: https://$domain" 'Site login username: cinema' 'Site password: read SITE_PASSWORD from your private .env (never commit/share that file).'
+  site_url="https://$domain"
+  printf '%s\n' "Ready: $site_url" 'Site login username: cinema' 'Site password: read SITE_PASSWORD from your private .env (never commit/share that file).'
   printf '%s\n' 'DNS must point to this host; allow TCP80/443. Initial certificate issuance may take time.'
- else printf '%s\n' "Ready: http://127.0.0.1:$(get_value HOST_PORT)" 'Local-only listener. Use --domain HOST for protected public HTTPS.'; fi
+ else
+  site_url="http://127.0.0.1:$(get_value HOST_PORT)"
+  printf '%s\n' "Ready: $site_url" 'Local-only listener. Use --domain HOST for protected public HTTPS.'
+ fi
+ printf '%s\n' "Site settings: $site_url/admin"
+ # Printed only while no administrator has claimed the site; later codes appear in `docker compose logs watch`.
+ if ! setup_code=$(docker compose exec -T watch python -m cinema.site_settings); then
+  printf '%s\n' 'Could not read the setup code now; find it with: docker compose logs watch'
+ elif [ -n "$setup_code" ]; then printf '%s\n' "Setup code (one-time, enter it at /admin): $setup_code"; fi
 }
 main "$@"

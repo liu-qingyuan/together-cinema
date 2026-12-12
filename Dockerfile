@@ -5,7 +5,7 @@ RUN mkdir -p /data/media /data/subtitles /data/conversions /data/incoming && cho
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY cinema ./cinema
-COPY web/index.html ./web/
+COPY web/index.html web/admin.html ./web/
 COPY web/help ./web/help
 COPY web/assets ./web/assets
 RUN chmod -R a+rX /app/cinema /app/web
