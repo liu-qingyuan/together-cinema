@@ -9,7 +9,7 @@ class InstallerTests(unittest.TestCase):
  def sandbox(self):
   temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup);root=Path(temp.name)
   for n in ['install.sh','uninstall.sh']:shutil.copy2(ROOT/n,root/n)
-  (root/'bin').mkdir();stub=root/'bin/docker';stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nif [ "$1" = info ] && [ "${FAKE_DOWN:-}" = 1 ]; then exit 1; fi\nif [ "$1" = context ]; then echo fixture-context; fi\nif [ "$2" = exec ]; then [ "${FAKE_EXEC_FAIL:-}" = 1 ] && exit 1; printf "%s" "${FAKE_SETUP_CODE:-}"; fi\nexit 0\n');stub.chmod(0o755)
+  (root/'bin').mkdir();stub=root/'bin/docker';stub.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$DOCKER_LOG"\nif [ "$1" = info ] && [ "${FAKE_DOWN:-}" = 1 ]; then exit 1; fi\nif [ "$1" = context ]; then echo fixture-context; fi\nif [ "$1 $2" = "info --format" ]; then printf "%s\\n" "${FAKE_HOST:-}"; fi\ncase "$*" in *list_jobs*) [ "${FAKE_EXEC_FAIL:-}" = 1 ] && exit 1; printf "%s\\n" "${FAKE_PENDING:-0}"; exit 0;; esac\nif [ "$2" = exec ]; then [ "${FAKE_EXEC_FAIL:-}" = 1 ] && exit 1; printf "%s" "${FAKE_SETUP_CODE:-}"; fi\nexit 0\n');stub.chmod(0o755)
   env=os.environ.copy();env['PATH']=str(root/'bin')+os.pathsep+env['PATH'];env['DOCKER_LOG']=str(root/'commands');return root,env
  def run_install(self,root,env,*args):return subprocess.run(['sh',str(root/'install.sh'),*args],env=env,capture_output=True,text=True)
  def test_check_generates_private_unique_secrets_without_starting(self):
@@ -24,6 +24,78 @@ class InstallerTests(unittest.TestCase):
   self.assertEqual((data['WATCH_PASSWORD'],data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),(secret,'384m','0.25'))
   (root/'.env').write_text(f'WATCH_PASSWORD={secret}\nSITE_PASSWORD={"b"*64}\nCONVERTER_MEMORY=1g\nCONVERTER_CPUS=1.5\n');p=self.run_install(root,env,'--check');self.assertEqual(p.returncode,0,p.stderr);data=read(root)
   self.assertEqual((data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),('1g','1.5'))
+ def converter_sandbox(self,memory='384m',cpus='0.25'):
+  root,env=self.sandbox();(root/'.env').write_text(f'WATCH_PASSWORD={"a"*64}\nSITE_PASSWORD={"b"*64}\nCONVERTER_MEMORY={memory}\nCONVERTER_CPUS={cpus}\n');(root/'.env').chmod(0o600);return root,env
+ def run_converter(self,root,env,*args,stdin=''):return subprocess.run(['sh',str(root/'install.sh'),*args],env=env,input=stdin,capture_output=True,text=True)
+ def commands(self,root):return (root/'commands').read_text() if (root/'commands').exists() else ''
+ def test_converter_flags_write_both_limits_and_recreate_only_the_converter(self):
+  root,env=self.converter_sandbox();env['FAKE_HOST']=f'{8*1024**3} 4'
+  p=self.run_converter(root,env,'--converter','--converter-memory','1.5g','--converter-cpus','2');self.assertEqual(p.returncode,0,p.stderr)
+  text=(root/'.env').read_text();self.assertIn('CONVERTER_MEMORY=1.5g\n',text);self.assertIn('CONVERTER_CPUS=2\n',text);self.assertIn('WATCH_PASSWORD='+'a'*64,text);self.assertEqual((root/'.env').stat().st_mode&0o777,0o600)
+  commands=self.commands(root);self.assertIn('compose up -d --no-deps --force-recreate converter',commands);self.assertNotIn('--build',commands);self.assertNotIn('up --detach',commands)
+  self.assertIn('1.5g',p.stdout);self.assertIn('2',p.stdout);self.assertFalse((root/'.install.lock').exists())
+  root,env=self.converter_sandbox();p=self.run_converter(root,env,'--converter-cpus','0.5');self.assertEqual(p.returncode,0,p.stderr)
+  text=(root/'.env').read_text();self.assertIn('CONVERTER_MEMORY=384m\n',text);self.assertIn('CONVERTER_CPUS=0.5\n',text)
+ def test_converter_rejects_invalid_limits_without_changing_env(self):
+  for args in [('--converter-memory','64m'),('--converter-memory','abc'),('--converter-memory','1.5'),('--converter-memory','16g'),('--converter-memory','-1g'),
+               ('--converter-cpus','0'),('--converter-cpus','-1'),('--converter-cpus','x'),('--converter-cpus','8'),('--converter-memory',)]:
+   root,env=self.converter_sandbox();env['FAKE_HOST']=f'{8*1024**3} 4';before=(root/'.env').read_text()
+   p=self.run_converter(root,env,'--converter',*args);self.assertNotEqual(p.returncode,0,args);self.assertTrue(p.stderr,args)
+   self.assertEqual((root/'.env').read_text(),before,args);self.assertNotIn(' up ',self.commands(root),args)
+ def test_converter_without_host_info_still_checks_the_minimum(self):
+  root,env=self.converter_sandbox();p=self.run_converter(root,env,'--converter-memory','16g','--converter-cpus','8');self.assertEqual(p.returncode,0,p.stderr)
+  self.assertIn('CONVERTER_MEMORY=16g',(root/'.env').read_text())
+  root,env=self.converter_sandbox();p=self.run_converter(root,env,'--converter-memory','100m');self.assertNotEqual(p.returncode,0);self.assertIn('128m',p.stderr)
+ def test_converter_unchanged_values_do_not_recreate(self):
+  root,env=self.converter_sandbox(memory='1g',cpus='1');before=(root/'.env').read_text()
+  p=self.run_converter(root,env,'--converter','--converter-memory','1g','--converter-cpus','1');self.assertEqual(p.returncode,0,p.stderr)
+  self.assertIn('unchanged',p.stdout.lower());self.assertEqual((root/'.env').read_text(),before);self.assertNotIn(' up ',self.commands(root));self.assertNotIn('exec',self.commands(root))
+ def test_converter_refuses_while_a_conversion_is_queued_or_running(self):
+  for fake in [{'FAKE_PENDING':'1'},{'FAKE_EXEC_FAIL':'1'}]:
+   root,env=self.converter_sandbox();env.update(fake);before=(root/'.env').read_text()
+   p=self.run_converter(root,env,'--converter-memory','1g');self.assertNotEqual(p.returncode,0,fake);self.assertIn('conversion',p.stderr.lower())
+   self.assertEqual((root/'.env').read_text(),before);self.assertNotIn(' up ',self.commands(root));self.assertIn('list_jobs',self.commands(root))
+ def test_converter_requires_env_and_no_install_options(self):
+  root,env=self.sandbox();p=self.run_converter(root,env,'--converter');self.assertNotEqual(p.returncode,0);self.assertIn('./install.sh',p.stderr);self.assertFalse((root/'.env').exists())
+  root,env=self.converter_sandbox();p=self.run_converter(root,env,'--converter','--network','--converter-cpus','1');self.assertNotEqual(p.returncode,0);self.assertNotIn(' up ',self.commands(root))
+ def test_converter_without_terminal_or_values_fails_clearly(self):
+  root,env=self.converter_sandbox();before=(root/'.env').read_text()
+  p=subprocess.run(['sh',str(root/'install.sh'),'--converter'],env=env,stdin=subprocess.DEVNULL,capture_output=True,text=True,timeout=20)
+  self.assertNotEqual(p.returncode,0);self.assertIn('--converter-memory',p.stderr);self.assertEqual((root/'.env').read_text(),before);self.assertNotIn(' up ',self.commands(root))
+ def test_converter_prompts_keep_current_on_enter_and_ask_again_on_bad_input(self):
+  root,env=self.converter_sandbox(memory='512m',cpus='0.5');env['FAKE_HOST']=f'{4*1024**3} 2'
+  p=self.run_converter(root,env,'--converter',stdin='\n3\n1\n');self.assertEqual(p.returncode,0,p.stderr)
+  self.assertIn('Memory limit [512m] (recommended for this machine: 1g (4.0 GiB RAM, 2 CPUs); type "default" to use it)',p.stdout)
+  self.assertIn('CPU cores [0.5] (recommended for this machine: 0.5 (4.0 GiB RAM, 2 CPUs))',p.stdout)
+  text=(root/'.env').read_text();self.assertIn('CONVERTER_MEMORY=512m\n',text);self.assertIn('CONVERTER_CPUS=1\n',text)
+  self.assertIn('compose up -d --no-deps --force-recreate converter',self.commands(root));self.assertIn('2',p.stderr)
+  root,env=self.converter_sandbox();p=self.run_converter(root,env,'--converter',stdin='\n\n');self.assertEqual(p.returncode,0,p.stderr);self.assertIn('unchanged',p.stdout.lower());self.assertNotIn(' up ',self.commands(root))
+ def test_converter_prompts_show_defaults_and_typing_default_restores_them(self):
+  root,env=self.converter_sandbox();p=self.run_converter(root,env,'--converter',stdin='\n\n')
+  self.assertIn('Memory limit [384m]',p.stdout);self.assertIn('CPU cores [0.25]',p.stdout);self.assertNotIn('type "default"',p.stdout)
+  root,env=self.converter_sandbox(memory='2g',cpus='1.5');p=self.run_converter(root,env,'--converter',stdin='default\ndefault\n');self.assertEqual(p.returncode,0,p.stderr)
+  text=(root/'.env').read_text();self.assertIn('CONVERTER_MEMORY=384m\n',text);self.assertIn('CONVERTER_CPUS=0.25\n',text);self.assertIn('type "default"',p.stdout)
+  self.assertIn('compose up -d --no-deps --force-recreate converter',self.commands(root))
+  root,env=self.converter_sandbox();(root/'.env').write_text(f'WATCH_PASSWORD={"a"*64}\nSITE_PASSWORD={"b"*64}\n');p=self.run_converter(root,env,'--converter',stdin='\n\n');self.assertEqual(p.returncode,0,p.stderr)
+  self.assertIn('Memory limit [384m]',p.stdout);self.assertIn('CPU cores [0.25]',p.stdout);self.assertNotIn(' up ',self.commands(root))
+ def test_recommended_limits_follow_the_docker_host(self):
+  read=lambda root:dict(x.split('=',1) for x in (root/'.env').read_text().splitlines())
+  cases=[(f'{1024**3} 1','384m','0.25'),(f'{2*1024**3} 2','512m','0.5'),(f'{16*1024**3} 8','1g','2'),(f'{3*1024**3} 3','768m','0.75'),('','384m','0.25'),('garbage','384m','0.25')]
+  for host,memory,cpus in cases:
+   root,env=self.sandbox();env['FAKE_HOST']=host;p=self.run_install(root,env,'--check');self.assertEqual(p.returncode,0,p.stderr)
+   data=read(root);self.assertEqual((data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),(memory,cpus),host)
+   env['FAKE_HOST']=f'{64*1024**3} 32';self.assertEqual(self.run_install(root,env,'--check').returncode,0);data=read(root)
+   self.assertEqual((data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),(memory,cpus),'rerun must keep '+host)
+  root,env=self.sandbox();env['FAKE_DOWN']='1';(root/'.env').write_text(f'WATCH_PASSWORD={"a"*64}\nSITE_PASSWORD={"b"*64}\n');p=self.run_install(root,env,'--check');self.assertEqual(p.returncode,0,p.stderr)
+  data=read(root);self.assertEqual((data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),('384m','0.25'))
+  root,env=self.converter_sandbox(memory='2g',cpus='1.5');env['FAKE_HOST']=f'{2*1024**3} 2';p=self.run_converter(root,env,'--converter',stdin='default\ndefault\n');self.assertEqual(p.returncode,0,p.stderr)
+  data=read(root);self.assertEqual((data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),('512m','0.5'))
+  root,env=self.converter_sandbox();env['FAKE_HOST']=f'{16*1024**3} 8';p=self.run_converter(root,env,'--converter-memory','default','--converter-cpus','default');self.assertEqual(p.returncode,0,p.stderr)
+  data=read(root);self.assertEqual((data['CONVERTER_MEMORY'],data['CONVERTER_CPUS']),('1g','2'))
+ def test_help_mentions_converter_and_admin_for_opensubtitles(self):
+  p=subprocess.run(['sh',str(ROOT/'install.sh'),'--help'],capture_output=True,text=True);self.assertEqual(p.returncode,0)
+  for text in ['--converter','--converter-memory','--converter-cpus','/admin']:self.assertIn(text,p.stdout)
+  self.assertIn('OpenSubtitles',p.stdout)
  def test_danmaku_writes_token_and_internal_url_once_only_when_enabled(self):
   lines=lambda root:(root/'.env').read_text().splitlines()
   read=lambda root:dict(x.split('=',1) for x in lines(root))

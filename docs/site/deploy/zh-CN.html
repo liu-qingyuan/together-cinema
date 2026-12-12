@@ -21,7 +21,8 @@ Setup code (one-time, enter it at /admin): XXXX-XXXX-XXXX</code></pre>
 <p class="tip"><strong>忘记密码？</strong>在 <code>/admin</code> 的登录页点「忘记密码」，然后在服务器上运行 <code>docker compose logs watch</code>，找到新的设置码，回到页面输入它并设置新密码。在这之前，旧密码仍然有效。</p>
 <p>站点设置里能改的是<strong>字幕搜索</strong>（OpenSubtitles 的 API key、用户名、密码）、<strong>语音</strong>（TURN 地址和 secret）和<strong>磁盘预留</strong>（单位 GiB），保存后立即生效，不用重启，转换容器也一样。<code>.env</code> 里的值是默认值，网页保存的值会覆盖它；每一项下面都标明当前值来自 <code>.env</code> 还是网页，点「恢复为 .env 默认」可以删掉网页保存的值。密钥只显示「已设置」，留空表示保持不变。</p>
 <p>HTTPS 与域名、网络解析、外部弹幕、转换资源上限仍然只能在服务器上用 <code>./install.sh</code> 和 <code>.env</code> 修改。站点设置的「部署状态」只显示它们的当前状态和要执行的命令。</p>
-<p>转换资源上限是 Docker 分给转换容器的内存和 CPU：<code>CONVERTER_MEMORY</code>（默认 <code>384m</code>）和 <code>CONVERTER_CPUS</code>（默认 <code>0.25</code>）。Docker 在创建容器时就把它们固定了，所以网页改不了。在 <code>.env</code> 里修改后重跑 <code>./install.sh</code>，它会重建转换容器。</p></section>
+<p>转换资源上限是 Docker 分给转换容器的内存和 CPU：<code>.env</code> 里的 <code>CONVERTER_MEMORY</code> 和 <code>CONVERTER_CPUS</code>。Docker 在创建容器时就把它们固定了，所以网页改不了。默认值在安装时按机器的内存和 CPU 推荐（1 GiB 内存、1 核的机器为 <code>384m</code> / <code>0.25</code>）。</p>
+<p>要修改，运行 <code>./install.sh --converter</code>，直接回车保留显示的当前值，或输入新值，输入 <code>default</code> 则用本机推荐值。脚本里可以改用 <code>--converter-memory 1g --converter-cpus 1</code>。它只重建转换容器；有转换在排队或进行时会拒绝。</p></section>
 <section id="https"><h2>用 HTTPS 邀请异地朋友</h2>
 <p>在能被公网访问的服务器上部署，把自己的域名解析到这台服务器，并允许入站 TCP 80、443。在服务器的项目目录运行下面的命令，把示例域名换成自己的：</p>
 <pre><code>./install.sh --domain cinema.example.com</code></pre>

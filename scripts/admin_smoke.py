@@ -32,7 +32,7 @@ COPY = {
               'subtitles_step': '第 3 步：字幕搜索（可跳过）', 'voice_step': '第 4 步：语音（可跳过）',
               'status': '部署状态', 'off': '未启用', 'on': '已启用', 'network_off': '未启用（解析服务未运行）',
               'converter': '内存 384m，CPU 0.25 核', 'https_how': './install.sh --domain <域名>',
-              'converter_how': '重跑 ./install.sh，它会重建转换容器', 'env': '当前值来自 .env', 'web': '当前值由网页保存',
+              'converter_how': '在服务器上运行 ./install.sh --converter，回车保留当前值', 'env': '当前值来自 .env', 'web': '当前值由网页保存',
               'saved': '已保存，立即生效。', 'restored': '已恢复为 .env 默认。', 'reserve_invalid': '0～1024 之间的数字（GiB）'},
     'en': {'wizard': 'Setup wizard', 'login': 'Administrator sign-in', 'reset': 'Set a new password',
            'signed_in': 'Signed in as administrator', 'wrong_code': 'setup code is invalid',
@@ -40,7 +40,7 @@ COPY = {
            'subtitles_step': 'Step 3: Subtitle search (optional)', 'voice_step': 'Step 4: Voice (optional)',
            'status': 'Deployment status', 'off': 'Off', 'on': 'On', 'network_off': 'Off (the extractor is not running)',
            'converter': 'Memory 384m, 0.25 CPU', 'https_how': './install.sh --domain <domain>',
-           'converter_how': 'it recreates the converter container', 'env': 'From .env', 'web': 'Saved on this page',
+           'converter_how': 'run ./install.sh --converter on the server and press Enter to keep a value', 'env': 'From .env', 'web': 'Saved on this page',
            'saved': 'Saved. It takes effect now.', 'restored': 'Restored the .env default.',
            'reserve_invalid': 'a number of GiB from 0 to 1024'},
 }
