@@ -1,21 +1,44 @@
-"""Rephotograph Pages in an isolated demo: python -m scripts.capture_site_shots.
+"""Rephotograph Pages and the README in an isolated demo: python -m scripts.capture_site_shots [--only site|readme].
 
-Requires ffmpeg, cwebp, Chrome, Playwright and the application's Python deps.
+`site` writes docs/site/shots; `readme` writes the README feature shots and the screenshot tour
+to docs/showcase. Requires ffmpeg, cwebp, Chrome, Playwright and the application's Python deps.
+Every capture runs a fresh loopback app on a temporary directory with generated films; subtitle
+search answers from the local OpenSubtitles fake, online videos from a fixture that never contacts
+the page, and voice uses Chrome's fake microphone with a dummy TURN address.
 """
+import argparse
 import asyncio
+import logging
+import os
 from pathlib import Path
 import re
+import secrets
 import struct
 import subprocess
 import tempfile
+from unittest import mock
 
 from aiohttp.test_utils import TestServer
 from playwright.async_api import async_playwright, expect
 
+from cinema.external_media import ExternalMedia, Source
+from cinema.opensubtitles import moviehash
 from cinema.server import create_app
+from scripts.admin_smoke import Codes
+from tests import fake_opensubtitles
+from tests.fake_opensubtitles import FakeOpenSubtitles, result
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / 'docs/site/shots'
+SHOWCASE = ROOT / 'docs/showcase'
+NAV_HIDDEN = '#siteNav{visibility:hidden}'  # the floating navigation would cover a tall capture
+DESKTOP = {'viewport': {'width': 1440, 'height': 900}}
+SIDEBAR = {**DESKTOP, 'device_scale_factor': 2}  # the side panel alone is narrow: capture it sharp
+PHONE = {'viewport': {'width': 390, 'height': 844}, 'device_scale_factor': 2, 'is_mobile': True, 'has_touch': True}
 
 
-OUT = Path(__file__).resolve().parents[1] / 'docs/site/shots'
+def webp(png, out):
+    subprocess.run(['cwebp', '-quiet', '-q', '88', str(png), '-o', str(out)], check=True)
 
 
 async def capture(browser, lang, root):
@@ -38,7 +61,7 @@ async def capture(browser, lang, root):
             async def snap(key, selector):
                 png = root / (key + '.png')
                 await p.locator(selector).screenshot(path=png, animations='disabled')
-                subprocess.run(['cwebp', '-quiet', '-q', '88', str(png), '-o', str(OUT / f'{lang}-{key}.webp')],check=True)
+                webp(png, OUT / f'{lang}-{key}.webp')
             await p.goto(str(server.make_url('/?room=SKY01')))
             await expect(p.locator('#connection')).to_contain_text('Host' if lang=='en' else '房主')
             await p.locator('[data-tab=library]').click()
@@ -70,16 +93,301 @@ async def capture(browser, lang, root):
             await ctx.close()
 
 
-async def main():
+# README demo content per language: the film, its demo subtitles, the online page and the members.
+DEMO = {
+    'en': {'film': 'Starlight Inn S01E03.mp4', 'other': 'Harbor Lights.mp4', 'room': 'INN03', 'online': 'online',
+           'releases': [('Starlight.Inn.S01E03.1080p.WEB.en', 'en', 'Room three is still free.'),
+                        ('Starlight.Inn.S01E03.WEB.zh-CN', 'zh-cn', '三号房还空着。')],
+           'upload': ('Starlight Inn S01E03.en.srt', 'The lights are on at the inn.'),
+           'page': 'https://video.example.org/starlight-inn', 'candidates': ['Starlight Inn · Trailer', 'Starlight Inn · Behind the scenes'],
+           'host': 'Mia', 'guest': 'Leo', 'chat': [('Mia', 'Voice is on, can you hear me?'), ('Leo', 'Loud and clear.')],
+           'tested': 'Signed in'},
+    'zh-CN': {'film': '星河旅店 第3集.mp4', 'other': '港湾灯火.mp4', 'room': 'INN03', 'online': '在线',
+              'releases': [('Starlight.Inn.S01E03.WEB.zh-CN', 'zh-cn', '三号房还空着。'),
+                           ('Starlight.Inn.S01E03.1080p.WEB.en', 'en', 'Room three is still free.')],
+              'upload': ('星河旅店 第3集.chs.srt', '旅店的灯亮了。'),
+              'page': 'https://video.example.org/starlight-inn', 'candidates': ['星河旅店 · 预告片', '星河旅店 · 幕后花絮'],
+              'host': '小鹿', 'guest': '阿杰', 'chat': [('小鹿', '语音开了，听得到吗？'), ('阿杰', '很清楚。')],
+              'tested': '登录成功'},
+}
+TURN = 'turn:127.0.0.1:9'  # Never contacted: one machine, loopback peers.
+
+
+class OnlineFixture(ExternalMedia):
+    """Resolves any page to the demo candidates, each playing a generated film at `media`, without
+    contacting the page."""
+
+    def __init__(self):
+        super().__init__('http://unused', 'fixture')
+        self.media, self.titles = None, []
+
+    async def resolve(self, url, mode):
+        found = []
+        for title in self.titles:
+            source_id = secrets.token_hex(12)
+            self.sources[source_id] = Source(source_id, {'url': self.media, 'kind': 'mp4', 'title': title, 'height': 720},
+                                             mode, url)
+            found.append(self.describe(source_id))
+        return found
+
+
+def film(path, source, seconds=60):
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', *source, '-t', str(seconds), '-r', '10', '-c:v', 'libx264',
+                    '-preset', 'veryfast', '-tune', 'stillimage', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+                    str(path)], check=True)
+
+
+GRADIENT = ['-f', 'lavfi', '-i', 'gradients=s=1280x720:c0=0x1d2b64:c1=0xf8cdda:c2=0x6a5acd:speed=0.02:seed=7']
+
+
+async def room_page(browser, server, lang, nickname, appearance='day', **options):
+    context = await browser.new_context(locale=lang, reduced_motion='reduce', **options)
+    await context.add_init_script(f"localStorage.setItem('watchLanguage','{lang}');"
+                                  f"localStorage.setItem('watchNickname',{nickname!r});"
+                                  f"localStorage.setItem('together-cinema.appearance','{appearance}')")
+    page = await context.new_page()
+    await page.goto(str(server.make_url('/?room=' + DEMO[lang]['room'])))
+    await expect(page.locator('#connection')).to_contain_text(DEMO[lang]['online'])
+    return page
+
+
+async def shot(locator, root, out, **options):
+    png = root / (out.stem + '.png')
+    await locator.screenshot(path=png, animations='disabled', **options)
+    webp(png, out)
+
+
+async def readme(browser, lang, root):
+    """The README feature shots of one language: site settings, subtitles, online video and voice."""
+    demo, data = DEMO[lang], root / 'data'
+    (data / 'media').mkdir(parents=True)
+    film(data / 'media' / demo['film'], GRADIENT)
+    film(data / 'media' / demo['other'], ['-f', 'lavfi', '-i', 'color=c=0x2f4858:s=1280x720'], 10)
+    fake = FakeOpenSubtitles()
+    fake.by_hash = {moviehash(data / 'media' / demo['film']):
+                    [result(9100 + n, release, language, text, hash_match=n == 0)
+                     for n, (release, language, text) in enumerate(demo['releases'])]}
+    online = OnlineFixture()
+    online.titles = demo['candidates']
+    codes = Codes()
+    log = logging.getLogger('cinema')
+    log.addHandler(codes)
+    log.setLevel(logging.INFO)
+    try:
+        async with TestServer(fake.app, host='127.0.0.1') as fake_server:
+            # `.env` names only the service's address: subtitle search and voice are set in the wizard.
+            with mock.patch.dict(os.environ, {'OPENSUBTITLES_API_URL': fake.base_url(fake_server)}), \
+                    mock.patch('cinema.server.ExternalMedia', return_value=online):
+                app = create_app(data, 'readme-shots-only', secure=False)
+            async with TestServer(app, host='127.0.0.1') as server:
+                online.media = str(server.make_url('/media/' + demo['other']))
+                await site_settings(browser, server, lang, root, codes)
+                await subtitles(browser, server, lang, root)
+                await online_video(browser, server, lang, root)
+                await voice(browser, server, lang, root)
+    finally:
+        log.removeHandler(codes)
+
+
+async def site_settings(browser, server, lang, root, codes):
+    context = await browser.new_context(locale=lang, viewport={'width': 900, 'height': 700}, reduced_motion='reduce')
+    await context.add_init_script(f"localStorage.setItem('watchLanguage','{lang}')")
+    page = await context.new_page()
+    await page.goto(str(server.make_url('/admin')))
+    await page.fill('#setupCode', codes.codes[0])
+    await page.fill('#setupPassword', 'readme-demo-password')
+    await page.fill('#setupConfirm', 'readme-demo-password')
+    await page.locator('#setupConfirm').blur()
+    await shot(page, root, SHOWCASE / f'{lang}-admin-wizard.webp', full_page=True)
+    await page.click('#setupSubmit')
+    await page.fill('#subtitlesApiKey', fake_opensubtitles.API_KEY)
+    await page.fill('#subtitlesUsername', fake_opensubtitles.USERNAME)
+    await page.fill('#subtitlesPassword', fake_opensubtitles.PASSWORD)
+    await page.click('#subtitlesForm [data-save]')
+    await page.fill('#voiceUrls', TURN)
+    await page.fill('#voiceSecret', 'readme-demo-turn-secret')
+    await page.click('#voiceForm [data-save]')
+    await expect(page.locator('#settingsView')).to_be_visible()
+    await page.click('#subtitlesTest')
+    await expect(page.locator('#subtitlesStatus')).to_contain_text(DEMO[lang]['tested'])
+    await shot(page, root, SHOWCASE / f'{lang}-admin-settings.webp', full_page=True)
+    await context.close()
+
+
+async def subtitles(browser, server, lang, root):
+    """Subtitle matching on a phone at night, then the player's subtitle offset on a computer."""
+    demo = DEMO[lang]
+    page = await room_page(browser, server, lang, demo['host'], 'night', **PHONE)
+    await page.locator('[data-tab=library]').click()
+    await page.locator('#subtitleMatch summary').click()
+    await page.locator('#library').get_by_role('button', name=re.compile(re.escape(demo['film'][:8]))).click()
+    await expect(page.locator('#subtitleSearchPanel')).to_be_visible()
+    name, text = demo['upload']
+    await page.locator('#subtitleFile').set_input_files(
+        files={'name': name, 'mimeType': 'text/plain', 'buffer': f'1\n00:00:00,000 --> 00:01:00,000\n{text}\n'.encode()})
+    await page.locator('#subtitleUploadButton').click()
+    await expect(page.locator('#subtitleList li')).to_have_count(1)
+    await page.locator('#subtitleSearchButton').click()
+    await expect(page.locator('#subtitleResults button')).to_have_count(2)
+    await page.locator('#subtitleResults button').first.click()
+    await expect(page.locator('#subtitleList li')).to_have_count(2)
+    await expect(page.locator('#subtitleQuota')).to_contain_text('19')
+    await page.locator('#subtitleMatch').scroll_into_view_if_needed()
+    await shot(page.locator('#subtitleMatch'), root, SHOWCASE / f'{lang}-subtitles-matching.webp')
+    await page.context.close()
+
+    page = await room_page(browser, server, lang, demo['guest'], **DESKTOP)
+    await page.locator('[data-tab=library]').click()
+    await page.locator('#library').get_by_role('button', name=re.compile(re.escape(demo['film'][:8]))).click()
+    await page.wait_for_function("document.querySelector('#video').readyState >= 2")
+    await page.evaluate("document.querySelector('#video').currentTime = 6")
+    await page.wait_for_function("[...document.querySelector('#video').textTracks].some(t => t.mode === 'showing' && t.activeCues?.length)")
+    await page.locator('#videoStage').scroll_into_view_if_needed()
+    await page.mouse.move(0, 0)
+    await page.locator('#videoStage').hover()
+    await page.locator('.art-control-setting').click()
+    panel = page.locator('.art-settings .art-setting-panel.art-current')
+    await panel.locator('[data-name="subtitleOffset"]').click()
+    await panel.locator('[data-name="subtitleOffsetLater"]').click()
+    await page.wait_for_function("document.querySelector('.art-settings').getAnimations().length === 0")
+    await shot(page.locator('#videoStage'), root, SHOWCASE / f'{lang}-subtitles-offset.webp', style=NAV_HIDDEN)
+    await page.context.close()
+
+
+async def online_video(browser, server, lang, root):
+    """The Online side of the library: a resolved page's candidates and the room's online video."""
+    demo = DEMO[lang]
+    page = await room_page(browser, server, lang, demo['host'], **SIDEBAR)
+    await page.locator('[data-tab=library]').click()
+    await page.locator('#librarySideNetwork').click()
+    await page.locator('#networkUrl').fill(demo['page'])
+    await page.locator('#networkResolve').click()
+    await expect(page.locator('#networkResults button')).to_have_count(2)
+    await page.locator('#networkResults button').first.click()
+    await expect(page.locator('#networkShelf')).to_be_visible()
+    await expect(page.locator('#title')).to_contain_text(demo['candidates'][0])
+    await shot(page.locator('#tab-library'), root, SHOWCASE / f'{lang}-online-video.webp', style=NAV_HIDDEN)
+    # Leave the room on the local film for the next shots.
+    await page.locator('#librarySideLocal').click()
+    await page.locator('#library').get_by_role('button', name=re.compile(re.escape(demo['film'][:8]))).click()
+    await expect(page.locator('#title')).to_contain_text(demo['film'][:8])
+    await page.context.close()
+
+
+async def voice(browser, server, lang, root):
+    """Two members in room voice, with a short chat, on a computer."""
+    demo = DEMO[lang]
+    pages = [await room_page(browser, server, lang, demo[who], **SIDEBAR) for who in ('host', 'guest')]
+    for page in pages:
+        await page.locator('#voiceJoin').click()
+        await expect(page.locator('#voiceLeave')).to_be_visible()
+    for (who, text), page in zip(demo['chat'], pages):
+        await page.fill('#chatText', text)
+        await page.press('#chatText', 'Enter')
+        await expect(page.locator('#chatMessages')).to_contain_text(text)
+    await expect(pages[0].locator('#voicePeople .voice-person')).to_have_count(2)
+    await expect(pages[0].locator('#chatMessages')).to_contain_text(demo['chat'][1][1])
+    await pages[0].locator('#chatText').blur()
+    await shot(pages[0].locator('.social-panel'), root, SHOWCASE / f'{lang}-voice.webp', style=NAV_HIDDEN)
+    for page in pages:
+        await page.context.close()
+
+
+async def tour(browser, root):
+    """The Chinese screenshot tour of docs/showcase/README.md, in a two-member demo room: entry, opening,
+    library, members, journal, scenery and viewing settings. hero, desktop, mobile and tour.webp are not
+    produced here."""
+    data = root / 'data'
+    (data / 'media').mkdir(parents=True)
+    film(data / 'media/云间来信.mp4', ['-loop', '1', '-i', str(ROOT / 'web/assets/scenes/v1-sky-desktop.webp')])
+    film(data / 'media/盛夏的第一个镜头.mp4', ['-f', 'lavfi', '-i', 'color=c=0x87ceeb:s=1280x720'], 5)
+    film(data / 'media/雪山之夜.mp4', ['-f', 'lavfi', '-i', 'color=c=0x1b2333:s=1280x720'], 5)
+    folder = data / 'subtitles/云间来信.mp4'
+    folder.mkdir(parents=True)
+    (folder / 'tracks.json').write_text('{"tracks": [{"id": "1", "label": "中文", "lang": "zh", "default": true, '
+                                        '"format": "vtt"}], "unsupported_count": 0}')
+    (folder / '1.vtt').write_text('WEBVTT\n\n00:00:10.000 --> 00:00:20.000\n抬头看，我们窗外是同一片天。\n')
+    app = create_app(data, 'readme-shots-only', secure=False)
+
+    async def open_page(nickname, appearance, viewport, path='/?room=10', **options):
+        context = await browser.new_context(locale='zh-CN', viewport=viewport, reduced_motion='reduce', **options)
+        await context.add_init_script(f"localStorage.setItem('watchLanguage','zh-CN');localStorage.setItem('watchNickname','{nickname}');"
+                                      f"localStorage.setItem('together-cinema.appearance','{appearance}')")
+        page = await context.new_page()
+        await page.goto(str(server.make_url(path)))
+        return page
+
+    async with TestServer(app, host='127.0.0.1') as server:
+        page = await open_page('小云', 'night', {'width': 1360, 'height': 1030}, '/')
+        await page.get_by_role('button', name='雪山银河').click()
+        await page.locator('#entryRoomCode').fill('10')
+        await page.locator('#entryRoomCode').blur()
+        await page.mouse.move(0, 0)
+        await page.wait_for_timeout(800)
+        await shot(page, root, SHOWCASE / 'entry.webp')
+        await page.context.close()
+
+        page = await open_page('小云', 'day', {'width': 1360, 'height': 830})
+        await expect(page.locator('#connection')).to_contain_text('房主')
+        guest = await open_page('阿岚', 'night', {'width': 390, 'height': 844})
+        await expect(page.locator('#connection')).to_contain_text('2 人在线')
+        await page.mouse.move(0, 0)
+        await page.wait_for_timeout(800)
+        await shot(page, root, SHOWCASE / 'opening.webp')
+
+        await page.locator('[data-tab=library]').click()
+        await page.locator('#library').get_by_role('button', name=re.compile('云间来信')).click()
+        await page.wait_for_function("document.querySelector('#video').readyState >= 2")
+        await page.evaluate("document.querySelector('#video').currentTime = 13")
+        await page.wait_for_function("[...document.querySelector('#video').textTracks].some(t => t.mode === 'showing' && t.activeCues?.length)")
+        await page.evaluate("scrollTo(0, document.querySelector('#videoStage').getBoundingClientRect().top + scrollY - 82)")
+        await page.mouse.move(500, 300)
+        await page.wait_for_timeout(500)
+        await shot(page, root, SHOWCASE / 'library.webp')
+
+        await page.locator('[data-tab=members]').click()
+        await expect(page.locator('#membersList')).to_contain_text('阿岚')
+        await shot(page.locator('.social-panel'), root, SHOWCASE / 'members.webp')
+
+        await page.evaluate("document.querySelector('#together').scrollIntoView({block: 'start'})")
+        await page.wait_for_timeout(1000)
+        await shot(page, root, SHOWCASE / 'journal.webp')
+
+        await page.get_by_role('button', name=re.compile('樱花小径')).first.click()
+        await page.evaluate("document.querySelector('#atmosphere').scrollIntoView({block: 'start'})")
+        await page.mouse.move(0, 0)
+        await page.wait_for_timeout(1000)
+        await shot(page.locator('#atmosphere'), root, SHOWCASE / 'scenes.webp', style=NAV_HIDDEN)
+
+        await guest.set_viewport_size({'width': 352, 'height': 780})
+        await guest.evaluate("document.querySelector('#advancedControls').scrollIntoView({block: 'start'})")
+        await guest.locator('#advancedControls summary, #advancedControls button').filter(has_text='画面与字幕').first.click()
+        await guest.evaluate('document.activeElement.blur()')
+        await guest.mouse.move(0, 0)
+        await guest.wait_for_timeout(800)
+        await shot(guest, root, SHOWCASE / 'settings.webp')
+        await page.context.close()
+        await guest.context.close()
+
+
+async def main(only):
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(channel='chrome')
+        browser = await pw.chromium.launch(channel='chrome', args=[
+            '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'])
         try:
-            for lang in ('en','zh-CN'):
+            for lang in ('en', 'zh-CN'):
+                for kind, run in (('site', capture), ('readme', readme)):
+                    if only in (None, kind):
+                        with tempfile.TemporaryDirectory() as tmp:
+                            await run(browser, lang, Path(tmp))
+            if only in (None, 'readme'):
                 with tempfile.TemporaryDirectory() as tmp:
-                    await capture(browser, lang, Path(tmp))
+                    await tour(browser, Path(tmp))
         finally:
             await browser.close()
 
 
 if __name__ == '__main__':
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--only', choices=('site', 'readme'))
+    asyncio.run(main(parser.parse_args().only))

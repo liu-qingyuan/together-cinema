@@ -45,11 +45,60 @@ One friend paused the film at 00:13; both screens stopped on the same frame. [De
 
 English UI captured in a local demo: a generated gradient film, sample nicknames, and comments from a stand-in danmu_api, so the titles and platform matches are examples. The phone view is a Chrome viewport capture, not a physical-device test.
 
+## Subtitles
+
+- **Subtitle matching**, below both sides of the Library, lists the film's subtitles with their language and source. Upload an SRT, ASS, SSA or VTT file there and it joins the list for the whole room; each member chooses which subtitle to show.
+- With OpenSubtitles set up in site settings, Subtitle matching also searches OpenSubtitles.com by the film's file hash and name and shows the **downloads left today**. Only the result you pick is downloaded, and never twice.
+- **Subtitle offset** in the player settings shows subtitles 0.5 s earlier or later per step, on your screen only. It starts from zero again with each film or reload.
+
+| Subtitle matching (phone viewport) | Player settings → Subtitle offset |
+| --- | --- |
+| <a href="docs/showcase/en-subtitles-matching.webp"><img src="docs/showcase/en-subtitles-matching.webp" width="300" alt="Night look Subtitle matching for Starlight Inn S01E03: an uploaded English subtitle and an OpenSubtitles download in the list, a search with two results and Downloads left today: 19"></a> | <a href="docs/showcase/en-subtitles-offset.webp"><img src="docs/showcase/en-subtitles-offset.webp" width="520" alt="Open Subtitle offset menu with Earlier by 0.5 s, Later by 0.5 s and Reset at +0.5 s, over a generated gradient film with an English subtitle line"></a> |
+
+English UI captured in a local demo: a generated gradient film, a sample uploaded subtitle, and search results from a stand-in OpenSubtitles service, so the release names and the download count are examples. The phone view is a Chrome viewport capture, not a physical-device test.
+
+## Online video
+
+- Switch the Library to **Online**, paste a video webpage or HTTPS media link you may share, choose Direct or Server relay, then select **Find videos** and pick one of the choices. Nothing changes for the room until the host picks.
+- The room keeps the video it plays as **This room's online video**. After a refresh or restart, **Play** finds it again; a new link replaces it. Member comments on an online video stay with its URL.
+- Webpages that load media dynamically need the optional discovery service (`./install.sh --network`), and not every site can be resolved. See [direct vs. relay](https://liu-qingyuan.github.io/together-cinema/help/en.html#modes).
+
+| The Online side of the Library |
+| --- |
+| <a href="docs/showcase/en-online-video.webp"><img src="docs/showcase/en-online-video.webp" width="300" alt="Online side of the Library: a video.example.org link, Direct mode, Find videos with two choices, and This room's online video with a Play button"></a> |
+
+English UI captured in a local demo: the example.org link was never fetched; a stand-in resolved it to two choices that play a generated film, so the titles are examples.
+
+## Voice
+
+- **Room voice** sits below the chat. The microphone stays off until you select Join voice; **Microphone** mutes and unmutes, and **Leave voice** hangs up.
+- Each member in voice has a live speaking wave, and a **Listen** slider changes how loud that member is for you only. **Audio and level settings** set your microphone gain and speaking sensitivity.
+- Public voice needs HTTPS and a TURN server, entered in site settings (or `.env`). Text chat needs no TURN.
+
+| Two members in room voice |
+| --- |
+| <a href="docs/showcase/en-voice.webp"><img src="docs/showcase/en-voice.webp" width="300" alt="Chat tab with two messages from Mia and Leo above Room voice: Microphone on, Leave voice, Voice connected, and a wave row for each member with a Listen slider for Leo"></a> |
+
+English UI captured in a local demo: two browser sessions named Mia and Leo on one computer, with Chrome's fake microphone and a placeholder TURN address that was never contacted.
+
+## Site settings and setup wizard
+
+- `./install.sh` ends by printing the **/admin** address and, until someone claims the site, a one-time **setup code** (also in `docker compose logs watch`). The setup wizard at `/admin`: setup code → administrator password → subtitle search (optional) → voice (optional) → site settings.
+- In site settings the administrator changes **subtitle search** (OpenSubtitles; **Test** signs in and shows the downloads left today) and **voice** (TURN). Saving takes effect at once. A value saved on the page overrides `.env`; each field shows where its value comes from and can be restored to the `.env` default. Secrets only show as set.
+- Domain and HTTPS, discovery, external danmaku, conversion limits and the disk reserve stay with `./install.sh` and `.env`; **Deployment status** shows their state and the command to change them.
+- Forgot the password? Select **Forgot password** on the sign-in page, then find the new setup code with `docker compose logs watch`. The old password works until you set a new one.
+
+| Setup wizard | Site settings after setup |
+| --- | --- |
+| <a href="docs/showcase/en-admin-wizard.webp"><img src="docs/showcase/en-admin-wizard.webp" width="520" alt="Setup wizard: Step 1 setup code filled in, Step 2 administrator password entered twice, and Finish setup"></a> | <a href="docs/showcase/en-admin-settings.webp"><img src="docs/showcase/en-admin-settings.webp" width="300" alt="Signed in as administrator: Subtitle search saved on this page with a successful test, Voice saved on this page, and Deployment status for HTTPS, network parsing, external danmaku, disk reserve and conversion limits"></a> |
+
+English UI captured in a local demo: the setup code is from that demo, the test signs in to a stand-in OpenSubtitles service, and the TURN address is a loopback placeholder.
+
 <a id="start"></a><a id="join-an-invitation"></a><a id="video-discovery"></a>
 
 ## Getting started
 
-- **Hosting?** Follow the [Docker deployment guide](https://liu-qingyuan.github.io/together-cinema/deploy/en.html): install locally, enable HTTPS, verify playback, and upgrade while keeping your media. Images are built on your host.
+- **Hosting?** Follow the [Docker deployment guide](https://liu-qingyuan.github.io/together-cinema/deploy/en.html): install locally, enable HTTPS, verify playback, and upgrade while keeping your media. Images are built on your host. After installing, open `/admin` with the printed setup code to finish setup.
 - **Invited?** Open your friend’s link; no Docker or extension is needed. The [viewer guide](https://liu-qingyuan.github.io/together-cinema/help/en.html) covers choosing a film, subtitles, sync, and [direct vs. relay](https://liu-qingyuan.github.io/together-cinema/help/en.html#modes).
 
 Room codes do not isolate the library. Use protected HTTPS and invite only people you trust: admitted members can upload and delete films. Use only media you have permission to share.

@@ -17,6 +17,24 @@ DNS、80/443端口和证书签发依赖真实网络。显示Ready表示Compose�
 
 已有反向代理时可保留本机监听，由自己的HTTPS代理转发8080，并自行配置访问保护、WebSocket和流式传输。应用与原站中转不能等同于通用开放代理。
 
+## 站点设置（/admin）
+
+`./install.sh` 结束时显示站点设置地址 `Site settings: <站点地址>/admin`；站点还没有管理员时，同时显示一次性设置码 `Setup code (one-time, enter it at /admin): ...`。设置码也写在应用日志里：`docker compose logs watch`。安装器读不到设置码时（例如容器还没就绪）会提示改用这条命令查看。
+
+打开 `/admin` 进入设置向导：输入设置码 → 设置管理员密码（至少 8 位）→ 字幕搜索（可跳过）→ 语音（可跳过）→ 完成，进入站点设置。设置码用过即失效。站点只有一位管理员，和房间码是两套机制（见 [ADR 0005](adr/0005-site-admin-separate-from-room-code.md)）；房间和展厅里不放 `/admin` 的入口。公网站点的 `/admin` 同样在 Basic Auth 之后。
+
+忘记密码：在登录页点“忘记密码”，到服务器运行 `docker compose logs watch` 找到新的设置码，在页面输入它并设置新密码。新密码设好之前，旧密码仍然有效；设好之后旧密码和旧的管理员会话失效。
+
+管理员状态、设置码和网页保存的设置值存在数据卷的 `/data/site-settings.json`，随 `media` 卷一起保留；`./uninstall.sh --purge-data --yes` 会一并删除。
+
+| 在网页上改（站点设置） | 仍在服务器上改（`./install.sh` 和 `.env`） |
+| --- | --- |
+| 字幕搜索：OpenSubtitles 的 API key、用户名、密码 | 域名与 HTTPS、`SITE_PASSWORD` |
+| 语音：TURN 地址和 secret | 网络解析（`--network`）、外部弹幕（`--danmaku`） |
+| | 转换资源上限（`CONVERTER_MEMORY`、`CONVERTER_CPUS`）、磁盘预留（`RESERVE_BYTES`）、多连接上传端口 |
+
+网页上的设置保存后立即生效，不用重启。`.env` 里的值是默认值，网页保存的值覆盖它；每一项都标明当前值来自 `.env` 还是网页，“恢复为 .env 默认”删除网页保存的值。密钥（API key、密码、TURN secret）只显示“已设置”，接口不返回明文，留空表示保持原值。右栏这些设置在站点设置的“部署状态”里只读显示，并给出修改用的命令。
+
 ## 可选网络解析
 
 `./install.sh --network` 将network加入`.env`的`COMPOSE_PROFILES`。禁用时编辑该字段删除network，然后 `docker compose --profile network stop extractor`，再运行安装器；停止不删除数据。初次下载浏览器镜像可能很慢，核心本地视频不需要它。
@@ -39,7 +57,11 @@ Linux须允许Docker内非特权用户命名空间；我们不关闭Chromium沙�
 
 ## 可选字幕搜索（OpenSubtitles.com）
 
-“字幕匹配”可以搜索并下载 OpenSubtitles.com 的字幕。需要在 [consumers](https://www.opensubtitles.com/consumers) 申请 API key，并注册一个免费账号，然后在 `.env` 中填写：
+“字幕匹配”可以搜索并下载 OpenSubtitles.com 的字幕。需要在 [consumers](https://www.opensubtitles.com/consumers) 申请 API key，并注册一个免费账号。
+
+推荐在站点设置（`/admin`）的“字幕搜索”里填写 API key、用户名和密码：点“测试”会用表单里的值登录（留空的项用当前生效值），显示今日剩余下载次数或失败原因，不下载、不保存；点“保存”立即生效。
+
+也可以在 `.env` 中填写默认值，然后运行 `./install.sh` 生效；网页保存的值会覆盖它们：
 
 ```dotenv
 OPENSUBTITLES_API_KEY=...
@@ -47,21 +69,21 @@ OPENSUBTITLES_USERNAME=...
 OPENSUBTITLES_PASSWORD=...
 ```
 
-三项都填好后运行 `./install.sh` 生效；任何一项为空时只隐藏搜索，上传字幕照常可用，也不会向 OpenSubtitles 发请求。
+三项生效值都不为空时才开启搜索；任何一项为空时只隐藏搜索，上传字幕照常可用，也不会向 OpenSubtitles 发请求。
 
 - **发送的数据**：搜索时，本地影片发送文件哈希（文件大小加首尾各 64 KiB 计算）和清洗后的片名，网络片源发送整理后的网页标题；请求带 `User-Agent: TogetherCinema v1`。成员点选结果后才登录账号并下载。
-- **额度**：每次下载占用账号当天的一次额度，以 OpenSubtitles 返回的剩余次数为准，界面会显示。同一条结果已在字幕列表中时不再下载。额度用完时界面提示改用上传。
+- **额度**：每次下载占用账号当天的一次额度，以 OpenSubtitles 返回的剩余次数为准（官方说明免费账号每天 20 个），界面会显示。同一条结果已在字幕列表中时不再下载。额度用完时界面提示改用上传。
 
 ## 语音（外部TURN）
 
-语音采用WebRTC，公网麦克风需要HTTPS。填写：
+语音采用WebRTC，公网麦克风需要HTTPS。推荐在站点设置（`/admin`）的“语音（TURN）”里填写TURN地址（多个用逗号分隔）和secret，保存后立即生效；页面只检查地址格式，不测试连接。也可以在 `.env` 中填写默认值，然后运行 `./install.sh` 更新应用环境；网页保存的值会覆盖它们：
 
 ```dotenv
 WATCH_TURN_URLS=turn:turn.example.com:3478?transport=udp
 WATCH_TURN_SECRET=YOUR_TURN_SHARED_SECRET
 ```
 
-该secret必须与外部TURN服务的 `static-auth-secret` 一致。然后运行 `./install.sh` 更新应用环境。默认未配置TURN，前端会提示语音未启用；不宣称默认能穿透任意运营商网络。本项目不自动安装TURN或开放大量UDP端口，避免不清楚公网IP/NAT时做错误设置。文本聊天不依赖TURN。
+该secret必须与外部TURN服务的 `static-auth-secret` 一致。默认未配置TURN，前端会提示语音未启用；不宣称默认能穿透任意运营商网络。本项目不自动安装TURN或开放大量UDP端口，避免不清楚公网IP/NAT时做错误设置。文本聊天不依赖TURN。
 
 ## 数据／转换／空间
 
@@ -76,6 +98,8 @@ WATCH_TURN_SECRET=YOUR_TURN_SHARED_SECRET
 1. 等大家观看结束，查看新版本变化。
 2. `git pull --ff-only && ./install.sh`，只更新当前源码，不强制reset用户修改。
 3. `docker compose ps` / `docker compose logs --tail=100 watch`检查。
+
+从没有站点设置的版本升级后，首页和房间照常可用；安装器结束时显示 `/admin` 地址和设置码，可随时完成设置向导。`.env` 里已有的字幕搜索和语音配置作为默认值显示。
 
 `./uninstall.sh`只停本项目容器，保留数据和`.env`；`./uninstall.sh --purge-data --yes`会永久删除本项目全部命名卷，包括影片和HTTPS证书。无自动备份、镜像导出、全局prune，也不会触碰其他Docker项目。宿主想回收构建镜像时应按项目/ID自行确认，不提供一键清空整台Docker主机的脚本。
 
