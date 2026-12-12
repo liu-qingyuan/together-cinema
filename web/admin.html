@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f9f7"><meta name="robots" content="noindex"><script src="/assets/locale-messages.js?v=24"></script><script src="/assets/locale.js?v=2"></script><title data-i18n="admin.title">站点设置 · Together Cinema</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f9f7"><meta name="robots" content="noindex"><script src="/assets/locale-messages.js?v=25"></script><script src="/assets/locale.js?v=2"></script><title data-i18n="admin.title">站点设置 · Together Cinema</title>
 <style>
 :root{color-scheme:light;--paper:#f8f9f7;--card:#fff;--text:#1d2126;--muted:#5d6670;--stroke:#d5dae0;--accent:#3d4ea8;--danger:#a32f2f}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#191b1f;--card:#22252b;--text:#eceef1;--muted:#a4acb6;--stroke:#3a3f47;--accent:#b1bfff;--danger:#ff9b9b}}
@@ -54,7 +54,7 @@ select{font:inherit;padding:4px;background:var(--card);color:var(--text);border:
   <section id="settingsView" hidden>
     <h2 id="settingsTitle" data-i18n="admin.settingsTitle">管理员已登录</h2>
     <div id="settingsArea">
-      <!-- #78: subtitle search and voice; also the setup wizard's optional steps 3 and 4 -->
+      <!-- #78: subtitle search and voice, also the setup wizard's optional steps 3 and 4; then the disk reserve -->
       <form id="subtitlesForm" class="settings-group" data-step="subtitles">
         <p class="hint wizard-only" data-i18n="admin.subtitles.step">第 3 步：字幕搜索（可跳过）</p>
         <h3 data-i18n="admin.subtitles.title">字幕搜索（OpenSubtitles）</h3>
@@ -84,6 +84,16 @@ select{font:inherit;padding:4px;background:var(--card);color:var(--text);border:
         <button data-save data-i18n="admin.source.save">保存</button>
         <p role="status" id="voiceStatus"></p>
       </form>
+      <!-- Disk reserve: shown in GiB, saved in bytes like RESERVE_BYTES; the converter reads it per job. -->
+      <form id="reserveForm" class="settings-group" data-step="reserve">
+        <h3 data-i18n="admin.reserve.title">磁盘预留</h3>
+        <p class="hint" data-i18n="admin.reserve.intro">上传、封面和转换始终给服务器留出这么多可用空间，空间不够时拒绝写入。这不是预先占用的空间。</p>
+        <label for="reserveSize" data-i18n="admin.reserve.size">预留空间（GiB，可填小数，如 2 或 0.5）</label>
+        <input id="reserveSize" inputmode="decimal" autocomplete="off" spellcheck="false" data-setting="reserve_bytes" data-gib>
+        <p class="hint source"><span></span><button type="button" class="quiet" data-i18n="admin.source.reset">恢复为 .env 默认</button></p>
+        <button data-save data-i18n="admin.source.save">保存</button>
+        <p role="status" id="reserveStatus"></p>
+      </form>
     </div>
     <!-- Deployment status (issue 79): read-only, from GET /api/admin/status; changed only on the server. -->
     <style>#deployStatus h3{margin:24px 0 4px;font-size:17px}#deployStatus dl{margin:12px 0 0}#deployStatus dt{font-weight:600;margin-top:12px}#deployStatus dd{margin:0}</style>
@@ -97,10 +107,8 @@ select{font:inherit;padding:4px;background:var(--card);color:var(--text);border:
         <dd><span id="statusNetwork" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.networkHow">启用：在服务器上运行 ./install.sh --network；停用步骤见 docs/deployment.md。</p></dd>
         <dt data-i18n="admin.status.danmaku">外部弹幕</dt>
         <dd><span id="statusDanmaku" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.danmakuHow">启用：在服务器上运行 ./install.sh --danmaku；停用步骤见 docs/deployment.md。</p></dd>
-        <dt data-i18n="admin.status.reserve">磁盘预留</dt>
-        <dd><span id="statusReserve" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.reserveHow">修改：编辑服务器上 .env 中的 RESERVE_BYTES（字节），然后重跑 ./install.sh。</p></dd>
         <dt data-i18n="admin.status.converter">转换资源上限</dt>
-        <dd><span id="statusConverter" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.converterHow">修改：编辑服务器上 .env 中的 CONVERTER_MEMORY、CONVERTER_CPUS，然后重跑 ./install.sh。</p></dd>
+        <dd><span id="statusConverter" data-i18n="admin.status.loading">正在读取…</span><p class="hint" data-i18n="admin.status.converterHow">这是 Docker 给转换容器设的内存和 CPU 上限，在创建容器时就已固定，所以网页无法修改。修改：在服务器上编辑 .env 中的 CONVERTER_MEMORY（如 384m、1g）和 CONVERTER_CPUS（如 0.25、1），然后重跑 ./install.sh，它会重建转换容器。</p></dd>
       </dl>
       <p role="alert" id="statusError"></p>
     </div>
@@ -136,7 +144,6 @@ async function loadStatus(){
     L.text($('statusHttps'),on(status.https));
     L.text($('statusNetwork'),L.message(status.network?'admin.status.networkOn':'admin.status.networkOff'));
     L.text($('statusDanmaku'),on(status.danmaku));
-    L.text($('statusReserve'),L.message('admin.status.reserveValue',{size:+(status.reserve_bytes/1024**3).toFixed(2)}));
     L.text($('statusConverter'),L.message('admin.status.converterValue',{memory:status.converter_memory,cpus:status.converter_cpus}));
   }catch(failure){L.text($('statusError'),L.error(failure));}
 }
@@ -184,10 +191,13 @@ function sourceKey({source,value,set},secret){
   if(secret)return set?(source==='web'?'admin.source.setWeb':'admin.source.setEnv'):'admin.source.unset';
   return value?(source==='web'?'admin.source.web':'admin.source.env'):(source==='web'?'admin.source.clearedWeb':'admin.source.unset');
 }
+// The disk reserve is typed in GiB and saved in bytes; text that is no number goes as typed, for the server to refuse.
+const GiB=1024**3;
+const fromInput=input=>'gib' in input.dataset&&/^\s*\d+(\.\d+)?\s*$/.test(input.value)?String(Math.round(parseFloat(input.value)*GiB)):input.value;
 function showSettings(settings){
   for(const input of document.querySelectorAll('[data-setting]')){
     const setting=settings[input.dataset.setting],secret='set' in setting,line=input.nextElementSibling;
-    input.value=secret?'':setting.value;
+    input.value=secret?'':'gib' in input.dataset?String(+(setting.value/GiB).toFixed(3)):setting.value;
     if(secret)L.text(input,setting.set?L.message('admin.source.keep'):'','placeholder');
     L.text(line.firstElementChild,L.message(sourceKey(setting,secret)));
     line.lastElementChild.hidden=setting.source!=='web';
@@ -197,7 +207,7 @@ function status(id,value,failed=false){L.text($(id),value);$(id).classList.toggl
 const failureText=failure=>['turn_urls_invalid','opensubtitles_auth','opensubtitles_unavailable'].includes(failure.code)&&failure.message?
   L.message('admin.source.reason',{error:L.error(failure),reason:failure.message}):L.error(failure);
 async function loadSettings(){
-  for(const id of ['subtitlesStatus','voiceStatus'])status(id,'');
+  for(const id of ['subtitlesStatus','voiceStatus','reserveStatus'])status(id,'');
   try{showSettings(await api('/api/admin/settings'));}catch(failure){status('subtitlesStatus',failureText(failure),true);}
 }
 for(const form of document.querySelectorAll('form[data-step]')){
@@ -206,7 +216,7 @@ for(const form of document.querySelectorAll('form[data-step]')){
     event.preventDefault();
     const button=form.querySelector('[data-save]');button.disabled=true;status(statusId,'');
     try{
-      showSettings(await api('/api/admin/settings',Object.fromEntries(inputs.map(input=>[input.dataset.setting,input.value]))));
+      showSettings(await api('/api/admin/settings',Object.fromEntries(inputs.map(input=>[input.dataset.setting,fromInput(input)]))));
       if(wizardAt)nextStep();else status(statusId,L.message('admin.source.saved'));
     }catch(failure){status(statusId,failureText(failure),true);}finally{button.disabled=false;}
   });

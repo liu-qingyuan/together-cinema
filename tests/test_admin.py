@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from aiohttp.test_utils import TestClient, TestServer
+from cinema.conversion import enqueue, list_jobs, work_once
 from cinema.server import create_app
 from tests import fake_opensubtitles
 from tests.fake_opensubtitles import FakeOpenSubtitles
@@ -26,6 +27,8 @@ FILM = 'film.mp4'
 ENV_TURN, ENV_TURN_SECRET = 'turn:env.example.org:3478?transport=udp', 'env-turn-secret-value'
 WEB_TURN, WEB_TURN_SECRET = 'turns:web.example.org:5349?transport=tcp', 'web-turn-secret-value'
 WEB_PASSWORD = 'web-password-value'
+GiB = 1024**3
+ENV_RESERVE = 3 * GiB
 
 
 @contextmanager
@@ -199,7 +202,7 @@ class SettingsTests(AdminCase):
         environment = mock.patch.dict(os.environ, {
             'OPENSUBTITLES_API_KEY': fake_opensubtitles.API_KEY, 'OPENSUBTITLES_USERNAME': fake_opensubtitles.USERNAME,
             'OPENSUBTITLES_PASSWORD': '', 'OPENSUBTITLES_API_URL': self.fake.base_url(self.fake_server),
-            'WATCH_TURN_URLS': ENV_TURN, 'WATCH_TURN_SECRET': ENV_TURN_SECRET})
+            'WATCH_TURN_URLS': ENV_TURN, 'WATCH_TURN_SECRET': ENV_TURN_SECRET, 'RESERVE_BYTES': str(ENV_RESERVE)})
         environment.start()
         self.addCleanup(environment.stop)
         await super().asyncSetUp()
@@ -244,7 +247,8 @@ class SettingsTests(AdminCase):
             'opensubtitles_username': {'value': fake_opensubtitles.USERNAME, 'source': 'env'},
             'opensubtitles_password': {'set': False, 'source': 'env'},
             'turn_urls': {'value': ENV_TURN, 'source': 'env'},
-            'turn_secret': {'set': True, 'source': 'env'}})
+            'turn_secret': {'set': True, 'source': 'env'},
+            'reserve_bytes': {'value': str(ENV_RESERVE), 'source': 'env'}})
         shown = await self.save({'opensubtitles_username': 'web-user', 'turn_urls': WEB_TURN})
         self.assertEqual(shown['opensubtitles_username'], {'value': 'web-user', 'source': 'web'})
         self.assertEqual(shown['turn_urls'], {'value': WEB_TURN, 'source': 'web'})
@@ -324,6 +328,46 @@ class SettingsTests(AdminCase):
         self.assertNotIn('/download', [path for path, _, _ in self.fake.requests])
         self.assertEqual((await self.settings())['opensubtitles_password'], {'set': False, 'source': 'env'})
         self.assertEqual(self.fake.remaining, 7)
+
+    async def test_saved_disk_reserve_applies_to_uploads_library_and_converter_at_once(self):
+        """The disk reserve saved at /admin wins over RESERVE_BYTES in this app and in the converter,
+        a separate process that only reads site-settings.json; neither restarts."""
+        root = Path(self.tmp.name)
+
+        async def start_upload():
+            return await self.post('/api/uploads', {'filename': 'new.mp4', 'size': GiB})
+
+        def convert():
+            source = root / 'upload.mkv'
+            source.write_bytes(b'not a film')
+            enqueue(root, source, 'upload.mkv')
+            self.assertTrue(work_once(root))
+            return list_jobs(root)[0]['error']
+
+        with mock.patch('cinema.storage.free_bytes', return_value=10 * GiB):
+            shown = await self.save({'reserve_bytes': str(int(9.5 * GiB))})
+            self.assertEqual(shown['reserve_bytes'], {'value': str(int(9.5 * GiB)), 'source': 'web'})
+            r = await start_upload()  # 10 GiB free less 1 GiB would leave less than 9.5 GiB
+            self.assertEqual(r.status, 507, await r.text())
+            self.assertEqual((await (await self.client.get('/api/library')).json())['reserve_bytes'], int(9.5 * GiB))
+            await self.save({'reserve_bytes': str(11 * GiB)})
+            self.assertIn('可用空间不足', convert())
+            shown = await self.reset('reserve_bytes')
+            self.assertEqual(shown['reserve_bytes'], {'value': str(ENV_RESERVE), 'source': 'env'})
+            self.assertNotIn('空间不足', convert())  # past the space check: the bytes are no film
+            self.assertEqual((await (await self.client.get('/api/library')).json())['reserve_bytes'], ENV_RESERVE)
+            r = await start_upload()
+            self.assertEqual(r.status, 201, await r.text())
+
+    async def test_disk_reserve_must_be_whole_bytes_up_to_a_limit(self):
+        for value in ('-1', 'abc', '1.5', '', ' ', str(1024 * GiB + 1)):
+            r = await self.save({'reserve_bytes': value, 'turn_urls': WEB_TURN}, status=400)
+            self.assertEqual(r.headers['X-Cinema-Error'], 'reserve_invalid', value)
+        shown = await self.save({'reserve_bytes': '0'})
+        self.assertEqual(shown['reserve_bytes'], {'value': '0', 'source': 'web'})
+        shown = await self.save({'reserve_bytes': str(1024 * GiB)})
+        self.assertEqual(shown['reserve_bytes'], {'value': str(1024 * GiB), 'source': 'web'})
+        self.assertEqual((await self.settings())['turn_urls']['source'], 'env')
 
     async def test_settings_need_the_administrator(self):
         self.forget_session()

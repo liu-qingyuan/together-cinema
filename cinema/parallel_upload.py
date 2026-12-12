@@ -47,7 +47,7 @@ class ParallelUploads:
         if size > self.max_bytes:
             raise web.HTTPRequestEntityTooLarge(max_size=self.max_bytes, actual_size=size)
         if not has_room(self.media, size, self.reserve):
-            raise web.HTTPInsufficientStorage(text='空间不足，保留 2 GiB 系统余量')
+            raise web.HTTPInsufficientStorage(text='空间不足，需保留磁盘余量')
         ident = secrets.token_hex(16)
         path = self.media / ('.upload-parallel-' + ident)
         fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
