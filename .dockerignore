@@ -3,6 +3,7 @@
 !requirements.txt
 !cinema
 !web/index.html
+!web/admin.html
 !web/help
 !web/assets
 **/__pycache__

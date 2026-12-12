@@ -62,6 +62,15 @@ class InstallerTests(unittest.TestCase):
    if expected==64:self.assertFalse(log.exists())
    elif not args:self.assertNotIn('--volumes',log.read_text())
    else:self.assertIn('--volumes',log.read_text())
+class BuildContextTests(unittest.TestCase):
+ def test_every_context_copy_source_is_allowed_by_dockerignore(self):
+  allowed=[x[1:].rstrip('/') for x in (ROOT/'.dockerignore').read_text().splitlines() if x.startswith('!')]
+  for name in ['Dockerfile','extractor.Dockerfile']:
+   for line in (ROOT/name).read_text().splitlines():
+    words=line.split()
+    if not words or words[0].upper()!='COPY' or any(w.startswith('--from') for w in words):continue
+    for src in [w for w in words[1:-1] if not w.startswith('--')]:
+     src=src.removeprefix('./').rstrip('/');self.assertTrue(any(src==a or src.startswith(a+'/') for a in allowed),f'{name} copies {src} but .dockerignore does not allow it')
 @unittest.skipUnless(shutil.which('docker'),'Compose CLI not installed')
 class ComposeShapeTests(unittest.TestCase):
  def test_tmpfs_options_are_one_mount_not_yaml_flow_items(self):
