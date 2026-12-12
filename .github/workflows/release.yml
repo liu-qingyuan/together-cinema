@@ -1,0 +1,66 @@
+name: Release
+# Pushing a vX.Y.Z tag publishes a source-only GitHub Release, once CI passes on
+# the tagged commit and CHANGELOG.md's newest section matches the tag.
+on:
+  push:
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      title: ${{ steps.notes.outputs.title }}
+      notes: ${{ steps.notes.outputs.notes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+      - id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 scripts/release_notes.py "$TAG" --main-ref origin/main \
+            --notes-file "$RUNNER_TEMP/notes.md" > "$RUNNER_TEMP/title"
+          delimiter="notes_$(openssl rand -hex 16)"
+          {
+            echo "title=$(cat "$RUNNER_TEMP/title")"
+            echo "notes<<$delimiter"
+            cat "$RUNNER_TEMP/notes.md"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/title" "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+  publish:
+    needs: [ci, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      TITLE: ${{ needs.check.outputs.title }}
+      NOTES: ${{ needs.check.outputs.notes }}
+    steps:
+      - name: Refuse to replace an existing release
+        run: |
+          if out=$(gh release view "$TAG" --json tagName 2>&1); then
+            echo "::error::A release for $TAG already exists; delete it by hand before re-running."
+            exit 1
+          elif [ "$out" != "release not found" ]; then
+            echo "::error::Could not check for an existing release: $out"
+            exit 1
+          fi
+      - name: Create the release
+        run: |
+          printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --latest \
+            --title "$TITLE" --notes-file "$RUNNER_TEMP/notes.md"

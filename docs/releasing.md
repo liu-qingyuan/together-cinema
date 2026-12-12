@@ -2,15 +2,45 @@
 
 Source releases are published at https://github.com/liu-qingyuan/together-cinema. The application source is MIT; third-party assets keep their own licenses.
 
-Before publishing a release:
+## Publishing a release
 
-- Inspect every tracked file and `git diff`; never include `.env`, ACCESS.txt, private films, deployment dumps, local paths, keys, image archives or personal logs.
-- Run original tests, installer contracts, actual Docker health/login/media smoke and public-profile auth smoke.
-- Record tested architecture; do not claimARM64/AMD64/TLS issuance/real mobile results that were not executed.
+GitHub Releases are source-only and published by `.github/workflows/release.yml`
+when a `vX.Y.Z` tag is pushed. Nothing else publishes them; normal pushes never do.
+
+1. On a branch, add a `## X.Y.Z — short subtitle` section at the top of
+   `CHANGELOG.md`. It becomes the release body as written, and the release title
+   is `Together Cinema X.Y.Z · short subtitle`. Say what is stable, optional and
+   known broken (including Quark), and end with a "Known limitations" line.
+   Preview it with `python3 scripts/release_notes.py vX.Y.Z`.
+2. Merge to `main` and wait for green CI on the merge commit.
+3. Tag that commit and push only the tag:
+   ```sh
+   git tag vX.Y.Z <sha> && git push origin vX.Y.Z
+   ```
+4. The workflow re-runs the full CI (`ci.yml`) on the tagged commit and checks that
+   the tag equals the newest CHANGELOG version and that the commit is on `main`.
+   Only when both pass does it create the release, marked latest. It refuses to
+   overwrite a release that already exists for the tag.
+
+If the workflow fails, no release is created. Read the failed job:
+
+- **ci**: a test or smoke failed on the tagged commit. Delete the tag
+  (`git push origin :refs/tags/vX.Y.Z && git tag -d vX.Y.Z`), fix on `main`, and tag
+  the fixed commit. Re-run the workflow instead only for a flaky failure.
+- **check**: the tag does not match the newest CHANGELOG section, the section has
+  no subtitle or text, or the commit is not on `main`. Delete the tag, fix the
+  CHANGELOG or tag a commit on `main`, and push the tag again.
+- **publish**: a release for the tag already exists (delete it by hand only if it is
+  wrong) or the GitHub API failed; re-run the failed job once the cause is gone.
+
+Before tagging, still check by hand:
+
+- Inspect every tracked file and `git diff`; never include `.env`, ACCESS.txt, private films, deployment dumps, local paths, keys, image archives or personal logs. `scripts/check_release.py` in CI catches only a few patterns.
+- CI runs the tests, installer contracts and Docker health/login/media smoke; run the public-profile auth smoke yourself.
+- Record tested architecture; do not claim ARM64/AMD64/TLS issuance/real mobile results that were not executed.
 - Review `THIRD_PARTY_NOTICES.md` and runtime binary license obligations before publishing container binaries.
-- Enable private vulnerability reporting and choose maintainers/support policy.
-- Verify clone URLs, release links and CI status against the release commit.
-- Write a short release note showing what is stable, optional and known broken (including Quark).
+- Keep private vulnerability reporting enabled and the maintainers/support policy current.
+- Verify clone URLs and release links against the release commit.
 
 Growth comes after this: a 30-second original demo, good screenshots, bilingual docs, fast first issue responses and consistent releases. There is no promise of a star count and no plan for purchased/artificial stars.
 
