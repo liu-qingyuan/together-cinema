@@ -31,7 +31,7 @@ from .storage import free_bytes, has_room
 from .subtitles import extract_subtitles, list_subtitles, subtitle_path, remove_subtitles
 from . import subtitles
 from . import site_subtitles
-from .site_settings import SESSION_SECONDS, Rejected, SiteSettings
+from .site_settings import ENVIRONMENT, SESSION_SECONDS, Rejected, SettingsResolver, SiteSettings
 
 WEB_DIR = Path(__file__).resolve().parent.parent / 'web'
 RATES = (.5, .75, 1, 1.25, 1.5, 2)
@@ -273,9 +273,13 @@ def create_app(data_dir=None, password=None, secure=None):
                 await room.event({'type': 'subtitles', 'file': room.file})
 
     external = ExternalDanmaku(os.environ.get('WATCH_DANMU_API_URL', ''), comments.path, external_changed)
-    subtitle_service = opensubtitles.OpenSubtitles(
-        os.environ.get('OPENSUBTITLES_API_KEY'), os.environ.get('OPENSUBTITLES_USERNAME'),
-        os.environ.get('OPENSUBTITLES_PASSWORD'), os.environ.get('OPENSUBTITLES_API_URL'))
+    settings = SettingsResolver(site_settings, os.environ)
+
+    def opensubtitles_credentials():
+        return [settings.resolve('opensubtitles_' + name).value for name in ('api_key', 'username', 'password')]
+
+    # Configured again whenever the administrator saves or resets its settings.
+    subtitle_service = opensubtitles.OpenSubtitles(*opensubtitles_credentials(), os.environ.get('OPENSUBTITLES_API_URL'))
     download_lock = asyncio.Lock()  # one OpenSubtitles download at a time, so none is paid for twice
     history = WatchHistory(data_dir)
     shelf = NetworkLibrary(data_dir)
@@ -487,6 +491,39 @@ def create_app(data_dir=None, password=None, secure=None):
         return private_json({'https': secure, 'network': await extractor_running(), 'danmaku': external.enabled,
                              'reserve_bytes': reserve, 'converter_memory': converter_memory,
                              'converter_cpus': converter_cpus})
+    # #78: subtitle search and voice settings, saved at /admin over `.env` and in effect at once.
+    async def admin_settings(request):
+        return private_json(settings.shown())
+
+    async def admin_settings_save(request):
+        try:
+            settings.save(await admin_body(request))
+        except Rejected as error:
+            raise web.HTTPBadRequest(text=str(error), headers={'X-Cinema-Error': error.code})
+        subtitle_service.configure(*opensubtitles_credentials())
+        return private_json(settings.shown())
+
+    async def admin_settings_reset(request):
+        name = request.match_info['name']
+        if name not in ENVIRONMENT:
+            raise web.HTTPNotFound(text='没有这项设置')
+        settings.reset(name)
+        subtitle_service.configure(*opensubtitles_credentials())
+        return private_json(settings.shown())
+
+    async def admin_opensubtitles_test(request):
+        """Signs in with the form's credentials (blank ones: those in effect) and answers today's
+        remaining downloads; downloads and saves nothing."""
+        body = await admin_body(request)
+        credentials = [body.get(name) or current for name, current in
+                       zip(('api_key', 'username', 'password'), opensubtitles_credentials())]
+        if not all(isinstance(value, str) and value for value in credentials):
+            raise web.HTTPBadRequest(text='请填写 API key、用户名和密码',
+                                     headers={'X-Cinema-Error': 'opensubtitles_incomplete'})
+        try:
+            return private_json({'remaining': await subtitle_service.trial(*credentials).quota()})
+        except opensubtitles.Unavailable as error:
+            raise opensubtitles_refused(error)
 
     async def library_changed(removed=None):
         for room in list(rooms.values()):
@@ -868,8 +905,8 @@ def create_app(data_dir=None, password=None, secure=None):
         return web.json_response({'ok': True}, status=202)
 
     async def voice_config(request):
-        secret = os.environ.get('WATCH_TURN_SECRET','')
-        urls = [u for u in os.environ.get('WATCH_TURN_URLS','').split(',') if u]
+        secret = settings.resolve('turn_secret').value
+        urls = [u.strip() for u in settings.resolve('turn_urls').value.split(',') if u.strip()]
         if not secret or not urls:
             return web.json_response({'enabled':False,'iceServers':[]},headers={'Cache-Control':'private, no-store'})
         username = str(int(time.time())+43200)+':'+secrets.token_hex(6)
@@ -1166,6 +1203,10 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_post('/api/admin/logout', admin_logout)
     app.router.add_get('/api/admin/session', admin_session)
     app.router.add_get('/api/admin/status', admin_status)
+    app.router.add_get('/api/admin/settings', admin_settings)
+    app.router.add_post('/api/admin/settings', admin_settings_save)
+    app.router.add_delete('/api/admin/settings/{name}', admin_settings_reset)
+    app.router.add_post('/api/admin/settings/opensubtitles/test', admin_opensubtitles_test)
     app.router.add_get('/api/library', library)
     app.router.add_get('/api/subtitles/{name}', subtitle_list)
     app.router.add_get('/api/subtitles/{name}/{track}.{extension}', subtitle_track)

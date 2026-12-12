@@ -1,5 +1,9 @@
 """Site settings (`/admin`): claiming the one administrator with the setup code, signing in,
 forgetting the password. Driven through the public HTTP seam, like tests/test_server.py."""
+import base64
+import hashlib
+import hmac
+import json
 import logging
 import os
 import re
@@ -9,12 +13,19 @@ import tempfile
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
+from unittest import mock
 
 from aiohttp.test_utils import TestClient, TestServer
 from cinema.server import create_app
+from tests import fake_opensubtitles
+from tests.fake_opensubtitles import FakeOpenSubtitles
 
 ROOT = Path(__file__).resolve().parents[1]
 SECRET = 'admin-test-secret-123456'
+FILM = 'film.mp4'
+ENV_TURN, ENV_TURN_SECRET = 'turn:env.example.org:3478?transport=udp', 'env-turn-secret-value'
+WEB_TURN, WEB_TURN_SECRET = 'turns:web.example.org:5349?transport=tcp', 'web-turn-secret-value'
+WEB_PASSWORD = 'web-password-value'
 
 
 @contextmanager
@@ -32,7 +43,7 @@ def setup_codes():
         logger.setLevel(level)
 
 
-class AdminTests(unittest.IsolatedAsyncioTestCase):
+class AdminCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.clients = []
@@ -66,6 +77,8 @@ class AdminTests(unittest.IsolatedAsyncioTestCase):
     def forget_session(self, client=None):
         (client or self.client).session.cookie_jar.clear()
 
+
+class AdminTests(AdminCase):
     async def test_unclaimed_site_shows_the_wizard_and_no_admin_session(self):
         page = await self.client.get('/admin')
         self.assertEqual(page.status, 200)
@@ -170,6 +183,154 @@ class AdminTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(r.status, 400)
         r = await self.post('/api/admin/login', {'password': 'x' * 5000})
         self.assertEqual(r.status, 413)
+
+
+class SettingsTests(AdminCase):
+    """#78: subtitle search (OpenSubtitles) and voice (TURN) set at /admin take effect at once; a value
+    saved on the page wins over the environment (`.env`) until it is reset. OpenSubtitles is the local
+    fake of tests/fake_opensubtitles.py."""
+
+    async def asyncSetUp(self):
+        self.fake = FakeOpenSubtitles()
+        self.fake_server = TestServer(self.fake.app, host='127.0.0.1')
+        await self.fake_server.start_server()
+        self.addAsyncCleanup(self.fake_server.close)
+        # The site's `.env`: an API key and username for OpenSubtitles but no password yet, and a TURN server.
+        environment = mock.patch.dict(os.environ, {
+            'OPENSUBTITLES_API_KEY': fake_opensubtitles.API_KEY, 'OPENSUBTITLES_USERNAME': fake_opensubtitles.USERNAME,
+            'OPENSUBTITLES_PASSWORD': '', 'OPENSUBTITLES_API_URL': self.fake.base_url(self.fake_server),
+            'WATCH_TURN_URLS': ENV_TURN, 'WATCH_TURN_SECRET': ENV_TURN_SECRET})
+        environment.start()
+        self.addCleanup(environment.stop)
+        await super().asyncSetUp()
+        self.responses = []  # every /api/admin/settings answer, to look for secrets in
+        await self.claim()
+        self.assertEqual((await self.post('/api/login', {'room': '01'})).status, 200)
+        (Path(self.tmp.name) / 'media' / FILM).write_bytes(b'\0' * 1024)
+
+    async def settings(self, method='GET', path='', body=None, status=200):
+        r = await self.client.request(method, '/api/admin/settings' + path,
+                                      **({} if body is None else {'json': body}))
+        text = await r.text()
+        self.responses.append(text)
+        self.assertEqual(r.status, status, text)
+        return json.loads(text) if status == 200 else r
+
+    async def save(self, values, status=200):
+        return await self.settings('POST', '', values, status)
+
+    async def reset(self, name):
+        return await self.settings('DELETE', '/' + name)
+
+    async def voice(self):
+        config = await (await self.client.get('/api/voice-config')).json()
+        if not config['enabled']:
+            return None
+        ice, = config['iceServers']
+        for secret in (ENV_TURN_SECRET, WEB_TURN_SECRET):
+            if ice['credential'] == base64.b64encode(
+                    hmac.new(secret.encode(), ice['username'].encode(), hashlib.sha1).digest()).decode():
+                return ice['urls'], secret
+        self.fail('credential signed with an unknown secret')
+
+    async def subtitle_search(self, path='', status=200):
+        r = await self.client.get(f'/api/subtitles/{FILM}/opensubtitles' + path)
+        self.assertEqual(r.status, status, await r.text())
+        return r
+
+    async def test_env_values_show_as_defaults_and_saved_values_win_until_reset(self):
+        self.assertEqual(await self.settings(), {
+            'opensubtitles_api_key': {'set': True, 'source': 'env'},
+            'opensubtitles_username': {'value': fake_opensubtitles.USERNAME, 'source': 'env'},
+            'opensubtitles_password': {'set': False, 'source': 'env'},
+            'turn_urls': {'value': ENV_TURN, 'source': 'env'},
+            'turn_secret': {'set': True, 'source': 'env'}})
+        shown = await self.save({'opensubtitles_username': 'web-user', 'turn_urls': WEB_TURN})
+        self.assertEqual(shown['opensubtitles_username'], {'value': 'web-user', 'source': 'web'})
+        self.assertEqual(shown['turn_urls'], {'value': WEB_TURN, 'source': 'web'})
+        # Sending the form back unchanged keeps each value where it comes from.
+        shown = await self.save({'opensubtitles_username': 'web-user', 'opensubtitles_api_key': '',
+                                 'opensubtitles_password': ''})
+        self.assertEqual(shown['opensubtitles_api_key'], {'set': True, 'source': 'env'})
+        self.assertEqual(shown['opensubtitles_password'], {'set': False, 'source': 'env'})
+        shown = await self.reset('opensubtitles_username')
+        self.assertEqual(shown['opensubtitles_username'], {'value': fake_opensubtitles.USERNAME, 'source': 'env'})
+        self.assertEqual(shown['turn_urls']['source'], 'web')
+        # Saved values outlive a restart.
+        self.client, _ = await self.start()
+        await self.post('/api/admin/login', {'password': 'first-password'})
+        self.assertEqual((await self.settings())['turn_urls'], {'value': WEB_TURN, 'source': 'web'})
+        await self.settings('DELETE', '/no_such_setting', status=404)
+
+    async def test_secrets_are_never_answered_and_a_blank_one_is_kept(self):
+        await self.save({'opensubtitles_api_key': 'web-api-key-value', 'opensubtitles_password': WEB_PASSWORD,
+                         'turn_secret': WEB_TURN_SECRET})
+        shown = await self.save({'opensubtitles_api_key': '', 'opensubtitles_password': '', 'turn_secret': ''})
+        for name in ('opensubtitles_api_key', 'opensubtitles_password', 'turn_secret'):
+            self.assertEqual(shown[name], {'set': True, 'source': 'web'})
+        self.assertEqual(await self.voice(), ([ENV_TURN], WEB_TURN_SECRET))
+        await self.reset('turn_secret')
+        r = await self.post('/api/admin/settings/opensubtitles/test', {})
+        self.responses.append(await r.text())
+        for path in ('/api/admin/session', '/api/admin/setup'):
+            self.responses.append(await (await self.client.get(path)).text())
+        for secret in ('web-api-key-value', WEB_PASSWORD, WEB_TURN_SECRET, ENV_TURN_SECRET,
+                       fake_opensubtitles.API_KEY):
+            for text in self.responses:
+                self.assertNotIn(secret, text)
+
+    async def test_saved_turn_settings_reach_voice_config_at_once(self):
+        self.assertEqual(await self.voice(), ([ENV_TURN], ENV_TURN_SECRET))
+        await self.save({'turn_urls': WEB_TURN + ', stun:stun.example.org', 'turn_secret': WEB_TURN_SECRET})
+        self.assertEqual(await self.voice(), ([WEB_TURN, 'stun:stun.example.org'], WEB_TURN_SECRET))
+        await self.save({'turn_urls': ''})  # voice off, though `.env` has a TURN server
+        self.assertIsNone(await self.voice())
+        await self.reset('turn_urls')
+        await self.reset('turn_secret')
+        self.assertEqual(await self.voice(), ([ENV_TURN], ENV_TURN_SECRET))
+
+    async def test_malformed_turn_addresses_and_unknown_settings_are_refused(self):
+        for urls in ('https://turn.example.org', 'turn:', 'turn:turn.example.org:99999', 'turn:a b:3478'):
+            r = await self.save({'turn_urls': urls, 'opensubtitles_username': 'web-user'}, status=400)
+            self.assertEqual(r.headers['X-Cinema-Error'], 'turn_urls_invalid')
+            self.assertIn(urls.strip(), await r.text())
+        for body in ({'site_name': 'x'}, {'turn_urls': 3}, {'turn_secret': 'x' * 600}):
+            self.assertEqual((await self.save(body, status=400)).status, 400)
+        shown = await self.settings()
+        self.assertEqual((shown['turn_urls']['source'], shown['opensubtitles_username']['source']), ('env', 'env'))
+
+    async def test_saved_opensubtitles_credentials_apply_at_once_and_drop_the_old_login(self):
+        self.assertEqual(await (await self.subtitle_search()).json(), {'enabled': False})
+        await self.save({'opensubtitles_password': fake_opensubtitles.PASSWORD})
+        self.assertTrue((await (await self.subtitle_search()).json())['enabled'])
+        self.assertEqual(await (await self.subtitle_search('/quota')).json(), {'remaining': 20})
+        await self.subtitle_search('/search?keyword=film')
+        await self.save({'opensubtitles_password': WEB_PASSWORD})  # not the account's: the old login must go
+        r = await self.subtitle_search('/quota', status=502)
+        self.assertEqual(r.headers['X-Cinema-Error'], 'opensubtitles_auth')
+        await self.reset('opensubtitles_password')
+        self.assertEqual(await (await self.subtitle_search()).json(), {'enabled': False})
+
+    async def test_opensubtitles_test_signs_in_with_the_form_without_downloading_or_saving(self):
+        self.fake.remaining = 7
+        test = '/api/admin/settings/opensubtitles/test'
+        r = await self.post(test, {'api_key': '', 'username': '', 'password': fake_opensubtitles.PASSWORD})
+        self.assertEqual((r.status, await r.json()), (200, {'remaining': 7}))
+        r = await self.post(test, {'password': WEB_PASSWORD})
+        self.assertEqual((r.status, r.headers['X-Cinema-Error']), (502, 'opensubtitles_auth'))
+        self.assertIn('invalid username/password', await r.text())
+        r = await self.post(test, {})  # nothing in the form, and no password in effect
+        self.assertEqual((r.status, r.headers['X-Cinema-Error']), (400, 'opensubtitles_incomplete'))
+        self.assertNotIn('/download', [path for path, _, _ in self.fake.requests])
+        self.assertEqual((await self.settings())['opensubtitles_password'], {'set': False, 'source': 'env'})
+        self.assertEqual(self.fake.remaining, 7)
+
+    async def test_settings_need_the_administrator(self):
+        self.forget_session()
+        await self.post('/api/login', {'room': '01'})
+        for method, path in (('GET', ''), ('POST', ''), ('DELETE', '/turn_urls'), ('POST', '/opensubtitles/test')):
+            r = await self.client.request(method, '/api/admin/settings' + path, json={})
+            self.assertEqual((r.status, r.headers['X-Cinema-Error']), (401, 'admin_login_required'))
 
 
 if __name__ == '__main__':
