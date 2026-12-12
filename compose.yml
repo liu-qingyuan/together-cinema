@@ -20,6 +20,9 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       UPLOAD_HTTP1_PORT: ${UPLOAD_HTTP1_PORT:-0}
       RESERVE_BYTES: ${RESERVE_BYTES:-2147483648}
+      # Shown read-only in site settings; the converter service below enforces them.
+      CONVERTER_MEMORY: ${CONVERTER_MEMORY:-384m}
+      CONVERTER_CPUS: ${CONVERTER_CPUS:-0.25}
       WATCH_TURN_URLS: ${WATCH_TURN_URLS:-}
       WATCH_TURN_SECRET: ${WATCH_TURN_SECRET:-}
       WATCH_EXTRACTOR_URL: http://extractor:8081

@@ -56,7 +56,7 @@
     "tests/test_opensubtitles.py",
     "tests/fake_opensubtitles.py"
   ],
-  "fingerprint": "sha256:04780f3a7eae534bf7938f16860f7c5873d18c5b032ebc28bc055554898a7385"
+  "fingerprint": "sha256:fb1ad55ef08af1c6a3a7825b66aa21c6f99ce0e1a6c9badeed49fd23ffd7d0f7"
 }
 ---
 

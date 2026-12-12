@@ -102,3 +102,4 @@ class ComposeShapeTests(unittest.TestCase):
    env=os.environ.copy();env.pop('CONVERTER_MEMORY',None);env.pop('CONVERTER_CPUS',None);env.update(extra);env['WATCH_PASSWORD']='fixture-signing-secret-not-for-deployment';env['SITE_PASSWORD']='fixture-site-password-not-for-deployment'
    p=subprocess.run(['docker','compose','config','--format','json'],cwd=ROOT,env=env,capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stderr);c=json.loads(p.stdout)['services']['converter']
    self.assertEqual(int(c['mem_limit']),memory);self.assertEqual(float(c['cpus']),cpus)
+   w=json.loads(p.stdout)['services']['watch']['environment'];self.assertEqual((w['CONVERTER_MEMORY'],w['CONVERTER_CPUS']),(extra.get('CONVERTER_MEMORY','384m'),extra.get('CONVERTER_CPUS','0.25')))
