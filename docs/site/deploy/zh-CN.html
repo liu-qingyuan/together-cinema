@@ -3,7 +3,7 @@
 <pre><code>docker context show
 docker compose version
 docker info</code></pre>
-<p>只看本地影片，可从 1 核、1 GiB 内存起步，推荐 2 GiB。磁盘除了镜像和影片，还要能同时放下转换前后的两个文件。默认预留的 2 GiB 是写入保护，不是已经占用的空间。安装器不会替你安装 Docker 或修改防火墙。</p></section>
+<p>只看本地影片，可从 1 核、1 GiB 内存起步，推荐 2 GiB。磁盘除了镜像和影片，还要能同时放下转换前后的两个文件。默认预留的 2 GiB 是写入保护，不是已经占用的空间，可以在 <code>/admin</code> 修改。安装器不会替你安装 Docker 或修改防火墙。</p></section>
 <section id="local"><h2>先在自己的电脑上跑起来</h2>
 <pre><code>git clone https://github.com/liu-qingyuan/together-cinema.git
 cd together-cinema
@@ -19,8 +19,9 @@ Setup code (one-time, enter it at /admin): XXXX-XXXX-XXXX</code></pre>
 <ol><li>输入设置码；</li><li>设置管理员密码（至少 8 位），点「完成设置」；</li><li>字幕搜索（OpenSubtitles）：可以点「跳过」；</li><li>语音（TURN）：可以点「跳过」；</li><li>完成后进入站点设置，以后用管理员密码登录。</li></ol>
 <p>设置码只能用一次。站点只有一位管理员，管理员和房间码互不相干：进房间不需要管理员密码，管理员密码也不能用来进房间。房间和展厅里没有 <code>/admin</code> 的入口，地址请自己记下。</p>
 <p class="tip"><strong>忘记密码？</strong>在 <code>/admin</code> 的登录页点「忘记密码」，然后在服务器上运行 <code>docker compose logs watch</code>，找到新的设置码，回到页面输入它并设置新密码。在这之前，旧密码仍然有效。</p>
-<p>站点设置里能改的是<strong>字幕搜索</strong>（OpenSubtitles 的 API key、用户名、密码）和<strong>语音</strong>（TURN 地址和 secret），保存后立即生效，不用重启。<code>.env</code> 里的值是默认值，网页保存的值会覆盖它；每一项下面都标明当前值来自 <code>.env</code> 还是网页，点「恢复为 .env 默认」可以删掉网页保存的值。密钥只显示「已设置」，留空表示保持不变。</p>
-<p>HTTPS 与域名、网络解析、外部弹幕、转换资源上限、磁盘预留仍然只能在服务器上用 <code>./install.sh</code> 和 <code>.env</code> 修改。站点设置的「部署状态」只显示它们的当前状态和要执行的命令。</p></section>
+<p>站点设置里能改的是<strong>字幕搜索</strong>（OpenSubtitles 的 API key、用户名、密码）、<strong>语音</strong>（TURN 地址和 secret）和<strong>磁盘预留</strong>（单位 GiB），保存后立即生效，不用重启，转换容器也一样。<code>.env</code> 里的值是默认值，网页保存的值会覆盖它；每一项下面都标明当前值来自 <code>.env</code> 还是网页，点「恢复为 .env 默认」可以删掉网页保存的值。密钥只显示「已设置」，留空表示保持不变。</p>
+<p>HTTPS 与域名、网络解析、外部弹幕、转换资源上限仍然只能在服务器上用 <code>./install.sh</code> 和 <code>.env</code> 修改。站点设置的「部署状态」只显示它们的当前状态和要执行的命令。</p>
+<p>转换资源上限是 Docker 分给转换容器的内存和 CPU：<code>CONVERTER_MEMORY</code>（默认 <code>384m</code>）和 <code>CONVERTER_CPUS</code>（默认 <code>0.25</code>）。Docker 在创建容器时就把它们固定了，所以网页改不了。在 <code>.env</code> 里修改后重跑 <code>./install.sh</code>，它会重建转换容器。</p></section>
 <section id="https"><h2>用 HTTPS 邀请异地朋友</h2>
 <p>在能被公网访问的服务器上部署，把自己的域名解析到这台服务器，并允许入站 TCP 80、443。在服务器的项目目录运行下面的命令，把示例域名换成自己的：</p>
 <pre><code>./install.sh --domain cinema.example.com</code></pre>

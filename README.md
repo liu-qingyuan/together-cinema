@@ -84,8 +84,8 @@ English UI captured in a local demo: two browser sessions named Mia and Leo on o
 ## Site settings and setup wizard
 
 - `./install.sh` ends by printing the **/admin** address and, until someone claims the site, a one-time **setup code** (also in `docker compose logs watch`). The setup wizard at `/admin`: setup code → administrator password → subtitle search (optional) → voice (optional) → site settings.
-- In site settings the administrator changes **subtitle search** (OpenSubtitles; **Test** signs in and shows the downloads left today) and **voice** (TURN). Saving takes effect at once. A value saved on the page overrides `.env`; each field shows where its value comes from and can be restored to the `.env` default. Secrets only show as set.
-- Domain and HTTPS, discovery, external danmaku, conversion limits and the disk reserve stay with `./install.sh` and `.env`; **Deployment status** shows their state and the command to change them.
+- In site settings the administrator changes **subtitle search** (OpenSubtitles; **Test** signs in and shows the downloads left today), **voice** (TURN) and the **disk reserve** (free space uploads and conversions always leave, in GiB). Saving takes effect at once, also in the converter. A value saved on the page overrides `.env`; each field shows where its value comes from and can be restored to the `.env` default. Secrets only show as set.
+- Domain and HTTPS, discovery, external danmaku and conversion limits stay with `./install.sh` and `.env`; **Deployment status** shows their state and the command to change them. The conversion limits (`CONVERTER_MEMORY` 384m, `CONVERTER_CPUS` 0.25 by default) are Docker limits fixed when the converter container is created, so the page cannot change them: edit `.env`, then rerun `./install.sh`.
 - Forgot the password? Select **Forgot password** on the sign-in page, then find the new setup code with `docker compose logs watch`. The old password works until you set a new one.
 
 | Setup wizard | Site settings after setup |

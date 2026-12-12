@@ -286,14 +286,14 @@ def create_app(data_dir=None, password=None, secure=None):
     last_comment = {}
     upload_lock = asyncio.Lock()
     subtitle_lock = asyncio.Lock()  # one writer of the subtitle lists' manifests at a time
-    reserve = int(os.environ.get('RESERVE_BYTES', str(2 * 1024**3)))
     max_upload = int(os.environ.get('MAX_UPLOAD_BYTES', str(8 * 1024**3)))
     # Optional trusted same-host TLS listener. Never derive it from request headers.
     upload_port = int(os.environ.get('UPLOAD_HTTP1_PORT') or 0)
     if upload_port and not 1024 <= upload_port <= 65535:
         raise ValueError('UPLOAD_HTTP1_PORT must be an unprivileged TCP port')
-    parallel_uploads = ParallelUploads(media, max_upload, reserve)
-    covers = SharedCovers(data_dir, reserve)
+    # Given the disk reserve again whenever the administrator saves or resets its settings.
+    parallel_uploads = ParallelUploads(media, max_upload, settings.reserve())
+    covers = SharedCovers(data_dir, settings.reserve())
     films = Library(data_dir)
 
     def available():
@@ -489,10 +489,15 @@ def create_app(data_dir=None, password=None, secure=None):
 
     async def admin_status(request):
         return private_json({'https': secure, 'network': await extractor_running(), 'danmaku': external.enabled,
-                             'reserve_bytes': reserve, 'converter_memory': converter_memory,
+                             'converter_memory': converter_memory,
                              'converter_cpus': converter_cpus})
-    # #78: subtitle search and voice settings, saved at /admin over `.env` and in effect at once.
+    # #78: subtitle search, voice and disk reserve settings, saved at /admin over `.env` and in effect at once.
     async def admin_settings(request):
+        return private_json(settings.shown())
+
+    def settings_changed():
+        subtitle_service.configure(*opensubtitles_credentials())
+        parallel_uploads.reserve = covers.reserve = settings.reserve()
         return private_json(settings.shown())
 
     async def admin_settings_save(request):
@@ -500,16 +505,14 @@ def create_app(data_dir=None, password=None, secure=None):
             settings.save(await admin_body(request))
         except Rejected as error:
             raise web.HTTPBadRequest(text=str(error), headers={'X-Cinema-Error': error.code})
-        subtitle_service.configure(*opensubtitles_credentials())
-        return private_json(settings.shown())
+        return settings_changed()
 
     async def admin_settings_reset(request):
         name = request.match_info['name']
         if name not in ENVIRONMENT:
             raise web.HTTPNotFound(text='没有这项设置')
         settings.reset(name)
-        subtitle_service.configure(*opensubtitles_credentials())
-        return private_json(settings.shown())
+        return settings_changed()
 
     async def admin_opensubtitles_test(request):
         """Signs in with the form's credentials (blank ones: those in effect) and answers today's
@@ -540,7 +543,7 @@ def create_app(data_dir=None, password=None, secure=None):
             for entry in entries:
                 entry['external_status'] = statuses[entry['name']]
         return web.json_response({'files': entries, 'external_danmaku': external.enabled,
-                                  'free_bytes': free_bytes(media), 'reserve_bytes': reserve},
+                                  'free_bytes': free_bytes(media), 'reserve_bytes': settings.reserve()},
                                  headers={'Cache-Control': 'no-store'})
 
     def private_json(body):
@@ -831,8 +834,8 @@ def create_app(data_dir=None, password=None, secure=None):
         name = secrets.token_hex(4) + '-' + original
         if plan.mode != 'keep':
             check_conversion_capacity()
-            if not has_room(media, total * 1.25, reserve):
-                raise web.HTTPInsufficientStorage(text='空间不足：视频处理需同时容纳原文件和输出文件，并保留 2 GiB')
+            if not has_room(media, total * 1.25, settings.reserve()):
+                raise web.HTTPInsufficientStorage(text='空间不足：视频处理需同时容纳原文件和输出文件，并保留磁盘余量')
             return web.json_response(enqueue(data_dir, temporary, original), status=202)
         if any(s.get('codec_type') == 'subtitle' for s in metadata.get('streams', [])):
             try:

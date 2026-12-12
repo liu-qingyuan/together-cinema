@@ -6,6 +6,7 @@ import subprocess
 import time
 from pathlib import Path
 from . import playback_policy
+from .site_settings import reserve as site_reserve
 from .storage import has_room
 from .subtitles import extract_subtitles, remove_subtitles
 
@@ -156,7 +157,9 @@ def process_job(data_dir, job, reserve):
         error_log.unlink(missing_ok=True)
 
 
-def work_once(data_dir, reserve):
+def work_once(data_dir, reserve=None):
+    """Process the oldest queued job. Without `reserve`, the disk reserve in effect (saved at
+    /admin, else RESERVE_BYTES) is read for that job, so a change needs no restart."""
     folder = Path(data_dir) / 'conversions'
     for job in reversed(list_jobs(data_dir)):
         cancel = folder / (job['id'] + '.cancel')
@@ -166,7 +169,7 @@ def work_once(data_dir, reserve):
             cancel.unlink(missing_ok=True)
             write_job(data_dir, job)
         elif job['status'] == 'queued':
-            process_job(data_dir, job, reserve)
+            process_job(data_dir, job, site_reserve(data_dir, os.environ) if reserve is None else reserve)
             return True
     return False
 
@@ -177,7 +180,6 @@ if __name__ == '__main__':
     parser.add_argument('--data-dir', default=os.environ.get('DATA_DIR', '/data'))
     parser.add_argument('--once', action='store_true')
     args = parser.parse_args()
-    reserve = int(os.environ.get('RESERVE_BYTES', str(2 * 1024**3)))
     # A killed worker retries once, then reports a bounded resource/interruption error.
     for job in list_jobs(args.data_dir):
         if job['status'] == 'running':
@@ -185,7 +187,7 @@ if __name__ == '__main__':
             job['error'] = '上次转换被中断，可能超出内存限制；请清理后重新上传' if job['status'] == 'failed' else None
             write_job(args.data_dir, job)
     while True:
-        work_once(args.data_dir, reserve)
+        work_once(args.data_dir)
         if args.once:
             break
         time.sleep(1)

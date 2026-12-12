@@ -6,8 +6,9 @@ with `python -m cinema.site_settings`). "Forgot password" issues a new code with
 unclaiming the site; the old password works until the new code sets another one.
 The administrator is unrelated to room codes and `watch_session` (ADR 0005).
 
-The same file keeps the subtitle search and voice settings saved at /admin; `SettingsResolver`
-answers each one from there, else from the environment (`.env`), with its source.
+The same file keeps the subtitle search, voice and disk reserve settings saved at /admin;
+`SettingsResolver` answers each one from there, else from the environment (`.env`), with its source.
+The converter, a separate process sharing `/data`, reads the disk reserve from this file per job.
 """
 import hashlib
 import hmac
@@ -118,11 +119,21 @@ class SiteSettings:
 # The settings the administrator can change at /admin, each defaulting to its environment variable.
 ENVIRONMENT = {'opensubtitles_api_key': 'OPENSUBTITLES_API_KEY', 'opensubtitles_username': 'OPENSUBTITLES_USERNAME',
                'opensubtitles_password': 'OPENSUBTITLES_PASSWORD',
-               'turn_urls': 'WATCH_TURN_URLS', 'turn_secret': 'WATCH_TURN_SECRET'}
+               'turn_urls': 'WATCH_TURN_URLS', 'turn_secret': 'WATCH_TURN_SECRET', 'reserve_bytes': 'RESERVE_BYTES'}
+# Used when the environment leaves a setting out (Compose always passes RESERVE_BYTES).
+DEFAULTS = {'reserve_bytes': str(2 * 1024**3)}
+MAX_RESERVE = 1024 * 1024**3  # 1 TiB
 # Never answered in plain text; saving one blank keeps it.
 SECRETS = {'opensubtitles_api_key', 'opensubtitles_password', 'turn_secret'}
 MAX_VALUE = 500
 TURN_URL = re.compile(r'(turns?|stuns?):(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:(\d{1,5}))?(\?transport=(udp|tcp))?')
+
+
+def reserve_text(text):
+    """Free disk space to keep, in whole bytes from 0 to MAX_RESERVE (the page converts GiB)."""
+    if not (text.isascii() and text.isdigit()) or int(text) > MAX_RESERVE:
+        raise Rejected('reserve_invalid', '磁盘预留须为 0～1024 GiB')
+    return str(int(text))
 
 
 class Setting(NamedTuple):
@@ -150,7 +161,13 @@ class SettingsResolver:
 
     def resolve(self, name):
         saved = self.store.data.get('values', {})
-        return Setting(saved[name], 'web') if name in saved else Setting(self.environ.get(ENVIRONMENT[name], ''), 'env')
+        if name in saved:
+            return Setting(saved[name], 'web')
+        return Setting(self.environ.get(ENVIRONMENT[name]) or DEFAULTS.get(name, ''), 'env')
+
+    def reserve(self):
+        """The disk reserve in effect, in bytes."""
+        return int(self.resolve('reserve_bytes').value)
 
     def save(self, values):
         """Saves `{name: text}` at once, after checking every one. A blank secret keeps its value, and
@@ -160,6 +177,8 @@ class SettingsResolver:
             raise Rejected('setting_invalid', '无效设置')
         if 'turn_urls' in values:
             values = {**values, 'turn_urls': turn_urls(values['turn_urls'])}
+        if 'reserve_bytes' in values:
+            values = {**values, 'reserve_bytes': reserve_text(values['reserve_bytes'])}
         saved = self.store.data.setdefault('values', {})
         for name, value in values.items():
             if not (name in SECRETS and value == '') and value != self.resolve(name).value:
@@ -178,6 +197,12 @@ class SettingsResolver:
             value, source = self.resolve(name)
             shown[name] = {'set': bool(value), 'source': source} if name in SECRETS else {'value': value, 'source': source}
         return shown
+
+
+def reserve(data_dir, environ):
+    """The disk reserve in effect, read afresh from `<data_dir>/site-settings.json`: for the
+    converter, which shares the data volume but not the app's memory."""
+    return SettingsResolver(SiteSettings(data_dir, ''), environ).reserve()
 
 
 if __name__ == '__main__':

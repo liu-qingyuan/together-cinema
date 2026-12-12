@@ -80,7 +80,7 @@ class AdminStatusTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_defaults_without_optional_deployment_settings(self):
         self.assertEqual(await self.status(NO_EXTRACTOR), {
-            'https': False, 'network': False, 'danmaku': False, 'reserve_bytes': 2 * 1024**3,
+            'https': False, 'network': False, 'danmaku': False,
             'converter_memory': '384m', 'converter_cpus': '0.25'})
 
     async def test_status_follows_the_environment(self):
@@ -88,7 +88,7 @@ class AdminStatusTests(unittest.IsolatedAsyncioTestCase):
                'WATCH_DANMU_API_URL': 'http://danmu:9321/' + DANMU_TOKEN, 'RESERVE_BYTES': str(5 * 1024**3),
                'CONVERTER_MEMORY': '1g', 'CONVERTER_CPUS': '1.5'}
         self.assertEqual(await self.status(env, secure=None), {
-            'https': True, 'network': True, 'danmaku': True, 'reserve_bytes': 5 * 1024**3,
+            'https': True, 'network': True, 'danmaku': True,
             'converter_memory': '1g', 'converter_cpus': '1.5'})
 
     async def test_status_and_page_never_show_secrets(self):
