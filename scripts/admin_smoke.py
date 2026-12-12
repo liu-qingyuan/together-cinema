@@ -1,28 +1,37 @@
 """Opt-in: python -m scripts.admin_smoke [--output evidence.json].
 
 Uses Chrome/Playwright against a loopback-only app on a temporary data directory.
-In Chinese and in English: the setup wizard with the logged setup code, sign-out,
-a wrong password, sign-in, and a forgotten password replaced with a new code.
+In Chinese and in English: the setup wizard with the logged setup code (skipping its subtitle
+search and voice steps), sign-out, a wrong password, sign-in, and a forgotten password replaced
+with a new code. Then (#78) the wizard filling in and testing subtitle search against the local
+OpenSubtitles fake and voice, and a room finding the search in subtitle matching (needs ffmpeg).
 """
 import argparse
 import asyncio
 import json
 import logging
+import os
 import re
+import subprocess
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from aiohttp.test_utils import TestServer
 from playwright.async_api import async_playwright, expect
 
 from cinema.server import create_app
+from tests import fake_opensubtitles
+from tests.fake_opensubtitles import FakeOpenSubtitles, result
 
 COPY = {
     'zh-CN': {'wizard': '设置向导', 'login': '管理员登录', 'reset': '设置新密码', 'signed_in': '管理员已登录',
-              'wrong_code': '设置码无效', 'short': '至少 8 位', 'mismatch': '不一致', 'wrong_password': '密码错误'},
+              'wrong_code': '设置码无效', 'short': '至少 8 位', 'mismatch': '不一致', 'wrong_password': '密码错误',
+              'subtitles_step': '第 3 步：字幕搜索（可跳过）', 'voice_step': '第 4 步：语音（可跳过）'},
     'en': {'wizard': 'Setup wizard', 'login': 'Administrator sign-in', 'reset': 'Set a new password',
            'signed_in': 'Signed in as administrator', 'wrong_code': 'setup code is invalid',
-           'short': 'at least 8 characters', 'mismatch': 'do not match', 'wrong_password': 'Wrong password'},
+           'short': 'at least 8 characters', 'mismatch': 'do not match', 'wrong_password': 'Wrong password',
+           'subtitles_step': 'Step 3: Subtitle search (optional)', 'voice_step': 'Step 4: Voice (optional)'},
 }
 
 
@@ -68,7 +77,17 @@ async def walk(browser, language, errors):
             await setup(codes.codes[0], 'short')
             await expect(page.locator('#setupError')).to_contain_text(text['short'])
             await setup(codes.codes[0].lower(), 'first-password')
+            # #78: the wizard's subtitle search and voice steps can both be skipped.
+            await expect(page.locator('#subtitlesForm .wizard-only')).to_have_text(text['subtitles_step'])
+            await expect(page.locator('#voiceForm')).to_be_hidden()
+            await page.click('#wizardSkip')
+            await expect(page.locator('#voiceForm .wizard-only')).to_have_text(text['voice_step'])
+            await expect(page.locator('#subtitlesForm')).to_be_hidden()
+            await page.click('#wizardSkip')
             await expect(page.locator('#settingsView h2')).to_have_text(text['signed_in'])
+            await expect(page.locator('#subtitlesForm')).to_be_visible()
+            await expect(page.locator('#voiceForm')).to_be_visible()
+            await expect(page.locator('#wizardSkip')).to_be_hidden()
 
             await page.reload()
             await expect(page.locator('#settingsView')).to_be_visible()
@@ -108,7 +127,80 @@ async def walk(browser, language, errors):
             await context.close()
     log.removeHandler(codes)
     return {'wizard_wrong_code_mismatch_short': 'rejected', 'claimed_and_signed_in': True,
+            'wizard_subtitle_and_voice_steps_skipped': True,
             'sign_out_wrong_password_sign_in': 'passed', 'forgot_keeps_old_password_until_new_code': 'passed'}
+
+
+async def subtitle_search(browser, errors):
+    """#78 (S2): from the logged setup code through the wizard, fill in and test OpenSubtitles (the
+    local fake), refuse a malformed TURN address, save, then find the search in a room's subtitle
+    matching, with no restart."""
+    log, codes = logging.getLogger('cinema'), Codes()
+    log.addHandler(codes)
+    log.setLevel(logging.INFO)
+    fake = FakeOpenSubtitles()
+    fake.by_query = {'film': [result(7801, 'Film.2026.WEB', 'en', text='Hello from OpenSubtitles')]}
+    with tempfile.TemporaryDirectory(prefix='cinema-admin-subtitles-') as directory:
+        async with TestServer(fake.app, host='127.0.0.1') as fake_server:
+            # `.env` names only the service's address: subtitle search is off until the wizard.
+            with mock.patch.dict(os.environ, {'OPENSUBTITLES_API_URL': fake.base_url(fake_server)}):
+                app = create_app(Path(directory), 'admin-smoke-synthetic-secret', secure=False)
+            subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=10', '-t', '10',
+                            '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p',
+                            str(Path(directory) / 'media' / 'Film.mp4')], check=True, capture_output=True)
+            async with TestServer(app, host='127.0.0.1') as server:
+                context = await browser.new_context(locale='zh-CN')
+                await context.add_init_script("localStorage.setItem('watchLanguage', 'zh-CN')")
+                page = await context.new_page()
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                await page.goto(str(server.make_url('/admin')))
+                await page.fill('#setupCode', codes.codes[0])
+                await page.fill('#setupPassword', 'first-password')
+                await page.fill('#setupConfirm', 'first-password')
+                await page.click('#setupSubmit')
+                await expect(page.locator('#subtitlesForm')).to_be_visible()
+                await expect(page.locator('#subtitlesUsername + .source span')).to_have_text('未设置')
+                await page.fill('#subtitlesApiKey', fake_opensubtitles.API_KEY)
+                await page.fill('#subtitlesUsername', fake_opensubtitles.USERNAME)
+                await page.fill('#subtitlesPassword', 'not-the-password')
+                await page.click('#subtitlesTest')
+                await expect(page.locator('#subtitlesStatus')).to_contain_text('invalid username/password')
+                await page.fill('#subtitlesPassword', fake_opensubtitles.PASSWORD)
+                await page.click('#subtitlesTest')
+                await expect(page.locator('#subtitlesStatus')).to_have_text('登录成功，今日剩余 20 次。测试不会保存。')
+                tested = await page.locator('#subtitlesStatus').inner_text()
+                await page.click('#subtitlesForm [data-save]')
+                await expect(page.locator('#voiceForm')).to_be_visible()
+                await page.fill('#voiceUrls', 'https://turn.example.org')
+                await page.fill('#voiceSecret', 'admin-smoke-turn-secret')
+                await page.click('#voiceForm [data-save]')
+                await expect(page.locator('#voiceStatus')).to_contain_text('https://turn.example.org')
+                refused = await page.locator('#voiceStatus').inner_text()
+                await page.fill('#voiceUrls', 'turn:turn.example.org:3478?transport=udp')
+                await page.click('#voiceForm [data-save]')
+                await expect(page.locator('#settingsView h2')).to_have_text('管理员已登录')
+                await expect(page.locator('#subtitlesPassword + .source span')).to_have_text('已设置（网页保存）')
+                await expect(page.locator('#subtitlesPassword')).to_have_value('')
+                await expect(page.locator('#voiceUrls + .source span')).to_have_text('当前值由网页保存')
+                assert '/download' not in [path for path, _, _ in fake.requests]
+
+                await page.goto(str(server.make_url('/?room=ADM1')))
+                await expect(page.locator('#connection')).to_contain_text('在线')
+                await page.get_by_role('tab', name='片库', exact=True).click()
+                await page.locator('#subtitleMatch summary').click()
+                await page.locator('#library').get_by_role('button', name=re.compile('Film')).click()
+                await expect(page.locator('#subtitleSearchPanel')).to_be_visible()
+                await expect(page.locator('#subtitleQuota')).to_have_text('今日剩余下载次数：20')
+                await page.fill('#subtitleKeyword', 'Film')
+                await page.click('#subtitleSearchButton')
+                await expect(page.locator('#subtitleResults button')).to_contain_text('Film.2026.WEB')
+                voice = await page.evaluate("fetch('/api/voice-config').then(r => r.json())")
+                assert voice['enabled'] and voice['iceServers'][0]['urls'] == ['turn:turn.example.org:3478?transport=udp']
+                await context.close()
+    log.removeHandler(codes)
+    return {'test_refused_then_signed_in': tested, 'malformed_turn_refused': refused,
+            'room_search_after_save': 'Film.2026.WEB', 'voice_config_after_save': voice['iceServers'][0]['urls'],
+            'downloads_during_setup': 0}
 
 
 async def run(args):
@@ -117,11 +209,13 @@ async def run(args):
         browser = await playwright.chromium.launch(channel='chrome')
         try:
             result = {language: await walk(browser, language, errors) for language in COPY}
+            result['subtitle_search_and_voice'] = await subtitle_search(browser, errors)
         finally:
             await browser.close()
     assert not errors, errors
     result['browser_errors'] = errors
-    result['not_verified'] = ['docker compose logs output', 'install.sh against real Docker', 'HTTPS deployment']
+    result['not_verified'] = ['docker compose logs output', 'install.sh against real Docker', 'HTTPS deployment',
+                              'the real OpenSubtitles service', 'a real TURN server']
     print(json.dumps(result, ensure_ascii=False, indent=2))
     if args.output:
         args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')

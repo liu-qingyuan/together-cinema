@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f9f7"><meta name="robots" content="noindex"><script src="/assets/locale-messages.js?v=22"></script><script src="/assets/locale.js?v=2"></script><title data-i18n="admin.title">站点设置 · Together Cinema</title>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f8f9f7"><meta name="robots" content="noindex"><script src="/assets/locale-messages.js?v=23"></script><script src="/assets/locale.js?v=2"></script><title data-i18n="admin.title">站点设置 · Together Cinema</title>
 <style>
 :root{color-scheme:light;--paper:#f8f9f7;--card:#fff;--text:#1d2126;--muted:#5d6670;--stroke:#d5dae0;--accent:#3d4ea8;--danger:#a32f2f}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#191b1f;--card:#22252b;--text:#eceef1;--muted:#a4acb6;--stroke:#3a3f47;--accent:#b1bfff;--danger:#ff9b9b}}
@@ -13,6 +13,12 @@ button{margin:20px 12px 0 0;padding:10px 18px;border:1px solid var(--accent);bor
 button.quiet{background:transparent;color:var(--accent)}button:disabled{opacity:.6;cursor:progress}
 .hint{color:var(--muted);font-size:14px;margin:4px 0}[role=alert]{color:var(--danger);min-height:1.6em;margin:12px 0 0}
 select{font:inherit;padding:4px;background:var(--card);color:var(--text);border:1px solid var(--stroke);border-radius:4px}
+/* #78: subtitle search and voice settings; in the setup wizard only the current step shows */
+.settings-group{border-top:1px solid var(--stroke);margin-top:20px;padding-top:4px}h3{margin:16px 0 4px;font-size:17px}
+.source{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.source button{margin:0;padding:0;border:0;font-size:14px;text-decoration:underline}
+[role=status]{min-height:1.6em;margin:12px 0 0}[role=status].failed{color:var(--danger)}
+#settingsView:not([data-wizard]) .wizard-only,#settingsView[data-wizard] #settingsArea>:not([data-current]),#settingsView[data-wizard] #signOut{display:none}
+#settingsView[data-wizard] .settings-group{border:0;margin:0}
 </style></head>
 <body>
 <header><h1 data-i18n="admin.heading">站点设置</h1>
@@ -46,16 +52,48 @@ select{font:inherit;padding:4px;background:var(--card);color:var(--text);border:
     </form>
   </section>
   <section id="settingsView" hidden>
-    <h2 data-i18n="admin.settingsTitle">管理员已登录</h2>
-    <div id="settingsArea"><p class="hint" data-i18n="admin.placeholder">字幕搜索、语音和部署状态的设置会显示在这里。</p></div>
+    <h2 id="settingsTitle" data-i18n="admin.settingsTitle">管理员已登录</h2>
+    <div id="settingsArea">
+      <!-- #78: subtitle search and voice; also the setup wizard's optional steps 3 and 4 -->
+      <form id="subtitlesForm" class="settings-group" data-step="subtitles">
+        <p class="hint wizard-only" data-i18n="admin.subtitles.step">第 3 步：字幕搜索（可跳过）</p>
+        <h3 data-i18n="admin.subtitles.title">字幕搜索（OpenSubtitles）</h3>
+        <p class="hint" data-i18n="admin.subtitles.intro">房间里的“字幕匹配”用它搜索和下载字幕。</p>
+        <label for="subtitlesApiKey" data-i18n="admin.subtitles.apiKey">API key</label>
+        <input id="subtitlesApiKey" type="password" autocomplete="off" spellcheck="false" data-setting="opensubtitles_api_key" data-test="api_key">
+        <p class="hint source"><span></span><button type="button" class="quiet" data-i18n="admin.source.reset">恢复为 .env 默认</button></p>
+        <label for="subtitlesUsername" data-i18n="admin.subtitles.username">用户名</label>
+        <input id="subtitlesUsername" autocomplete="off" spellcheck="false" data-setting="opensubtitles_username" data-test="username">
+        <p class="hint source"><span></span><button type="button" class="quiet" data-i18n="admin.source.reset">恢复为 .env 默认</button></p>
+        <label for="subtitlesPassword" data-i18n="admin.subtitles.password">密码</label>
+        <input id="subtitlesPassword" type="password" autocomplete="off" data-setting="opensubtitles_password" data-test="password">
+        <p class="hint source"><span></span><button type="button" class="quiet" data-i18n="admin.source.reset">恢复为 .env 默认</button></p>
+        <button data-save data-i18n="admin.source.save">保存</button><button type="button" class="quiet" id="subtitlesTest" data-i18n="admin.subtitles.test">测试</button>
+        <p role="status" id="subtitlesStatus"></p>
+      </form>
+      <form id="voiceForm" class="settings-group" data-step="voice">
+        <p class="hint wizard-only" data-i18n="admin.voice.step">第 4 步：语音（可跳过）</p>
+        <h3 data-i18n="admin.voice.title">语音（TURN）</h3>
+        <p class="hint" data-i18n="admin.voice.intro">房间语音经外部 TURN 服务器中转。</p>
+        <label for="voiceUrls" data-i18n="admin.voice.urls">TURN 地址（多个用逗号分隔）</label>
+        <input id="voiceUrls" autocomplete="off" spellcheck="false" data-setting="turn_urls" data-i18n-placeholder="admin.voice.urlsHint">
+        <p class="hint source"><span></span><button type="button" class="quiet" data-i18n="admin.source.reset">恢复为 .env 默认</button></p>
+        <label for="voiceSecret" data-i18n="admin.voice.secret">TURN secret</label>
+        <input id="voiceSecret" type="password" autocomplete="off" data-setting="turn_secret">
+        <p class="hint source"><span></span><button type="button" class="quiet" data-i18n="admin.source.reset">恢复为 .env 默认</button></p>
+        <button data-save data-i18n="admin.source.save">保存</button>
+        <p role="status" id="voiceStatus"></p>
+      </form>
+    </div>
+    <button type="button" class="quiet wizard-only" id="wizardSkip" data-i18n="admin.source.skip">跳过</button>
     <button type="button" class="quiet" id="signOut" data-i18n="admin.signOut">退出登录</button>
   </section>
 </main>
 <script>
 'use strict';
 const L=CinemaLocale,$=id=>document.getElementById(id);
-async function api(path,body){
-  const response=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+async function api(path,body,method=body===undefined?'GET':'POST'){
+  const response=await fetch(path,body===undefined?{method}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   if(!response.ok)throw await L.responseError(response);
   return response.json();
 }
@@ -67,6 +105,7 @@ function show(view,reset=false){
   L.text($('setupSubmit'),L.message(reset?'admin.resetSubmit':'admin.finish'));
   $('backToLogin').hidden=!reset;
   for(const id of ['setupError','loginError'])$(id).textContent='';
+  if(view==='settings'){wizard(null);loadSettings();}
   document.querySelector('#'+view+'View input')?.focus();
 }
 async function refresh(){
@@ -83,7 +122,9 @@ function submit(form,error,action){
 submit($('setupForm'),'setupError',async()=>{
   if($('setupPassword').value!==$('setupConfirm').value)throw L.failure('admin.passwordMismatch');
   await api('/api/admin/setup',{code:$('setupCode').value,password:$('setupPassword').value});
+  const claiming=$('backToLogin').hidden;  // shown only when replacing a forgotten password
   $('setupForm').reset();show('settings');
+  if(claiming)wizard('subtitles');
 });
 submit($('loginForm'),'loginError',async()=>{
   await api('/api/admin/login',{password:$('loginPassword').value});
@@ -94,6 +135,62 @@ $('forgot').addEventListener('click',async()=>{
 });
 $('backToLogin').addEventListener('click',()=>show('login'));
 $('signOut').addEventListener('click',async()=>{await api('/api/admin/logout',{});show('login');});
+// #78: subtitle search and voice. Each value shows where it comes from; a secret is never shown and
+// a blank one keeps its value. Right after the first claim the wizard walks through both, skippable.
+const wizardSteps=['subtitles','voice'];
+let wizardAt=null;
+function wizard(step){
+  wizardAt=step;
+  $('settingsView').toggleAttribute('data-wizard',!!step);
+  for(const form of document.querySelectorAll('form[data-step]'))form.toggleAttribute('data-current',form.dataset.step===step);
+  L.text($('settingsTitle'),L.message(step?'admin.wizardTitle':'admin.settingsTitle'));
+  for(const button of document.querySelectorAll('[data-save]'))L.text(button,L.message(step?'admin.source.saveNext':'admin.source.save'));
+  document.querySelector('form[data-current] input')?.focus();
+}
+const nextStep=()=>wizard(wizardSteps[wizardSteps.indexOf(wizardAt)+1]||null);
+function sourceKey({source,value,set},secret){
+  if(secret)return set?(source==='web'?'admin.source.setWeb':'admin.source.setEnv'):'admin.source.unset';
+  return value?(source==='web'?'admin.source.web':'admin.source.env'):(source==='web'?'admin.source.clearedWeb':'admin.source.unset');
+}
+function showSettings(settings){
+  for(const input of document.querySelectorAll('[data-setting]')){
+    const setting=settings[input.dataset.setting],secret='set' in setting,line=input.nextElementSibling;
+    input.value=secret?'':setting.value;
+    if(secret)L.text(input,setting.set?L.message('admin.source.keep'):'','placeholder');
+    L.text(line.firstElementChild,L.message(sourceKey(setting,secret)));
+    line.lastElementChild.hidden=setting.source!=='web';
+  }
+}
+function status(id,value,failed=false){L.text($(id),value);$(id).classList.toggle('failed',failed);}
+const failureText=failure=>['turn_urls_invalid','opensubtitles_auth','opensubtitles_unavailable'].includes(failure.code)&&failure.message?
+  L.message('admin.source.reason',{error:L.error(failure),reason:failure.message}):L.error(failure);
+async function loadSettings(){
+  for(const id of ['subtitlesStatus','voiceStatus'])status(id,'');
+  try{showSettings(await api('/api/admin/settings'));}catch(failure){status('subtitlesStatus',failureText(failure),true);}
+}
+for(const form of document.querySelectorAll('form[data-step]')){
+  const statusId=form.dataset.step+'Status',inputs=[...form.querySelectorAll('[data-setting]')];
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=form.querySelector('[data-save]');button.disabled=true;status(statusId,'');
+    try{
+      showSettings(await api('/api/admin/settings',Object.fromEntries(inputs.map(input=>[input.dataset.setting,input.value]))));
+      if(wizardAt)nextStep();else status(statusId,L.message('admin.source.saved'));
+    }catch(failure){status(statusId,failureText(failure),true);}finally{button.disabled=false;}
+  });
+  for(const input of inputs)input.nextElementSibling.lastElementChild.addEventListener('click',async()=>{
+    try{showSettings(await api('/api/admin/settings/'+input.dataset.setting,undefined,'DELETE'));status(statusId,L.message('admin.source.restored'));}
+    catch(failure){status(statusId,failureText(failure),true);}
+  });
+}
+$('subtitlesTest').addEventListener('click',async()=>{
+  $('subtitlesTest').disabled=true;status('subtitlesStatus',L.message('admin.subtitles.testing'));
+  try{
+    const form=Object.fromEntries([...document.querySelectorAll('[data-test]')].map(input=>[input.dataset.test,input.value]));
+    status('subtitlesStatus',L.message('admin.subtitles.tested',{count:(await api('/api/admin/settings/opensubtitles/test',form)).remaining}));
+  }catch(failure){status('subtitlesStatus',failureText(failure),true);}finally{$('subtitlesTest').disabled=false;}
+});
+$('wizardSkip').addEventListener('click',nextStep);
 refresh().catch(failure=>{show('login');L.text($('loginError'),L.error(failure));});
 </script>
 </body></html>

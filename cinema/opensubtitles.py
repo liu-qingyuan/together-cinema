@@ -3,7 +3,7 @@
 `OpenSubtitles(api_key, username, password, base_url)` owns everything about the service: its
 paths, the `Api-Key` and `User-Agent` headers, the account login whose token downloads need,
 timeouts and size limits. Without all three of key, username and password it is disabled and
-never sends a request.
+never sends a request. `configure` swaps the credentials when the administrator saves new ones.
 
 Searching costs no download quota; `download` does, and answers with the account's remaining
 downloads, as `quota` does. A 429 or a remaining count of 0 raises `QuotaExhausted`; a refused
@@ -71,12 +71,22 @@ def track_language(code):
 
 class OpenSubtitles:
     def __init__(self, api_key, username, password, base_url=None):
-        self.api_key, self.username, self.password = api_key or '', username or '', password or ''
         self.base_url = (base_url or API_URL).rstrip('/')
-        self.enabled = bool(self.api_key and self.username and self.password)
-        self._token = None
         self._login_lock = asyncio.Lock()
         self._session = None
+        self.configure(api_key, username, password)
+
+    def configure(self, api_key, username, password):
+        """Use these credentials from now on (saved at /admin); the older account's login is dropped."""
+        self.api_key, self.username, self.password = api_key or '', username or '', password or ''
+        self.enabled = bool(self.api_key and self.username and self.password)
+        self._token = None
+
+    def trial(self, api_key, username, password):
+        """A client for other credentials on this one's connections, to test them before saving."""
+        other = OpenSubtitles(api_key, username, password, self.base_url)
+        other._session = self._session
+        return other
 
     async def search(self, languages, query=None, moviehash=None):
         """`[{file_id, file_name, release, language, downloads, hash_match}]` for a query or a
@@ -174,9 +184,7 @@ class OpenSubtitles:
         return body
 
     async def lifecycle(self, app):
-        """cleanup_ctx: the HTTP session, only while enabled."""
-        if self.enabled:
-            self._session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=2), trust_env=False)
+        """cleanup_ctx: the HTTP session (credentials may be set at /admin at any time)."""
+        self._session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=2), trust_env=False)
         yield
-        if self._session:
-            await self._session.close()
+        await self._session.close()
