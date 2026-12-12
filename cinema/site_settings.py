@@ -5,15 +5,20 @@ code, which is only ever shown in the app log (and by install.sh, which reads it
 with `python -m cinema.site_settings`). "Forgot password" issues a new code without
 unclaiming the site; the old password works until the new code sets another one.
 The administrator is unrelated to room codes and `watch_session` (ADR 0005).
+
+The same file keeps the subtitle search and voice settings saved at /admin; `SettingsResolver`
+answers each one from there, else from the environment (`.env`), with its source.
 """
 import hashlib
 import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from pathlib import Path
+from typing import NamedTuple
 
 log = logging.getLogger(__name__)
 SESSION_SECONDS = 7 * 86400
@@ -108,6 +113,71 @@ class SiteSettings:
         with open(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as file:
             json.dump(self.data, file)
         os.replace(temporary, self.path)
+
+
+# The settings the administrator can change at /admin, each defaulting to its environment variable.
+ENVIRONMENT = {'opensubtitles_api_key': 'OPENSUBTITLES_API_KEY', 'opensubtitles_username': 'OPENSUBTITLES_USERNAME',
+               'opensubtitles_password': 'OPENSUBTITLES_PASSWORD',
+               'turn_urls': 'WATCH_TURN_URLS', 'turn_secret': 'WATCH_TURN_SECRET'}
+# Never answered in plain text; saving one blank keeps it.
+SECRETS = {'opensubtitles_api_key', 'opensubtitles_password', 'turn_secret'}
+MAX_VALUE = 500
+TURN_URL = re.compile(r'(turns?|stuns?):(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:(\d{1,5}))?(\?transport=(udp|tcp))?')
+
+
+class Setting(NamedTuple):
+    value: str
+    source: str  # 'env' (.env, through Compose) or 'web' (saved at /admin)
+
+
+def turn_urls(text):
+    """TURN / STUN addresses, comma separated, tidied; Rejected naming the first malformed one."""
+    urls = [url.strip() for url in text.split(',') if url.strip()]
+    for url in urls:
+        match = TURN_URL.fullmatch(url)
+        if not match or match[4] and not 0 < int(match[4]) < 65536:
+            raise Rejected('turn_urls_invalid', url)  # the page explains the format and shows the address
+    return ','.join(urls)
+
+
+class SettingsResolver:
+    """The settings of ENVIRONMENT: a value saved at /admin wins over the environment's, and
+    resetting it returns to the environment. Users resolve a value on every use (or reconfigure
+    after `save` / `reset`), so a change applies without a restart."""
+
+    def __init__(self, store, environ):
+        self.store, self.environ = store, environ
+
+    def resolve(self, name):
+        saved = self.store.data.get('values', {})
+        return Setting(saved[name], 'web') if name in saved else Setting(self.environ.get(ENVIRONMENT[name], ''), 'env')
+
+    def save(self, values):
+        """Saves `{name: text}` at once, after checking every one. A blank secret keeps its value, and
+        a value equal to the one in effect is not saved again (an `.env` value stays `env`)."""
+        if not values.keys() <= ENVIRONMENT.keys() or not all(
+                isinstance(value, str) and len(value) <= MAX_VALUE for value in values.values()):
+            raise Rejected('setting_invalid', '无效设置')
+        if 'turn_urls' in values:
+            values = {**values, 'turn_urls': turn_urls(values['turn_urls'])}
+        saved = self.store.data.setdefault('values', {})
+        for name, value in values.items():
+            if not (name in SECRETS and value == '') and value != self.resolve(name).value:
+                saved[name] = value
+        self.store.save()
+
+    def reset(self, name):
+        """Back to the environment's value (`.env` default)."""
+        self.store.data.get('values', {}).pop(name, None)
+        self.store.save()
+
+    def shown(self):
+        """Every setting as /admin shows it: its source, and its value unless it is a secret."""
+        shown = {}
+        for name in ENVIRONMENT:
+            value, source = self.resolve(name)
+            shown[name] = {'set': bool(value), 'source': source} if name in SECRETS else {'value': value, 'source': source}
+        return shown
 
 
 if __name__ == '__main__':
