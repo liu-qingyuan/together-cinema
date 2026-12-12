@@ -12,6 +12,9 @@ REPO = "https://github.com/liu-qingyuan/together-cinema"
 COPY = json.loads((HERE / "copy.json").read_text())
 SKY = ("v1-sky-mobile.webp", "v1-sky-desktop.webp")
 SHOTS = ("entry", "library", "direct", "relay", "upload", "voice")
+# Feature sections reuse the README's real-UI captures (scripts/capture_site_shots.py --only readme).
+FEATURE_SHOTS = ("danmaku-matching", "danmaku-playing", "danmaku-menu", "subtitles-matching", "subtitles-offset",
+                 "online-video", "voice", "admin-settings", "admin-wizard")
 
 
 def template(name):
@@ -81,12 +84,18 @@ def build(out):
     out.mkdir(parents=True, exist_ok=True)
     if any(out.iterdir()):
         raise ValueError("Output must be an empty directory")
-    for folder in ("assets", "help", "deploy", "zh-CN"):
+    for folder in ("assets", "assets/features", "help", "deploy", "zh-CN"):
         (out / folder).mkdir()
+    for lang in COPY:
+        for shot in FEATURE_SHOTS:
+            shutil.copyfile(ROOT / "docs/showcase" / f"{lang}-{shot}.webp", out / "assets/features" / f"{lang}-{shot}.webp")
     for src in (HERE / "site.css", *(ROOT / "web/assets/scenes" / name for name in SKY),
                 *(HERE / "shots" / f"{lang}-{shot}.webp" for lang in COPY for shot in SHOTS)):
         shutil.copyfile(src, out / "assets" / src.name)
     for lang, copy in COPY.items():
+        # A list is a feature section's points.
+        copy = {key: "".join(f"<li>{item}</li>" for item in value) if isinstance(value, list) else value
+                for key, value in copy.items()}
         for kind in ("home", "viewer", "deploy"):
             links = routes(lang, kind)
             current = {page+"_current": 'aria-current="page"' if kind == page else "" for page in ("home", "viewer", "deploy")}

@@ -8,6 +8,10 @@ from urllib.parse import urlsplit
 
 from docs.site.build import build
 
+# The feature sections show the README's captures from docs/showcase.
+FEATURES = ('danmaku-matching', 'danmaku-playing', 'danmaku-menu', 'subtitles-matching', 'subtitles-offset',
+            'online-video', 'voice', 'admin-settings', 'admin-wizard')
+
 
 class Links(HTMLParser):
     def __init__(self, file):
@@ -35,15 +39,17 @@ class ProjectSiteTest(unittest.TestCase):
                               'deploy/zh-CN.html', 'deploy/en.html', 'assets/site.css', 'assets/v1-sky-desktop.webp',
                               'assets/v1-sky-mobile.webp',
                               *(f'assets/{lang}-{shot}.webp' for lang in ('en','zh-CN')
-                                for shot in ('entry','library','direct','relay','upload','voice'))})
+                                for shot in ('entry','library','direct','relay','upload','voice')),
+                              *(f'assets/features/{lang}-{shot}.webp' for lang in ('en','zh-CN') for shot in FEATURES)})
             for lang, page in [('en', root / 'index.html'), ('zh-CN', root / 'zh-CN/index.html')]:
                 urls = Links(page).urls
-                for chapter in ('#invitation', '#programme', '#routes'):
+                for chapter in ('#invitation', '#programme', '#routes', '#danmaku', '#subtitles', '#online', '#voice', '#admin'):
                     self.assertIn(chapter, urls)
                 self.assertIn('https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date', urls)
-                pictures = {Path(url).name for url in urls if url.endswith('.webp')}
+                pictures = {url.split('assets/')[-1] for url in urls if url.endswith('.webp')}
                 self.assertEqual(pictures, {'v1-sky-desktop.webp', 'v1-sky-mobile.webp',
-                                            *(f'{lang}-{s}.webp' for s in ('entry', 'library', 'direct', 'relay', 'upload', 'voice'))})
+                                            *(f'{lang}-{s}.webp' for s in ('entry', 'library', 'direct', 'relay', 'upload', 'voice')),
+                                            *(f'features/{lang}-{s}.webp' for s in FEATURES)})
             for doc in root.rglob('*.html'):
                 for raw in Links(doc).urls:
                     with self.subTest(doc=doc.relative_to(root), link=raw):

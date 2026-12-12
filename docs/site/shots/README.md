@@ -11,3 +11,7 @@ cwebp installed. It uses a fresh local server and temporary media directory per
 language, not a production library. The files, room code and unsubmitted
 media.example.org URL are demo content. Upload speed/ETA are examples, not a
 speed guarantee. Each homepage links its own language’s full-size images.
+
+The feature sections (timed comments, subtitles, online video, voice, site
+settings) do not use this folder: `build.py` copies their `en-*`/`zh-CN-*`
+images from `docs/showcase/`, the same real-UI captures the READMEs show.

@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'docs/site/**'
+      - 'docs/showcase/*.webp'
       - 'web/assets/scenes/v1-sky-*.webp'
       - 'tests/test_project_site.py'
       - 'web/help/**'

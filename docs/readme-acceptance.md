@@ -2,6 +2,14 @@
 
 Ticket #17; implementation baseline `bf5b135`. The README paths describe current `main`, not a claim that older formal-release archives already include the bilingual UI and viewer guides. No application protocol, permission or deployment contract changes were made.
 
+## Current shape
+
+The project website is where features are explained; both READMEs are screenshot-first and share one structure: title, language switch, the website · host your own · viewer guide line, badges, a one-sentence tagline, the hero (with the 20-second tour and the desktop/mobile originals), a two-column screenshot table, one line pointing to the website for what each feature does, a two-bullet "Getting started" (host: deployment guide and `/admin`; invited: viewer guide), the one-line warning that room codes do not isolate the library, Star History, a one-paragraph acknowledgements list and the footer links.
+
+The table covers entry, the library's Local/Online switch, member and external comments while playing, subtitle offset, comment matching, subtitle matching, online video, room voice, the setup wizard, site settings, personal scenery and the screening journal, each with a caption of one short line; the English README uses the `en-*` showcase images and the Chinese README the `zh-CN-*` ones. Captions and alt text avoid `|`, which GitHub treats as a cell separator (`tests/test_project_site.py`). The long per-feature sections (timed comments, subtitles, online video, voice, site settings) now live on the website as sections 04–08 (`docs/site/index.html.in`, `copy.json`), which show the same `docs/showcase/` captures.
+
+The rest of this page records the original bilingual README acceptance (ticket #17); its reader paths are still served, through the website and guides rather than README prose.
+
 ## Reader paths
 
 Both homepages put “简体中文 · English” before badges and screenshots. Each has native-language screenshot descriptions, separate hosting and invited-viewer paths, room entry, host selection, play/pause confirmation, direct/relay advice and links to its existing architecture and guide. Advanced references without a translation identify their language. The guide links to repository HTML source are explicitly distinguished from rendered `/help/zh-CN.html` and `/help/en.html` on the operator's actual site; the example domain is not a demo.
