@@ -18,6 +18,23 @@ CHANGELOG = """# Changelog
 - Standalone Compose build.
 """
 
+BILINGUAL = """# Changelog
+
+## 0.3.0 — 字幕与站点设置 / subtitles and site settings
+
+### 中文
+
+- 字幕匹配。
+
+### English
+
+- Subtitle matching.
+
+## 0.2.0 — room scenery and screening journal
+
+- Full-screen scenery opening.
+"""
+
 
 class ReleaseForTag(unittest.TestCase):
     def test_matching_tag_gives_title_and_newest_section_only(self):
@@ -50,9 +67,38 @@ class ReleaseForTag(unittest.TestCase):
         with self.assertRaisesRegex(notes.ReleaseError, 'section 0.3.0 is empty'):
             notes.release_for_tag('v0.3.0', '## 0.3.0 — empty\n\n## 0.2.0 — old\n\n- x\n')
 
+    def test_bilingual_section_gives_both_subtitles_and_both_language_blocks(self):
+        title, body = notes.release_for_tag('v0.3.0', BILINGUAL)
+        self.assertEqual(title, 'Together Cinema 0.3.0 · 字幕与站点设置 / subtitles and site settings')
+        self.assertEqual(body, '### 中文\n\n- 字幕匹配。\n\n### English\n\n- Subtitle matching.\n')
+
+    def test_bilingual_section_missing_a_language_block_is_refused(self):
+        for missing, rest in [('English', '### 中文\n\n- 字幕匹配。\n'),
+                              ('中文', '### English\n\n- Subtitle matching.\n')]:
+            changelog = '## 0.3.0 — 字幕与站点设置 / subtitles and site settings\n\n' + rest
+            with self.subTest(missing=missing), \
+                    self.assertRaisesRegex(notes.ReleaseError, f'0.3.0 needs a "### {missing}" block'):
+                notes.release_for_tag('v0.3.0', changelog)
+
+    def test_bilingual_section_with_an_empty_language_block_is_refused(self):
+        changelog = '## 0.3.0 — 字幕 / subtitles\n\n### 中文\n\n### English\n\n- Subtitle matching.\n'
+        with self.assertRaisesRegex(notes.ReleaseError, '"### 中文" block of 0.3.0 is empty'):
+            notes.release_for_tag('v0.3.0', changelog)
+
+    def test_chinese_block_comes_first(self):
+        changelog = '## 0.3.0 — 字幕 / subtitles\n\n### English\n\n- Subtitles.\n\n### 中文\n\n- 字幕。\n'
+        with self.assertRaisesRegex(notes.ReleaseError, '"### 中文" before "### English"'):
+            notes.release_for_tag('v0.3.0', changelog)
+
+    def test_language_blocks_need_a_bilingual_subtitle(self):
+        changelog = '## 0.3.0 — subtitles\n\n### 中文\n\n- 字幕。\n\n### English\n\n- Subtitles.\n'
+        with self.assertRaisesRegex(notes.ReleaseError, 'needs "中文副标题 / English subtitle"'):
+            notes.release_for_tag('v0.3.0', changelog)
+
     def test_repository_changelog_has_a_releasable_newest_section(self):
         version, subtitle, body = notes.newest_section((notes.ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'))
         self.assertTrue(subtitle and body)
+        self.assertIn(' / ', subtitle, 'new releases are bilingual')
         notes.release_for_tag('v' + version, (notes.ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'))
 
 

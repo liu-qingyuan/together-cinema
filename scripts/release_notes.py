@@ -7,6 +7,12 @@ The tag must be vX.Y.Z and equal the newest `## X.Y.Z — subtitle` heading. Wit
 --main-ref the checked-out commit must also be reachable from that ref. Prints
 the title (`Together Cinema X.Y.Z · subtitle`), then the section body as the
 notes unless --notes-file is given.
+
+A bilingual section has the subtitle `中文副标题 / English subtitle` and a
+`### 中文` block followed by an `### English` block, both non-empty; the title
+keeps both subtitles and the notes keep both blocks. A section with either a
+two-part subtitle or a language block must have all of them. Older sections
+with one subtitle and no language blocks stay valid.
 """
 from pathlib import Path
 import argparse, re, subprocess, sys
@@ -14,6 +20,8 @@ import argparse, re, subprocess, sys
 ROOT = Path(__file__).resolve().parents[1]
 TAG = re.compile(r'v(\d+\.\d+\.\d+)')
 VERSION_HEADING = re.compile(r'## (\d+\.\d+\.\d+)(?:\s+—\s+(.*\S))?\s*$')
+LANGUAGES = ('中文', 'English')
+LANGUAGE_HEADING = re.compile(r'### (%s)\s*$' % '|'.join(LANGUAGES))
 
 
 class ReleaseError(Exception):
@@ -34,8 +42,33 @@ def newest_section(changelog):
         body = '\n'.join(lines[start + 1:end]).strip()
         if not body:
             raise ReleaseError(f'CHANGELOG section {version} is empty')
+        check_languages(version, subtitle, body)
         return version, subtitle, body
     raise ReleaseError('CHANGELOG.md has no "## X.Y.Z — subtitle" section')
+
+
+def check_languages(version, subtitle, body):
+    """Raise ReleaseError unless the section is single-language or fully bilingual."""
+    lines = body.splitlines()
+    starts = {}
+    for i, line in enumerate(lines):
+        match = LANGUAGE_HEADING.match(line)
+        if match:
+            starts.setdefault(match.group(1), i)
+    if ' / ' not in subtitle and not starts:
+        return
+    if ' / ' not in subtitle:
+        raise ReleaseError(f'CHANGELOG heading for {version} needs "中文副标题 / English subtitle" '
+                           'because the section has language blocks')
+    for language in LANGUAGES:
+        if language not in starts:
+            raise ReleaseError(f'CHANGELOG section {version} needs a "### {language}" block')
+    zh, en = (starts[language] for language in LANGUAGES)
+    if zh > en:
+        raise ReleaseError(f'CHANGELOG section {version} must put "### 中文" before "### English"')
+    for language, start, end in (('中文', zh, en), ('English', en, len(lines))):
+        if not '\n'.join(lines[start + 1:end]).strip():
+            raise ReleaseError(f'the "### {language}" block of {version} is empty')
 
 
 def release_for_tag(tag, changelog):
