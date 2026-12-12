@@ -1,3 +1,7 @@
+# Docker keeps json-file logs forever unless each service caps them.
+x-logging: &logging
+  driver: json-file
+  options: {max-size: 5m, max-file: '2'}
 x-app: &app
   image: ${COMPOSE_PROJECT_NAME:-together-cinema}-app:local
   init: true
@@ -7,12 +11,10 @@ x-app: &app
   security_opt: [no-new-privileges:true]
   volumes: [media:/data]
   tmpfs: ['/tmp:size=32m,mode=1777']
-  logging:
-    driver: json-file
-    options: {max-size: 5m, max-file: '2'}
 services:
   watch:
     <<: *app
+    logging: *logging
     build: .
     ports: ['127.0.0.1:${HOST_PORT:-8080}:8080']
     environment:
@@ -40,6 +42,7 @@ services:
       start_period: 10s
   converter:
     <<: *app
+    logging: *logging
     pull_policy: never
     command: [python, -m, cinema.conversion]
     network_mode: none
@@ -70,9 +73,7 @@ services:
     pids_limit: 192
     ulimits:
       core: {soft: 0, hard: 0}
-    logging:
-      driver: json-file
-      options: {max-size: 1m, max-file: '2'}
+    logging: *logging
   danmu:
     # Third-party danmu_api, unmodified and internal only: no published ports.
     profiles: [danmaku]
@@ -89,9 +90,7 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 384m
     memswap_limit: 384m
-    logging:
-      driver: json-file
-      options: {max-size: 1m, max-file: '2'}
+    logging: *logging
   https:
     profiles: [https]
     image: caddy:2.11.9-alpine
@@ -114,9 +113,7 @@ services:
     cap_add: [NET_BIND_SERVICE]
     security_opt: [no-new-privileges:true]
     mem_limit: 128m
-    logging:
-      driver: json-file
-      options: {max-size: 5m, max-file: '2'}
+    logging: *logging
 volumes:
   media:
   caddy_data:

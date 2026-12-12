@@ -143,8 +143,28 @@ class BuildContextTests(unittest.TestCase):
     if not words or words[0].upper()!='COPY' or any(w.startswith('--from') for w in words):continue
     for src in [w for w in words[1:-1] if not w.startswith('--')]:
      src=src.removeprefix('./').rstrip('/');self.assertTrue(any(src==a or src.startswith(a+'/') for a in allowed),f'{name} copies {src} but .dockerignore does not allow it')
+class ComposeLoggingTests(unittest.TestCase):
+ # Needs neither Docker nor a YAML library: a service without a log limit lets json-file logs fill the disk.
+ def test_every_service_uses_the_bounded_log_anchor(self):
+  lines=(ROOT/'compose.yml').read_text().splitlines()
+  start=lines.index('x-logging: &logging')+1
+  self.assertEqual(lines[start:start+2],['  driver: json-file',"  options: {max-size: 5m, max-file: '2'}"])
+  services,current,body=lines.index('services:'),None,{}
+  for line in lines[services+1:]:
+   if line and not line.startswith(' '):break
+   if line.startswith('  ') and not line.startswith('   ') and line.endswith(':'):current=line.strip()[:-1];body[current]=[]
+   elif current:body[current].append(line.strip())
+  self.assertEqual(set(body),{'watch','converter','extractor','danmu','https'})
+  for name,rows in body.items():
+   self.assertIn('logging: *logging',rows,name);self.assertFalse(any(r.startswith('max-size') or r=='driver: json-file' for r in rows),name)
 @unittest.skipUnless(shutil.which('docker'),'Compose CLI not installed')
 class ComposeShapeTests(unittest.TestCase):
+ def test_every_service_log_is_bounded(self):
+  import json
+  env=os.environ.copy();env.update(WATCH_PASSWORD='fixture-signing-secret-not-for-deployment',SITE_PASSWORD='fixture-site-password-not-for-deployment',DANMU_TOKEN='f'*64)
+  p=subprocess.run(['docker','compose','--profile','network','--profile','https','--profile','danmaku','config','--format','json'],cwd=ROOT,env=env,capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stderr)
+  for name,service in json.loads(p.stdout)['services'].items():
+   self.assertEqual(service['logging'],{'driver':'json-file','options':{'max-size':'5m','max-file':'2'}},name)
  def test_tmpfs_options_are_one_mount_not_yaml_flow_items(self):
   import json
   env=os.environ.copy();env['WATCH_PASSWORD']='fixture-signing-secret-not-for-deployment';env['SITE_PASSWORD']='fixture-site-password-not-for-deployment'
