@@ -23,6 +23,14 @@
     <a href="#programme"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m10 9 5 3-5 3z"/></svg>$menuLibrary <span>↓</span></a>
     <a href="#routes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M8 12h2c3 0 3-7 6-7m-6 7c3 0 3 7 6 7"/></svg>$menuRoutes <span>↓</span></a>
   </nav>
+  <p class="eyebrow index-more">$featuresLabel</p>
+  <nav class="index-list" aria-label="$featuresLabel">
+    <a href="#danmaku"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>$menuDanmaku <span>↓</span></a>
+    <a href="#subtitles"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 15h5m3 0h4M6 11.5h3m3 0h6"/></svg>$menuSubtitles <span>↓</span></a>
+    <a href="#online"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1m2 4a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg>$menuOnline <span>↓</span></a>
+    <a href="#voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>$menuCall <span>↓</span></a>
+    <a href="#admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>$menuAdmin <span>↓</span></a>
+  </nav>
 </div></section></div>
 <section id="invitation" class="feature" data-chapter aria-labelledby="join"><div class="spread split">
   <div class="feature-copy"><p class="eyebrow">01 &nbsp; / &nbsp; $entryLabel</p><h2 id="join">$entryTitle</h2><p>$entryText</p><p class="note">$entryNext</p></div>
@@ -41,6 +49,41 @@
   <div class="compare"><article><h3>$directTitle</h3><p class="route-line">$routeFrom → $routeTo</p><p><strong>$directWhen</strong> $directText</p><a href="${base}assets/$lang-direct.webp"><img src="${base}assets/$lang-direct.webp" alt="$directAlt" loading="lazy" decoding="async"></a></article>
   <article><h3>$relayTitle</h3><p class="route-line">$routeFrom → $routeVia → $routeTo</p><p><strong>$relayWhen</strong> $relayText</p><a href="${base}assets/$lang-relay.webp"><img src="${base}assets/$lang-relay.webp" alt="$relayAlt" loading="lazy" decoding="async"></a></article></div>
   <a class="guide" href="$guide#modes">$more →</a>
+</div></section>
+<section id="danmaku" class="feature" data-chapter aria-labelledby="danmaku-title"><div class="spread split">
+  <div class="feature-copy"><p class="eyebrow">04 &nbsp; / &nbsp; $menuDanmaku</p><h2 id="danmaku-title">$danmakuTitle</h2><p>$danmakuText</p><ul class="points">$danmakuPoints</ul></div>
+  <figure class="stage tall"><a href="${base}assets/features/$lang-danmaku-matching.webp"><img src="${base}assets/features/$lang-danmaku-matching.webp" alt="$danmakuAlt" loading="lazy" decoding="async"></a></figure>
+  <div class="tool-shots">
+    <figure><figcaption><strong>$danmakuPlayTitle</strong><p>$danmakuPlayText</p></figcaption><a href="${base}assets/features/$lang-danmaku-playing.webp"><img src="${base}assets/features/$lang-danmaku-playing.webp" alt="$danmakuPlayAlt" loading="lazy" decoding="async"></a></figure>
+    <figure><figcaption><strong>$danmakuMenuTitle</strong><p>$danmakuMenuText</p></figcaption><a href="${base}assets/features/$lang-danmaku-menu.webp"><img src="${base}assets/features/$lang-danmaku-menu.webp" alt="$danmakuMenuAlt" loading="lazy" decoding="async"></a></figure>
+  </div>
+  <p class="demo">$danmakuDemo</p>
+</div></section>
+<section id="subtitles" class="feature flip" data-chapter aria-labelledby="subtitles-title"><div class="spread split">
+  <div class="feature-copy"><p class="eyebrow">05 &nbsp; / &nbsp; $menuSubtitles</p><h2 id="subtitles-title">$subtitlesTitle</h2><p>$subtitlesText</p><ul class="points">$subtitlesPoints</ul></div>
+  <figure class="stage tall"><a href="${base}assets/features/$lang-subtitles-matching.webp"><img src="${base}assets/features/$lang-subtitles-matching.webp" alt="$subtitlesAlt" loading="lazy" decoding="async"></a></figure>
+  <div class="tool-shots single">
+    <figure><figcaption><strong>$offsetTitle</strong><p>$offsetText</p></figcaption><a href="${base}assets/features/$lang-subtitles-offset.webp"><img src="${base}assets/features/$lang-subtitles-offset.webp" alt="$offsetAlt" loading="lazy" decoding="async"></a></figure>
+  </div>
+  <p class="demo">$subtitlesDemo</p>
+</div></section>
+<section id="online" class="feature" data-chapter aria-labelledby="online-title"><div class="spread split">
+  <div class="feature-copy"><p class="eyebrow">06 &nbsp; / &nbsp; $menuOnline</p><h2 id="online-title">$onlineTitle</h2><p>$onlineText</p><ul class="points">$onlinePoints</ul><p class="note"><a href="#routes">$onlineRoutes ↑</a></p></div>
+  <figure class="stage tall"><a href="${base}assets/features/$lang-online-video.webp"><img src="${base}assets/features/$lang-online-video.webp" alt="$onlineAlt" loading="lazy" decoding="async"></a></figure>
+  <p class="demo">$onlineDemo</p>
+</div></section>
+<section id="voice" class="feature flip" data-chapter aria-labelledby="voice-title"><div class="spread split">
+  <div class="feature-copy"><p class="eyebrow">07 &nbsp; / &nbsp; $menuCall</p><h2 id="voice-title">$callTitle</h2><p>$callText</p><ul class="points">$callPoints</ul></div>
+  <figure class="stage tall"><a href="${base}assets/features/$lang-voice.webp"><img src="${base}assets/features/$lang-voice.webp" alt="$callAlt" loading="lazy" decoding="async"></a></figure>
+  <p class="demo">$callDemo</p>
+</div></section>
+<section id="admin" class="feature" data-chapter aria-labelledby="admin-title"><div class="spread split">
+  <div class="feature-copy"><p class="eyebrow">08 &nbsp; / &nbsp; $menuAdmin</p><h2 id="admin-title">$adminTitle</h2><p>$adminText</p><ul class="points">$adminPoints</ul><p class="note"><a href="$install#admin">$adminMore →</a></p></div>
+  <figure class="stage tall"><a href="${base}assets/features/$lang-admin-settings.webp"><img src="${base}assets/features/$lang-admin-settings.webp" alt="$adminAlt" loading="lazy" decoding="async"></a></figure>
+  <div class="tool-shots single">
+    <figure><figcaption><strong>$wizardTitle</strong><p>$wizardText</p></figcaption><a href="${base}assets/features/$lang-admin-wizard.webp"><img src="${base}assets/features/$lang-admin-wizard.webp" alt="$wizardAlt" loading="lazy" decoding="async"></a></figure>
+  </div>
+  <p class="demo">$adminDemo</p>
 </div></section>
 <section id="stars" aria-labelledby="stars-title"><div class="spread">
   <div class="routes-heading"><p class="eyebrow">$starsLabel</p><h2 id="stars-title">$starsTitle</h2><p>$starsText</p></div>

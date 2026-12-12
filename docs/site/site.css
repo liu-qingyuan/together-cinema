@@ -126,3 +126,26 @@ footer {background:white;text-align:center}footer nav {margin:1.2rem 0 2rem}foot
 @media(max-width:740px){.tool-shots {grid-template-columns:minmax(0,1fr)}}
 #stars {border-bottom:1px solid var(--line)}.star-chart {max-width:50rem;margin:2.4rem auto 0}
 .star-chart img {width:100%;height:auto;aspect-ratio:800/533;background:white;border:1px solid var(--line);border-radius:.9rem}
+
+/* Feature sections: points beside a real UI capture, close-ups below. */
+.index-more {margin:2.2rem 0 0}
+#danmaku,#online,#admin {background:white}#subtitles,#voice {background:var(--silver)}
+#stars {border-top:1px solid var(--line)}
+.points {list-style:none;margin:1.3rem 0 0;padding:0;display:grid;gap:.8rem;color:var(--muted)}
+.points li {position:relative;padding-left:1.15rem}
+.points li::before {content:"";position:absolute;left:0;top:.66em;width:.42rem;height:.42rem;border-radius:50%;background:var(--blue)}
+.points strong {color:var(--ink);font-weight:620}
+.flip .stage {order:-1}
+.stage.tall a {width:min(100%,19rem)}.stage.tall img {aspect-ratio:auto}
+#admin .stage.tall a {width:min(100%,25rem)}
+.feature .split {row-gap:clamp(2rem,4vw,3.2rem)}
+#subtitles .tool-shots figure {background:white}
+.feature-copy code {font:.86em ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);white-space:nowrap}
+.tool-shots.single {grid-template-columns:minmax(0,1fr)}
+.tool-shots.single figure {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);align-items:center}
+.tool-shots.single a {margin-top:0}
+.demo {grid-column:1/-1;font-size:.84rem;color:var(--muted);max-width:60rem}
+@media(max-width:740px){
+  .flip .stage {order:0}
+  .tool-shots.single figure {grid-template-columns:minmax(0,1fr)}
+}
