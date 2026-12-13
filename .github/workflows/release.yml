@@ -1,6 +1,7 @@
 name: Release
-# Pushing a vX.Y.Z tag publishes a source-only GitHub Release, once CI passes on
-# the tagged commit and CHANGELOG.md's newest section matches the tag.
+# Pushing a vX.Y.Z tag publishes a GitHub Release with the source, once CI passes on
+# the tagged commit and CHANGELOG.md's newest section matches the tag. Only then is the
+# entry service image (gateway/) pushed to GHCR as X.Y.Z and latest, before the release.
 on:
   push:
     tags: ['v*.*.*']
@@ -37,8 +38,14 @@ jobs:
             echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
           cat "$RUNNER_TEMP/title" "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
-  publish:
+  gateway-image:
     needs: [ci, check]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/gateway-image.yml
+  publish:
+    needs: [ci, check, gateway-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
