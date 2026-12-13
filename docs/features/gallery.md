@@ -56,7 +56,7 @@
     "tests/test_opensubtitles.py",
     "tests/fake_opensubtitles.py"
   ],
-  "fingerprint": "sha256:3a6bc48c63786748a517d17bacb1c2492a77954faf1f2ec361ac43718b1c6237"
+  "fingerprint": "sha256:c1451a6ee07b3ebcf64c6f7928b860cc03f2f3e91cedad82d313bd183fafdf1b"
 }
 ---
 
@@ -115,7 +115,7 @@ HTTP 错误保留原 status／纯文本正文并增加 `X-Cinema-Error`；WebSoc
 
 放映室片库每部片的小字为“大小 · 格式标签”（如 `12.3 MiB · H.265 · 1080p · AAC`）。格式来自 watch 进程内的片库模块：经播放兼容策略在后台线程逐个探测，按文件名、大小和修改时间缓存在内存，不新增持久化文件；`/api/library` 条目的 `format` 给出标签、浏览器媒体类型、尺寸、帧率、码率和片长。浏览器用 `MediaCapabilities.decodingInfo()`（`type: 'file'`）在本机判断，不支持时在条目下加“本设备可能无法播放”，API 不可用时退回 `canPlayType`；判断只在本机使用，不上报，条目不新增按钮。无法读取或元数据异常（如缺少宽高、帧率为 `0/0`）的文件 `format` 为 `null`，条目照常列出、只显示大小，`/api/library` 仍返回 200。每次片库请求最多等约 2 秒探测；仍在探测（例如读取很慢、最长 45 秒才超时）的片本次为 `null`，探测在后台继续，之后的片库请求才显示它的格式；各房间的片库请求不互相排队。`scripts/library_format_smoke.py` 用本机 Chrome、现场生成的 H.264 与 MPEG-4 Part 2 样片和一个损坏文件，验证标签、标记、`null` 条目以及去掉 `MediaCapabilities` 后的退回路径。
 
-视频处理面板每行只显示影片名、状态（等待处理／处理中／处理失败）和进度：处理中显示进度条与百分比，失败时显示原因；可取消或清理源文件。不显示预计耗时或排队估算，`/api/conversions` 只返回任务列表，任务记录不保存只为估算存在的字段。原“转为通用版本”接口已移除，请求它返回 404／405 且不创建任务。行样式在 `room-groups.css`，复用组内圆角与颜色。`tests/test_mkv.py` 经 HTTP 与真实转换子进程验证响应里没有估算字段，`tests/test_server.py` 验证原接口不可用。
+视频处理面板每行只显示影片名、状态（等待处理／处理中／处理失败）和进度：处理中显示进度条与百分比，失败时显示原因，并写明服务器上的源文件保留 7 天后自动删除（中英文）；可取消或清理源文件。converter 启动时和之后每小时按保留规则清理缓存数据：处理失败（记录 `failed_at`；更早的失败任务按上传时间）超过 7 天的源文件删除，任务记为已取消，如同成员清理；任务记录只保留最近 50 条，更早的记录只在已完成或已取消（不再持有源文件）时删除。影片、字幕、成员弹幕和网络片库不受影响，`tests/test_conversion_retention.py` 含时间边界与这些用户数据仍在的反例。不显示预计耗时或排队估算，`/api/conversions` 只返回任务列表，任务记录不保存只为估算存在的字段。原“转为通用版本”接口已移除，请求它返回 404／405 且不创建任务。行样式在 `room-groups.css`，复用组内圆角与颜色。`tests/test_mkv.py` 经 HTTP 与真实转换子进程验证响应里没有估算字段，`tests/test_server.py` 验证原接口不可用。
 
 服务器不重新编码视频。上传结束时 watch 按文件内容（不看扩展名）判定所有容器：8bit H.264 4:2:0，以及 HEVC、AV1、VP8、VP9（不限分辨率和位深；浏览器很少能解 10bit H.264，故拒绝）在扩展名与实际容器同为 MP4／M4V／WebM 时原样入库（201；ffprobe 分不出 Matroska 与 WebM，`.webm` 只在视频为 VP8／VP9／AV1、音频为 Opus／Vorbis 或无音频时才算 WebM），MKV、AVI 及改了扩展名的文件只换成 MP4 封装、音轨不是 AAC-LC 立体声时只转音轨（202 入队）；原样入库的影片带内嵌字幕轨时，入库前在后台线程按与转换相同的方式提取（文字字幕含 mov_text、WebM 的 WebVTT 转为 VTT，PGS 存为 SUP，其余编码计入 `unsupported_count`），出现在这部片的字幕列表；提取失败只记日志，影片照常入库、没有字幕；不带字幕轨的文件不调用提取，入库与以前相同（`tests/test_subtitles.py` 用现场生成的 MP4／WebM 样片验证）；需要重新编码的视频、需换封装的 HDR 和无法读取（含探测超时）的文件当场返回 422，分别带 `upload_needs_reencode`、`upload_hdr`、`upload_unreadable`，不建任务并清理临时文件，界面按本机语言提示在电脑上转成 H.264 MP4 后重新上传。片库上传提示与双语指南说明同一规则；上传不切换房间片源。`tests/test_mkv.py`、`tests/test_avi.py`、`tests/test_mp4_upload.py` 经 HTTP 与真实转换子进程验证只换封装、三类拒绝和改名 AVI。指南同时说明格式标签、本机标记与解码失败提示层，并以独立段落（`#convert`）给出在本机转成 H.264 + AAC MP4 的两种方法：HandBrake 的「Fast 1080p30」预设，以及一行可复制的 ffmpeg 命令（丢弃字幕轨，音频转 AAC 立体声）。
 

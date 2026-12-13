@@ -12,13 +12,15 @@ the normalised page address of a network source (`page_key`), which outlives its
 in `matched` or `unmatched`, or a member chooses an episode. A matched key holds at most one
 match per source, the platform of its http link (`tencent`, `iqiyi`, ...); clearing the last
 one leaves it `unmatched`. Comments are cached per platform link, never by danmu_api's
-episode or anime IDs, which change when it restarts. `changed(key)` is awaited whenever the
+episode or anime IDs, which change when it restarts; a link's cache not read for 90 days is
+dropped (`expire`) and fetched again on the next play. `changed(key)` is awaited whenever the
 matches of a key change, so rooms showing it can reload.
 """
 import asyncio
 import json
 import re
 import sqlite3
+import time
 from contextlib import closing, suppress
 from urllib.parse import urlsplit, urlunsplit
 
@@ -28,6 +30,10 @@ from .watch_history import film_title
 
 # Comments kept per film; longer lists are sampled evenly across the film.
 LIMIT = 30000
+# Cached comments of a link not read for this long are dropped (GLOSSARY: 缓存数据) and
+# fetched again when next played; checked at watch start and then daily.
+RETAIN_SECONDS = 90 * 86400
+RETAIN_EVERY = 86400
 MATCH_TIMEOUT = aiohttp.ClientTimeout(total=20, connect=5)
 COMMENT_TIMEOUT = aiohttp.ClientTimeout(total=90, connect=5)
 MATCH_BYTES = 1024**2
@@ -220,7 +226,11 @@ class ExternalDanmaku:
             db.execute('CREATE TABLE IF NOT EXISTS external_status (key TEXT PRIMARY KEY, status TEXT NOT NULL)')
             db.execute('CREATE TABLE IF NOT EXISTS external_sources (key TEXT NOT NULL, source TEXT NOT NULL, '
                        'url TEXT NOT NULL, anime_title TEXT, episode_title TEXT, PRIMARY KEY (key, source))')
-            db.execute('CREATE TABLE IF NOT EXISTS external_comments (url TEXT PRIMARY KEY, comments TEXT NOT NULL)')
+            db.execute('CREATE TABLE IF NOT EXISTS external_comments (url TEXT PRIMARY KEY, comments TEXT NOT NULL, '
+                       'used_at REAL NOT NULL)')
+            # Caches from before retention (#88) count as used at the upgrade.
+            if 'used_at' not in {column[1] for column in db.execute('PRAGMA table_info(external_comments)')}:
+                db.execute(f'ALTER TABLE external_comments ADD COLUMN used_at REAL NOT NULL DEFAULT {time.time()!r}')
             # The first version kept one match per film in external_matches(file PRIMARY KEY, ...).
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='external_matches'").fetchone():
                 rows = db.execute('SELECT file,status,url,anime_title,episode_title FROM external_matches').fetchall()
@@ -364,8 +374,10 @@ class ExternalDanmaku:
 
     async def _cached(self, url):
         async with self._fetching:
-            with self._db() as db:
+            with self._db() as db, db:
                 row = db.execute('SELECT comments FROM external_comments WHERE url=?', (url,)).fetchone()
+                if row:
+                    db.execute('UPDATE external_comments SET used_at=? WHERE url=?', (time.time(), url))
             if row:
                 return json.loads(row[0])
             answer = await self._request('GET', '/api/v2/comment', COMMENT_TIMEOUT, COMMENT_BYTES,
@@ -376,8 +388,8 @@ class ExternalDanmaku:
                 raise Unavailable('danmu_api comments are malformed') from error
             if rows:
                 with self._db() as db, db:
-                    db.execute('INSERT OR REPLACE INTO external_comments(url,comments) VALUES(?,?)',
-                               (url, json.dumps(rows, ensure_ascii=False)))
+                    db.execute('INSERT OR REPLACE INTO external_comments(url,comments,used_at) VALUES(?,?,?)',
+                               (url, json.dumps(rows, ensure_ascii=False), time.time()))
             return rows
 
     def forget(self, key):
@@ -386,6 +398,12 @@ class ExternalDanmaku:
             db.execute('DELETE FROM external_status WHERE key=?', (key,))
             db.execute('DELETE FROM external_sources WHERE key=?', (key,))
             self._drop_unused_comments(db)
+
+    def expire(self, now):
+        """Drop cached comments last read more than RETAIN_SECONDS before `now`. Matches stay:
+        they are members' choices or cheap to redo, and the comments are fetched again."""
+        with self._db() as db, db:
+            db.execute('DELETE FROM external_comments WHERE used_at < ?', (now - RETAIN_SECONDS,))
 
     @staticmethod
     def _drop_unused_comments(db):
@@ -408,11 +426,20 @@ class ExternalDanmaku:
             raise Unavailable(str(error)) from error
 
     async def lifecycle(self, app):
-        """cleanup_ctx: opens the HTTP session and stops background matching at shutdown."""
+        """cleanup_ctx: opens the HTTP session and expires the comment cache now and daily;
+        stops both and background matching at shutdown."""
         self._session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=2), trust_env=False)
+        self.expire(time.time())
+        retention = asyncio.create_task(self._expire_daily())
         yield
-        if self._worker:
-            self._worker.cancel()
-            with suppress(asyncio.CancelledError):
-                await self._worker
+        for task in (self._worker, retention):
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
         await self._session.close()
+
+    async def _expire_daily(self):
+        while True:
+            await asyncio.sleep(RETAIN_EVERY)
+            self.expire(time.time())
