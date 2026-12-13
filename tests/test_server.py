@@ -9,6 +9,7 @@ from unittest.mock import patch
 from pathlib import Path
 from aiohttp import FormData
 from aiohttp.test_utils import TestClient, TestServer
+from cinema.conversion import write_job
 from cinema.server import Room, create_app
 
 
@@ -142,6 +143,27 @@ class ServerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(away['host']);self.assertEqual(away['host_away'],'朋友')
         self.assertEqual((await b.receive_json(timeout=2))['host'],hello['id'])
         self.assertNotEqual(first,hello['id']);await b.close()
+
+    async def test_conversion_changes_are_pushed_to_every_room(self):
+        async def pushed(ws):
+            while True:
+                message=await ws.receive_json(timeout=5)
+                if message['type']=='conversions':return message['jobs']
+        await self.login()
+        job={'id':'a1','name':'film.mkv','bytes':1,'status':'queued','progress':0,'mode':None,
+             'created_at':1.0,'output':None,'error':None}
+        write_job(self.tmp.name,job)
+        a=await self.client.ws_connect('/ws?room=01');hello=await a.receive_json();await a.receive_json()
+        self.assertEqual([j['status'] for j in hello['conversions']],['queued'])
+        b=await self.client.ws_connect('/ws?room=02');await b.receive_json();await b.receive_json()
+        job.update(status='running',progress=40);write_job(self.tmp.name,job)
+        for ws in [a,b]:self.assertEqual([(j['status'],j['progress']) for j in await pushed(ws)],[('running',40)])
+        write_job(self.tmp.name,job);await asyncio.sleep(1.5)  # rewritten unchanged: nothing is pushed
+        job.update(status='failed',error='转换失败');write_job(self.tmp.name,job)
+        for ws in [a,b]:
+            jobs=await pushed(ws)
+            self.assertEqual((jobs[0]['status'],jobs[0]['error_code']),('failed','conversion_failed'))
+        await a.close();await b.close()
 
 
 if __name__=='__main__':unittest.main()

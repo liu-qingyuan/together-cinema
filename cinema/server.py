@@ -891,12 +891,43 @@ def create_app(data_dir=None, password=None, secure=None):
             parallel_uploads.cancel(request.match_info['id'])
         return web.json_response({'ok': True})
 
-    async def conversions(request):
+    def conversion_jobs():
+        """The latest conversion jobs as members see them."""
         jobs = list_jobs(data_dir)[:30]
         for job in jobs:
             if job.get('error'):
                 job['error_code'] = 'conversion_failed'
-        return web.json_response({'jobs': jobs}, headers={'Cache-Control': 'no-store'})
+        return jobs
+
+    async def conversions(request):
+        return web.json_response({'jobs': conversion_jobs()}, headers={'Cache-Control': 'no-store'})
+
+    async def conversion_watch(app):
+        """Push the jobs to every member when the converter (another process) changes one. Job
+        records are replaced atomically, so the folder's mtime moves on every write; the
+        records are read only then, and pushed only when what members see differs."""
+        folder = data_dir / 'conversions'
+
+        def stamp():
+            return folder.stat().st_mtime_ns if folder.exists() else None
+
+        async def run():
+            seen, shown = stamp(), conversion_jobs()
+            while True:
+                await asyncio.sleep(1)
+                current = stamp()
+                if current == seen:
+                    continue
+                seen, jobs = current, conversion_jobs()
+                if jobs != shown:
+                    shown = jobs
+                    for room in list(rooms.values()):
+                        await room.event({'type': 'conversions', 'jobs': jobs})
+        task = asyncio.create_task(run())
+        yield
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
     async def cancel_conversion(request):
         job = next((j for j in list_jobs(data_dir) if j['id'] == request.match_info['id']), None)
@@ -939,7 +970,7 @@ def create_app(data_dir=None, password=None, secure=None):
                 logging.exception('Could not read screening history')
                 memories = []
             await ws.send_json({'memories':memories,'type':'hello','id':peer,'room':room.code,'chat':room.chat,'member_token':member_token,
-                                'network_library':shown(shelf.get(room.code))})
+                                'network_library':shown(shelf.get(room.code)),'conversions':conversion_jobs()})
             await room.broadcast()
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
@@ -1176,6 +1207,7 @@ def create_app(data_dir=None, password=None, secure=None):
     app.cleanup_ctx.append(external.lifecycle)
     app.cleanup_ctx.append(subtitle_service.lifecycle)
     app.cleanup_ctx.append(boost_watchdog)
+    app.cleanup_ctx.append(conversion_watch)
     app.router.add_get('/', index)
     app.router.add_get('/help/{name}', guide)
     async def health(request):
