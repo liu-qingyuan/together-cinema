@@ -1,0 +1,3057 @@
+{
+ "measured_at": "2026-12-13T16:27:04+08:00",
+ "commit": "b222c23",
+ "machine": "Apple M5 Pro; Docker 29.6.1 linux/arm64, 18 CPUs / 7.7 GiB for the VM",
+ "gateway_image": "ghcr.io/liu-qingyuan/together-cinema-gateway:sha-b222c23",
+ "oha": "oha 1.17.0",
+ "cycles": [
+  {
+   "deployment": "python",
+   "compose_files": [
+    "compose.yml"
+   ],
+   "cold_start_s": [
+    0.364,
+    0.372,
+    0.446
+   ],
+   "idle": {
+    "watch": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46576,
+       "pss_kib_peak": 39621,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46576,
+       "pss_kib_mean": 39590
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.495,
+    0.474,
+    0.466
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 30532,
+     "status": {
+      "200": 30532
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3055.9,
+     "bytes_per_s": 5149846,
+     "total_bytes": 51507484,
+     "p50_ms": 7.518,
+     "p99_ms": 38.375,
+     "max_ms": 48.772,
+     "serving": {
+      "watch": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51000,
+         "pss_kib_peak": 44004,
+         "cpu_s": 10.01,
+         "rss_kib_mean": 50937,
+         "pss_kib_mean": 43941
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 31069,
+     "status": {
+      "200": 31069
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3109.4,
+     "bytes_per_s": 479648675,
+     "total_bytes": 4797581773,
+     "p50_ms": 7.183,
+     "p99_ms": 37.821,
+     "max_ms": 46.839,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51016,
+         "pss_kib_peak": 44020,
+         "cpu_s": 9.97,
+         "rss_kib_mean": 51011,
+         "pss_kib_mean": 43979
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 26470,
+     "status": {
+      "206": 26470
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 2648.1,
+     "bytes_per_s": 2775077017,
+     "total_bytes": 27755806720,
+     "p50_ms": 4.671,
+     "p99_ms": 26.416,
+     "max_ms": 42.698,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51020,
+         "pss_kib_peak": 44024,
+         "cpu_s": 9.99,
+         "rss_kib_mean": 51020,
+         "pss_kib_mean": 44007
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 3,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51260,
+         "pss_kib_peak": 44264,
+         "cpu_s": 0.02,
+         "rss_kib_mean": 51183,
+         "pss_kib_mean": 44104
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 60.7,
+     "bytes_per_s": 2062136508,
+     "total_bytes": 3058419870,
+     "p50_ms": 101.52,
+     "p99_ms": 187.864,
+     "max_ms": 187.864,
+     "serving": {
+      "watch": {
+       "samples": 9,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51336,
+         "pss_kib_peak": 44340,
+         "cpu_s": 1.47,
+         "rss_kib_mean": 51162,
+         "pss_kib_mean": 44166
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 7306.4,
+     "bytes_per_s": 478830331,
+     "total_bytes": 589824000,
+     "p50_ms": 0.762,
+     "p99_ms": 1.503,
+     "max_ms": 3.734,
+     "serving": {
+      "watch": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51080,
+         "pss_kib_peak": 44084,
+         "cpu_s": 1.22,
+         "rss_kib_mean": 51080,
+         "pss_kib_mean": 44084
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2464.8,
+     "bytes_per_s": 1327349714,
+     "total_bytes": 323110712,
+     "p50_ms": 2.465,
+     "p99_ms": 5.325,
+     "max_ms": 6.184,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 52768,
+         "pss_kib_peak": 45772,
+         "cpu_s": 0.24,
+         "rss_kib_mean": 52070,
+         "pss_kib_mean": 45074
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3971354582,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 1983400,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 4,
+      "inflight": 0,
+      "hits": 70,
+      "coalesced": 42,
+      "upstream_fetches": 399,
+      "skips": 89
+     }
+    }
+   }
+  },
+  {
+   "deployment": "gateway",
+   "compose_files": [
+    "compose.yml",
+    "compose.gateway.yml"
+   ],
+   "cold_start_s": [
+    5.832,
+    5.867,
+    5.817
+   ],
+   "idle": {
+    "watch": {
+     "samples": 40,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46568,
+       "pss_kib_peak": 39606,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46568,
+       "pss_kib_mean": 38652
+      }
+     ]
+    },
+    "gateway": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "/gateway",
+       "rss_kib_peak": 2280,
+       "pss_kib_peak": 2276,
+       "cpu_s": 0.0,
+       "rss_kib_mean": 2280,
+       "pss_kib_mean": 2276
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.261,
+    0.234,
+    0.208
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 70211,
+     "status": {
+      "200": 70211
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 7022.7,
+     "bytes_per_s": 11841857,
+     "total_bytes": 118445957,
+     "p50_ms": 3.215,
+     "p99_ms": 35.6,
+     "max_ms": 41.94,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49584,
+         "pss_kib_peak": 41638,
+         "cpu_s": 0.0,
+         "rss_kib_mean": 49583,
+         "pss_kib_mean": 41637
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 3544,
+         "pss_kib_peak": 3540,
+         "cpu_s": 10.02,
+         "rss_kib_mean": 3446,
+         "pss_kib_mean": 3442
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 39872,
+     "status": {
+      "200": 39872
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3989.3,
+     "bytes_per_s": 615515396,
+     "total_bytes": 6156914624,
+     "p50_ms": 4.831,
+     "p99_ms": 48.608,
+     "max_ms": 58.29,
+     "serving": {
+      "watch": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49584,
+         "pss_kib_peak": 41638,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49584,
+         "pss_kib_mean": 41638
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 5696,
+         "pss_kib_peak": 5692,
+         "cpu_s": 10.0,
+         "rss_kib_mean": 4433,
+         "pss_kib_mean": 4429
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 21122,
+     "status": {
+      "206": 21122
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 2113.2,
+     "bytes_per_s": 2214166152,
+     "total_bytes": 22148022272,
+     "p50_ms": 4.787,
+     "p99_ms": 46.069,
+     "max_ms": 52.673,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49588,
+         "pss_kib_peak": 41642,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49587,
+         "pss_kib_mean": 41641
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 6560,
+         "pss_kib_peak": 6556,
+         "cpu_s": 10.04,
+         "rss_kib_mean": 4491,
+         "pss_kib_mean": 4487
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49968,
+         "pss_kib_peak": 42022,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49840,
+         "pss_kib_mean": 41894
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 3,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 2920,
+         "pss_kib_peak": 2916,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 2832,
+         "pss_kib_mean": 2828
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 70.5,
+     "bytes_per_s": 2396009655,
+     "total_bytes": 3058419870,
+     "p50_ms": 74.978,
+     "p99_ms": 145.517,
+     "max_ms": 145.517,
+     "serving": {
+      "watch": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50020,
+         "pss_kib_peak": 42074,
+         "cpu_s": 0.22,
+         "rss_kib_mean": 50009,
+         "pss_kib_mean": 42063
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 8740,
+         "pss_kib_peak": 8736,
+         "cpu_s": 1.26,
+         "rss_kib_mean": 5790,
+         "pss_kib_mean": 5786
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 13406.7,
+     "bytes_per_s": 878619108,
+     "total_bytes": 589824000,
+     "p50_ms": 0.398,
+     "p99_ms": 1.048,
+     "max_ms": 2.617,
+     "serving": {
+      "watch": {
+       "samples": 5,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50060,
+         "pss_kib_peak": 42114,
+         "cpu_s": 0.63,
+         "rss_kib_mean": 50053,
+         "pss_kib_mean": 42107
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 6,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 3900,
+         "pss_kib_peak": 3896,
+         "cpu_s": 0.63,
+         "rss_kib_mean": 3561,
+         "pss_kib_mean": 3557
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 3001.0,
+     "bytes_per_s": 1617643350,
+     "total_bytes": 323418468,
+     "p50_ms": 1.891,
+     "p99_ms": 5.955,
+     "max_ms": 7.216,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50064,
+         "pss_kib_peak": 42118,
+         "cpu_s": 0.08,
+         "rss_kib_mean": 50062,
+         "pss_kib_mean": 42116
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 3,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 10080,
+         "pss_kib_peak": 10076,
+         "cpu_s": 0.19,
+         "rss_kib_mean": 8089,
+         "pss_kib_mean": 8085
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3971662338,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 0,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 0,
+      "inflight": 0,
+      "hits": 0,
+      "coalesced": 0,
+      "upstream_fetches": 0,
+      "skips": 0
+     }
+    }
+   }
+  },
+  {
+   "deployment": "gateway",
+   "compose_files": [
+    "compose.yml",
+    "compose.gateway.yml"
+   ],
+   "cold_start_s": [
+    5.844,
+    5.85,
+    5.836
+   ],
+   "idle": {
+    "watch": {
+     "samples": 40,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46936,
+       "pss_kib_peak": 39982,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46936,
+       "pss_kib_mean": 39027
+      }
+     ]
+    },
+    "gateway": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "/gateway",
+       "rss_kib_peak": 2280,
+       "pss_kib_peak": 2276,
+       "cpu_s": 0.0,
+       "rss_kib_mean": 2280,
+       "pss_kib_mean": 2276
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.263,
+    0.251,
+    0.241
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 69061,
+     "status": {
+      "200": 69061
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 6904.7,
+     "bytes_per_s": 11642783,
+     "total_bytes": 116505907,
+     "p50_ms": 3.257,
+     "p99_ms": 35.111,
+     "max_ms": 41.226,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49648,
+         "pss_kib_peak": 41699,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49647,
+         "pss_kib_mean": 41698
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 3452,
+         "pss_kib_peak": 3448,
+         "cpu_s": 9.99,
+         "rss_kib_mean": 3334,
+         "pss_kib_mean": 3330
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 38093,
+     "status": {
+      "200": 38093
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3811.8,
+     "bytes_per_s": 588107460,
+     "total_bytes": 5882206781,
+     "p50_ms": 5.007,
+     "p99_ms": 48.667,
+     "max_ms": 64.915,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49648,
+         "pss_kib_peak": 41699,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49648,
+         "pss_kib_mean": 41699
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 5868,
+         "pss_kib_peak": 5864,
+         "cpu_s": 10.06,
+         "rss_kib_mean": 4358,
+         "pss_kib_mean": 4354
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 20353,
+     "status": {
+      "206": 20353
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 2036.3,
+     "bytes_per_s": 2133529624,
+     "total_bytes": 21341667328,
+     "p50_ms": 4.947,
+     "p99_ms": 46.531,
+     "max_ms": 52.14,
+     "serving": {
+      "watch": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49656,
+         "pss_kib_peak": 41707,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49655,
+         "pss_kib_mean": 41706
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 13096,
+         "pss_kib_peak": 13092,
+         "cpu_s": 10.0,
+         "rss_kib_mean": 4329,
+         "pss_kib_mean": 4325
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50168,
+         "pss_kib_peak": 42219,
+         "cpu_s": 0.0,
+         "rss_kib_mean": 50039,
+         "pss_kib_mean": 42090
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 2812,
+         "pss_kib_peak": 2808,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 2753,
+         "pss_kib_mean": 2749
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 72.3,
+     "bytes_per_s": 2456058767,
+     "total_bytes": 3058419870,
+     "p50_ms": 76.462,
+     "p99_ms": 142.36,
+     "max_ms": 142.36,
+     "serving": {
+      "watch": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50212,
+         "pss_kib_peak": 42263,
+         "cpu_s": 0.21,
+         "rss_kib_mean": 50203,
+         "pss_kib_mean": 42254
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 7,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 8232,
+         "pss_kib_peak": 8228,
+         "cpu_s": 1.24,
+         "rss_kib_mean": 5926,
+         "pss_kib_mean": 5922
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 13632.3,
+     "bytes_per_s": 893408258,
+     "total_bytes": 589824000,
+     "p50_ms": 0.391,
+     "p99_ms": 1.064,
+     "max_ms": 2.762,
+     "serving": {
+      "watch": {
+       "samples": 5,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50260,
+         "pss_kib_peak": 42311,
+         "cpu_s": 0.62,
+         "rss_kib_mean": 50245,
+         "pss_kib_mean": 42296
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 6,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 3788,
+         "pss_kib_peak": 3784,
+         "cpu_s": 0.62,
+         "rss_kib_mean": 3507,
+         "pss_kib_mean": 3503
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2688.3,
+     "bytes_per_s": 1447588209,
+     "total_bytes": 323084016,
+     "p50_ms": 2.17,
+     "p99_ms": 4.64,
+     "max_ms": 5.743,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50264,
+         "pss_kib_peak": 42315,
+         "cpu_s": 0.1,
+         "rss_kib_mean": 50262,
+         "pss_kib_mean": 42313
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 3,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 15376,
+         "pss_kib_peak": 15372,
+         "cpu_s": 0.21,
+         "rss_kib_mean": 12285,
+         "pss_kib_mean": 12281
+        },
+        {
+         "cmd": "runc init",
+         "rss_kib_peak": 10668,
+         "pss_kib_peak": 6728,
+         "rss_kib_mean": 10668,
+         "pss_kib_mean": 6728
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3971327886,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 0,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 0,
+      "inflight": 0,
+      "hits": 0,
+      "coalesced": 0,
+      "upstream_fetches": 0,
+      "skips": 0
+     }
+    }
+   }
+  },
+  {
+   "deployment": "python",
+   "compose_files": [
+    "compose.yml"
+   ],
+   "cold_start_s": [
+    0.406,
+    0.375,
+    0.39
+   ],
+   "idle": {
+    "watch": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46584,
+       "pss_kib_peak": 39620,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46584,
+       "pss_kib_mean": 39589
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.418,
+    0.432,
+    0.471
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 30785,
+     "status": {
+      "200": 30785
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3080.9,
+     "bytes_per_s": 5192005,
+     "total_bytes": 51934295,
+     "p50_ms": 7.145,
+     "p99_ms": 39.063,
+     "max_ms": 55.155,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51020,
+         "pss_kib_peak": 44018,
+         "cpu_s": 10.0,
+         "rss_kib_mean": 50911,
+         "pss_kib_mean": 43909
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 27257,
+     "status": {
+      "200": 27257
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 2728.6,
+     "bytes_per_s": 420846745,
+     "total_bytes": 4208944169,
+     "p50_ms": 8.328,
+     "p99_ms": 40.055,
+     "max_ms": 61.704,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51056,
+         "pss_kib_peak": 44054,
+         "cpu_s": 9.99,
+         "rss_kib_mean": 51046,
+         "pss_kib_mean": 44044
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 25979,
+     "status": {
+      "206": 25979
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 2598.8,
+     "bytes_per_s": 2723358875,
+     "total_bytes": 27240955904,
+     "p50_ms": 4.844,
+     "p99_ms": 26.859,
+     "max_ms": 43.254,
+     "serving": {
+      "watch": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51056,
+         "pss_kib_peak": 44054,
+         "cpu_s": 10.0,
+         "rss_kib_mean": 51056,
+         "pss_kib_mean": 44033
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51304,
+         "pss_kib_peak": 44302,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 51221,
+         "pss_kib_mean": 44093
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 63.1,
+     "bytes_per_s": 2144448626,
+     "total_bytes": 3058419870,
+     "p50_ms": 85.008,
+     "p99_ms": 148.736,
+     "max_ms": 148.736,
+     "serving": {
+      "watch": {
+       "samples": 9,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51376,
+         "pss_kib_peak": 44374,
+         "cpu_s": 1.42,
+         "rss_kib_mean": 51157,
+         "pss_kib_mean": 44155
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 7027.6,
+     "bytes_per_s": 460563796,
+     "total_bytes": 589824000,
+     "p50_ms": 0.754,
+     "p99_ms": 2.271,
+     "max_ms": 4.563,
+     "serving": {
+      "watch": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50864,
+         "pss_kib_peak": 43862,
+         "cpu_s": 1.28,
+         "rss_kib_mean": 50864,
+         "pss_kib_mean": 43862
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2386.9,
+     "bytes_per_s": 1281947514,
+     "total_bytes": 322248168,
+     "p50_ms": 2.54,
+     "p99_ms": 5.371,
+     "max_ms": 6.675,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 54192,
+         "pss_kib_peak": 47190,
+         "cpu_s": 0.25,
+         "rss_kib_mean": 52960,
+         "pss_kib_mean": 45958
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3970492038,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 3609788,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 7,
+      "inflight": 0,
+      "hits": 70,
+      "coalesced": 63,
+      "upstream_fetches": 388,
+      "skips": 79
+     }
+    }
+   }
+  },
+  {
+   "deployment": "python",
+   "compose_files": [
+    "compose.yml"
+   ],
+   "cold_start_s": [
+    0.371,
+    0.374,
+    0.383
+   ],
+   "idle": {
+    "watch": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46604,
+       "pss_kib_peak": 39644,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46604,
+       "pss_kib_mean": 39613
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.446,
+    0.428,
+    0.416
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 28868,
+     "status": {
+      "200": 28868
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 2889.4,
+     "bytes_per_s": 4869005,
+     "total_bytes": 48700316,
+     "p50_ms": 7.962,
+     "p99_ms": 38.854,
+     "max_ms": 60.186,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51024,
+         "pss_kib_peak": 44022,
+         "cpu_s": 10.01,
+         "rss_kib_mean": 50922,
+         "pss_kib_mean": 43920
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 31283,
+     "status": {
+      "200": 31283
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3130.8,
+     "bytes_per_s": 482952065,
+     "total_bytes": 4830627011,
+     "p50_ms": 7.343,
+     "p99_ms": 38.147,
+     "max_ms": 66.593,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51040,
+         "pss_kib_peak": 44038,
+         "cpu_s": 10.02,
+         "rss_kib_mean": 51037,
+         "pss_kib_mean": 44035
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 22397,
+     "status": {
+      "206": 22397
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 2240.7,
+     "bytes_per_s": 2347899270,
+     "total_bytes": 23484956672,
+     "p50_ms": 5.457,
+     "p99_ms": 26.916,
+     "max_ms": 57.162,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51040,
+         "pss_kib_peak": 44038,
+         "cpu_s": 9.97,
+         "rss_kib_mean": 51040,
+         "pss_kib_mean": 44038
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 3,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51288,
+         "pss_kib_peak": 44286,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 51223,
+         "pss_kib_mean": 43819
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 63.6,
+     "bytes_per_s": 2161912753,
+     "total_bytes": 3058419870,
+     "p50_ms": 86.079,
+     "p99_ms": 163.464,
+     "max_ms": 163.464,
+     "serving": {
+      "watch": {
+       "samples": 9,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51360,
+         "pss_kib_peak": 44358,
+         "cpu_s": 1.41,
+         "rss_kib_mean": 51090,
+         "pss_kib_mean": 44088
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 6683.3,
+     "bytes_per_s": 437995464,
+     "total_bytes": 589824000,
+     "p50_ms": 0.785,
+     "p99_ms": 2.557,
+     "max_ms": 4.095,
+     "serving": {
+      "watch": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51104,
+         "pss_kib_peak": 44102,
+         "cpu_s": 1.35,
+         "rss_kib_mean": 51104,
+         "pss_kib_mean": 44102
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2022.4,
+     "bytes_per_s": 1082681531,
+     "total_bytes": 321209280,
+     "p50_ms": 2.792,
+     "p99_ms": 8.132,
+     "max_ms": 8.529,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 53984,
+         "pss_kib_peak": 46982,
+         "cpu_s": 0.3,
+         "rss_kib_mean": 52978,
+         "pss_kib_mean": 45976
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3969453150,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 3177200,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 6,
+      "inflight": 0,
+      "hits": 65,
+      "coalesced": 41,
+      "upstream_fetches": 415,
+      "skips": 79
+     }
+    }
+   }
+  },
+  {
+   "deployment": "gateway",
+   "compose_files": [
+    "compose.yml",
+    "compose.gateway.yml"
+   ],
+   "cold_start_s": [
+    5.843,
+    5.874,
+    5.817
+   ],
+   "idle": {
+    "watch": {
+     "samples": 40,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46592,
+       "pss_kib_peak": 39631,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46592,
+       "pss_kib_mean": 38673
+      }
+     ]
+    },
+    "gateway": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "/gateway",
+       "rss_kib_peak": 2280,
+       "pss_kib_peak": 2276,
+       "cpu_s": 0.0,
+       "rss_kib_mean": 2280,
+       "pss_kib_mean": 2276
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.264,
+    0.208,
+    0.21
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 64364,
+     "status": {
+      "200": 64364
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 6438.4,
+     "bytes_per_s": 10856231,
+     "total_bytes": 108582068,
+     "p50_ms": 3.517,
+     "p99_ms": 34.694,
+     "max_ms": 41.638,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49640,
+         "pss_kib_peak": 41692,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49639,
+         "pss_kib_mean": 41691
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 3484,
+         "pss_kib_peak": 3480,
+         "cpu_s": 10.02,
+         "rss_kib_mean": 3335,
+         "pss_kib_mean": 3331
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 39369,
+     "status": {
+      "200": 39369
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3939.6,
+     "bytes_per_s": 607843879,
+     "total_bytes": 6079242873,
+     "p50_ms": 4.887,
+     "p99_ms": 48.027,
+     "max_ms": 55.196,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49640,
+         "pss_kib_peak": 41692,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49640,
+         "pss_kib_mean": 41692
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 5788,
+         "pss_kib_peak": 5784,
+         "cpu_s": 10.05,
+         "rss_kib_mean": 4240,
+         "pss_kib_mean": 4236
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 18754,
+     "status": {
+      "206": 18754
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 1876.6,
+     "bytes_per_s": 1966072874,
+     "total_bytes": 19664994304,
+     "p50_ms": 5.207,
+     "p99_ms": 47.467,
+     "max_ms": 52.951,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49644,
+         "pss_kib_peak": 41696,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49643,
+         "pss_kib_mean": 41695
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 5404,
+         "pss_kib_peak": 5400,
+         "cpu_s": 10.01,
+         "rss_kib_mean": 4100,
+         "pss_kib_mean": 4096
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50024,
+         "pss_kib_peak": 42076,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49896,
+         "pss_kib_mean": 41948
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 3,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 2828,
+         "pss_kib_peak": 2824,
+         "cpu_s": 0.0,
+         "rss_kib_mean": 2756,
+         "pss_kib_mean": 2752
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 66.3,
+     "bytes_per_s": 2252107489,
+     "total_bytes": 3058419870,
+     "p50_ms": 86.455,
+     "p99_ms": 152.633,
+     "max_ms": 152.633,
+     "serving": {
+      "watch": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50072,
+         "pss_kib_peak": 42124,
+         "cpu_s": 0.28,
+         "rss_kib_mean": 50062,
+         "pss_kib_mean": 42114
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 9,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 8660,
+         "pss_kib_peak": 8656,
+         "cpu_s": 1.36,
+         "rss_kib_mean": 5518,
+         "pss_kib_mean": 5514
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 11748.2,
+     "bytes_per_s": 769929921,
+     "total_bytes": 589824000,
+     "p50_ms": 0.42,
+     "p99_ms": 1.429,
+     "max_ms": 3.773,
+     "serving": {
+      "watch": {
+       "samples": 6,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50120,
+         "pss_kib_peak": 42172,
+         "cpu_s": 0.71,
+         "rss_kib_mean": 50106,
+         "pss_kib_mean": 42158
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 5,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 3736,
+         "pss_kib_peak": 3732,
+         "cpu_s": 0.7,
+         "rss_kib_mean": 3538,
+         "pss_kib_mean": 3534
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2438.5,
+     "bytes_per_s": 1313851534,
+     "total_bytes": 323274648,
+     "p50_ms": 2.235,
+     "p99_ms": 5.998,
+     "max_ms": 6.895,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50124,
+         "pss_kib_peak": 42176,
+         "cpu_s": 0.11,
+         "rss_kib_mean": 50123,
+         "pss_kib_mean": 42175
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 12796,
+         "pss_kib_peak": 12792,
+         "cpu_s": 0.24,
+         "rss_kib_mean": 8472,
+         "pss_kib_mean": 8468
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3971518518,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 0,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 0,
+      "inflight": 0,
+      "hits": 0,
+      "coalesced": 0,
+      "upstream_fetches": 0,
+      "skips": 0
+     }
+    }
+   }
+  },
+  {
+   "deployment": "gateway",
+   "compose_files": [
+    "compose.yml",
+    "compose.gateway.yml"
+   ],
+   "cold_start_s": [
+    5.824,
+    5.819,
+    5.862
+   ],
+   "idle": {
+    "watch": {
+     "samples": 40,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46532,
+       "pss_kib_peak": 39580,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46532,
+       "pss_kib_mean": 38626
+      }
+     ]
+    },
+    "gateway": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "/gateway",
+       "rss_kib_peak": 2280,
+       "pss_kib_peak": 2276,
+       "cpu_s": 0.0,
+       "rss_kib_mean": 2280,
+       "pss_kib_mean": 2276
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.282,
+    0.233,
+    0.255
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 65057,
+     "status": {
+      "200": 65057
+     },
+     "errors": {
+      "aborted due to deadline": 31
+     },
+     "requests_per_s": 6507.2,
+     "bytes_per_s": 10972366,
+     "total_bytes": 109751159,
+     "p50_ms": 3.48,
+     "p99_ms": 35.019,
+     "max_ms": 41.926,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49624,
+         "pss_kib_peak": 41680,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49623,
+         "pss_kib_mean": 41679
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 3540,
+         "pss_kib_peak": 3536,
+         "cpu_s": 10.03,
+         "rss_kib_mean": 3375,
+         "pss_kib_mean": 3371
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 39133,
+     "status": {
+      "200": 39133
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3915.7,
+     "bytes_per_s": 604158610,
+     "total_bytes": 6042800461,
+     "p50_ms": 4.883,
+     "p99_ms": 48.696,
+     "max_ms": 55.52,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49624,
+         "pss_kib_peak": 41680,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49624,
+         "pss_kib_mean": 41680
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 6676,
+         "pss_kib_peak": 6672,
+         "cpu_s": 10.04,
+         "rss_kib_mean": 4333,
+         "pss_kib_mean": 4329
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 18264,
+     "status": {
+      "206": 18264
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 1827.6,
+     "bytes_per_s": 1914678646,
+     "total_bytes": 19151192064,
+     "p50_ms": 5.342,
+     "p99_ms": 47.672,
+     "max_ms": 52.984,
+     "serving": {
+      "watch": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49628,
+         "pss_kib_peak": 41684,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49627,
+         "pss_kib_mean": 41683
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 5976,
+         "pss_kib_peak": 5972,
+         "cpu_s": 10.05,
+         "rss_kib_mean": 4294,
+         "pss_kib_mean": 4290
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50004,
+         "pss_kib_peak": 42060,
+         "cpu_s": 0.02,
+         "rss_kib_mean": 49877,
+         "pss_kib_mean": 41933
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 2864,
+         "pss_kib_peak": 2860,
+         "cpu_s": 0.0,
+         "rss_kib_mean": 2809,
+         "pss_kib_mean": 2805
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 64.8,
+     "bytes_per_s": 2201809206,
+     "total_bytes": 3058419870,
+     "p50_ms": 91.196,
+     "p99_ms": 158.548,
+     "max_ms": 158.548,
+     "serving": {
+      "watch": {
+       "samples": 9,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50056,
+         "pss_kib_peak": 42112,
+         "cpu_s": 0.27,
+         "rss_kib_mean": 50045,
+         "pss_kib_mean": 42101
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 9,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 9108,
+         "pss_kib_peak": 9104,
+         "cpu_s": 1.38,
+         "rss_kib_mean": 5754,
+         "pss_kib_mean": 5750
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 11955.0,
+     "bytes_per_s": 783483273,
+     "total_bytes": 589824000,
+     "p50_ms": 0.424,
+     "p99_ms": 1.318,
+     "max_ms": 3.01,
+     "serving": {
+      "watch": {
+       "samples": 5,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50096,
+         "pss_kib_peak": 42152,
+         "cpu_s": 0.7,
+         "rss_kib_mean": 50089,
+         "pss_kib_mean": 42145
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 6,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 3776,
+         "pss_kib_peak": 3772,
+         "cpu_s": 0.7,
+         "rss_kib_mean": 3519,
+         "pss_kib_mean": 3515
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2200.2,
+     "bytes_per_s": 1187543419,
+     "total_bytes": 323846356,
+     "p50_ms": 2.508,
+     "p99_ms": 7.492,
+     "max_ms": 8.756,
+     "serving": {
+      "watch": {
+       "samples": 5,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50100,
+         "pss_kib_peak": 42156,
+         "cpu_s": 0.13,
+         "rss_kib_mean": 50099,
+         "pss_kib_mean": 42155
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 5,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 16320,
+         "pss_kib_peak": 16316,
+         "cpu_s": 0.27,
+         "rss_kib_mean": 10107,
+         "pss_kib_mean": 9975
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3972090226,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 0,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 0,
+      "inflight": 0,
+      "hits": 0,
+      "coalesced": 0,
+      "upstream_fetches": 0,
+      "skips": 0
+     }
+    }
+   }
+  },
+  {
+   "deployment": "python",
+   "compose_files": [
+    "compose.yml"
+   ],
+   "cold_start_s": [
+    0.388,
+    0.398,
+    0.375
+   ],
+   "idle": {
+    "watch": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46628,
+       "pss_kib_peak": 39664,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46628,
+       "pss_kib_mean": 39633
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.419,
+    0.412,
+    0.396
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 32170,
+     "status": {
+      "200": 32170
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3219.8,
+     "bytes_per_s": 5426348,
+     "total_bytes": 54270790,
+     "p50_ms": 7.083,
+     "p99_ms": 38.03,
+     "max_ms": 51.472,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51064,
+         "pss_kib_peak": 44070,
+         "cpu_s": 10.0,
+         "rss_kib_mean": 50969,
+         "pss_kib_mean": 43975
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 32948,
+     "status": {
+      "200": 32948
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3297.3,
+     "bytes_per_s": 508664192,
+     "total_bytes": 5087731316,
+     "p50_ms": 7.008,
+     "p99_ms": 37.863,
+     "max_ms": 49.38,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51088,
+         "pss_kib_peak": 44094,
+         "cpu_s": 10.0,
+         "rss_kib_mean": 51074,
+         "pss_kib_mean": 44080
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 21964,
+     "status": {
+      "206": 21964
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 2197.4,
+     "bytes_per_s": 2302486551,
+     "total_bytes": 23030923264,
+     "p50_ms": 5.504,
+     "p99_ms": 27.218,
+     "max_ms": 44.478,
+     "serving": {
+      "watch": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51092,
+         "pss_kib_peak": 44098,
+         "cpu_s": 9.99,
+         "rss_kib_mean": 51092,
+         "pss_kib_mean": 44079
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51340,
+         "pss_kib_peak": 44346,
+         "cpu_s": 0.02,
+         "rss_kib_mean": 51257,
+         "pss_kib_mean": 44137
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 72.4,
+     "bytes_per_s": 2461250134,
+     "total_bytes": 3058419870,
+     "p50_ms": 73.84,
+     "p99_ms": 128.982,
+     "max_ms": 128.982,
+     "serving": {
+      "watch": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51784,
+         "pss_kib_peak": 44790,
+         "cpu_s": 1.24,
+         "rss_kib_mean": 51472,
+         "pss_kib_mean": 44478
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 7887.4,
+     "bytes_per_s": 516911651,
+     "total_bytes": 589824000,
+     "p50_ms": 0.733,
+     "p99_ms": 1.136,
+     "max_ms": 3.997,
+     "serving": {
+      "watch": {
+       "samples": 7,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51400,
+         "pss_kib_peak": 44406,
+         "cpu_s": 1.13,
+         "rss_kib_mean": 51400,
+         "pss_kib_mean": 44406
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2345.6,
+     "bytes_per_s": 1267020383,
+     "total_bytes": 324105608,
+     "p50_ms": 2.416,
+     "p99_ms": 6.087,
+     "max_ms": 6.457,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 55940,
+         "pss_kib_peak": 48946,
+         "cpu_s": 0.26,
+         "rss_kib_mean": 53520,
+         "pss_kib_mean": 46526
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3972349478,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 5237304,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 10,
+      "inflight": 0,
+      "hits": 52,
+      "coalesced": 47,
+      "upstream_fetches": 420,
+      "skips": 81
+     }
+    }
+   }
+  },
+  {
+   "deployment": "python",
+   "compose_files": [
+    "compose.yml"
+   ],
+   "cold_start_s": [
+    0.484,
+    0.47,
+    0.379
+   ],
+   "idle": {
+    "watch": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46572,
+       "pss_kib_peak": 39620,
+       "cpu_s": 0.01,
+       "rss_kib_mean": 46572,
+       "pss_kib_mean": 39589
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.382,
+    0.451,
+    0.475
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 30032,
+     "status": {
+      "200": 30032
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3005.8,
+     "bytes_per_s": 5065371,
+     "total_bytes": 50663984,
+     "p50_ms": 7.514,
+     "p99_ms": 38.777,
+     "max_ms": 61.234,
+     "serving": {
+      "watch": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51008,
+         "pss_kib_peak": 44012,
+         "cpu_s": 10.0,
+         "rss_kib_mean": 50946,
+         "pss_kib_mean": 43950
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 30427,
+     "status": {
+      "200": 30427
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3045.3,
+     "bytes_per_s": 469759620,
+     "total_bytes": 4698446059,
+     "p50_ms": 7.539,
+     "p99_ms": 38.467,
+     "max_ms": 62.051,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51044,
+         "pss_kib_peak": 44048,
+         "cpu_s": 9.99,
+         "rss_kib_mean": 51030,
+         "pss_kib_mean": 43998
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 26010,
+     "status": {
+      "206": 26010
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 2602.0,
+     "bytes_per_s": 2726762670,
+     "total_bytes": 27273461760,
+     "p50_ms": 4.887,
+     "p99_ms": 26.01,
+     "max_ms": 51.644,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51044,
+         "pss_kib_peak": 44048,
+         "cpu_s": 10.0,
+         "rss_kib_mean": 51044,
+         "pss_kib_mean": 44031
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51284,
+         "pss_kib_peak": 44288,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 51204,
+         "pss_kib_mean": 44208
+        },
+        {
+         "cmd": "runc init",
+         "rss_kib_peak": 11300,
+         "pss_kib_peak": 7103,
+         "rss_kib_mean": 11300,
+         "pss_kib_mean": 7103
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 60.4,
+     "bytes_per_s": 2052169906,
+     "total_bytes": 3058419870,
+     "p50_ms": 88.06,
+     "p99_ms": 151.598,
+     "max_ms": 151.598,
+     "serving": {
+      "watch": {
+       "samples": 8,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51356,
+         "pss_kib_peak": 44360,
+         "cpu_s": 1.48,
+         "rss_kib_mean": 51135,
+         "pss_kib_mean": 44139
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 6594.7,
+     "bytes_per_s": 432192579,
+     "total_bytes": 589824000,
+     "p50_ms": 0.808,
+     "p99_ms": 2.387,
+     "max_ms": 4.322,
+     "serving": {
+      "watch": {
+       "samples": 9,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 51100,
+         "pss_kib_peak": 44104,
+         "cpu_s": 1.37,
+         "rss_kib_mean": 51100,
+         "pss_kib_mean": 44104
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2186.3,
+     "bytes_per_s": 1176012260,
+     "total_bytes": 322742796,
+     "p50_ms": 2.676,
+     "p99_ms": 6.404,
+     "max_ms": 7.578,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 54028,
+         "pss_kib_peak": 47032,
+         "cpu_s": 0.27,
+         "rss_kib_mean": 52274,
+         "pss_kib_mean": 45278
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3970986666,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 3244504,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 6,
+      "inflight": 0,
+      "hits": 59,
+      "coalesced": 35,
+      "upstream_fetches": 402,
+      "skips": 104
+     }
+    }
+   }
+  },
+  {
+   "deployment": "gateway",
+   "compose_files": [
+    "compose.yml",
+    "compose.gateway.yml"
+   ],
+   "cold_start_s": [
+    5.825,
+    5.835,
+    5.93
+   ],
+   "idle": {
+    "watch": {
+     "samples": 40,
+     "processes": [
+      {
+       "cmd": "python -m cinema.server",
+       "rss_kib_peak": 46660,
+       "pss_kib_peak": 39705,
+       "cpu_s": 0.02,
+       "rss_kib_mean": 46660,
+       "pss_kib_mean": 38751
+      }
+     ]
+    },
+    "gateway": {
+     "samples": 39,
+     "processes": [
+      {
+       "cmd": "/gateway",
+       "rss_kib_peak": 2280,
+       "pss_kib_peak": 2276,
+       "cpu_s": 0.0,
+       "rss_kib_mean": 2280,
+       "pss_kib_mean": 2276
+      }
+     ]
+    }
+   },
+   "restart_entry_s": [
+    0.278,
+    0.254,
+    0.246
+   ],
+   "load": {
+    "asset": "/assets/appearance.js",
+    "static_asset": {
+     "requests": 59325,
+     "status": {
+      "200": 59325
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 5934.4,
+     "bytes_per_s": 10005882,
+     "total_bytes": 100081275,
+     "p50_ms": 3.847,
+     "p99_ms": 33.623,
+     "max_ms": 42.425,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49628,
+         "pss_kib_peak": 41687,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49627,
+         "pss_kib_mean": 41686
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 5576,
+         "pss_kib_peak": 5572,
+         "cpu_s": 10.01,
+         "rss_kib_mean": 5412,
+         "pss_kib_mean": 5408
+        }
+       ]
+      }
+     }
+    },
+    "page": {
+     "requests": 34664,
+     "status": {
+      "200": 34664
+     },
+     "errors": {
+      "aborted due to deadline": 32
+     },
+     "requests_per_s": 3467.5,
+     "bytes_per_s": 534950515,
+     "total_bytes": 5352710888,
+     "p50_ms": 5.575,
+     "p99_ms": 49.456,
+     "max_ms": 74.293,
+     "serving": {
+      "watch": {
+       "samples": 42,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49628,
+         "pss_kib_peak": 41687,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49628,
+         "pss_kib_mean": 41687
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 8112,
+         "pss_kib_peak": 8108,
+         "cpu_s": 10.01,
+         "rss_kib_mean": 6439,
+         "pss_kib_mean": 6435
+        }
+       ]
+      }
+     }
+    },
+    "media_range_1mib": {
+     "requests": 19236,
+     "status": {
+      "206": 19236
+     },
+     "errors": {
+      "aborted due to deadline": 16
+     },
+     "requests_per_s": 1924.9,
+     "bytes_per_s": 2016705011,
+     "total_bytes": 20170407936,
+     "p50_ms": 5.204,
+     "p99_ms": 46.706,
+     "max_ms": 53.082,
+     "serving": {
+      "watch": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 49632,
+         "pss_kib_peak": 41691,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49631,
+         "pss_kib_mean": 41690
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 43,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 8032,
+         "pss_kib_peak": 8028,
+         "cpu_s": 10.04,
+         "rss_kib_mean": 6518,
+         "pss_kib_mean": 6514
+        }
+       ]
+      }
+     }
+    },
+    "relay_sources": {
+     "hls_segments": 30,
+     "serving": {
+      "watch": {
+       "samples": 2,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50012,
+         "pss_kib_peak": 42071,
+         "cpu_s": 0.01,
+         "rss_kib_mean": 49884,
+         "pss_kib_mean": 41943
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 3,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 4920,
+         "pss_kib_peak": 4916,
+         "cpu_s": 0.02,
+         "rss_kib_mean": 4840,
+         "pss_kib_mean": 4836
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_whole": {
+     "requests": 90,
+     "status": {
+      "200": 90
+     },
+     "errors": {},
+     "requests_per_s": 58.3,
+     "bytes_per_s": 1982510562,
+     "total_bytes": 3058419870,
+     "p50_ms": 100.226,
+     "p99_ms": 161.079,
+     "max_ms": 161.079,
+     "serving": {
+      "watch": {
+       "samples": 9,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50064,
+         "pss_kib_peak": 42123,
+         "cpu_s": 0.34,
+         "rss_kib_mean": 50058,
+         "pss_kib_mean": 42117
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 10,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 11020,
+         "pss_kib_peak": 11016,
+         "cpu_s": 1.53,
+         "rss_kib_mean": 7903,
+         "pss_kib_mean": 7899
+        }
+       ]
+      }
+     }
+    },
+    "relay_mp4_range_64kib": {
+     "requests": 9000,
+     "status": {
+      "206": 9000
+     },
+     "errors": {},
+     "requests_per_s": 10950.7,
+     "bytes_per_s": 717668075,
+     "total_bytes": 589824000,
+     "p50_ms": 0.456,
+     "p99_ms": 1.483,
+     "max_ms": 3.222,
+     "serving": {
+      "watch": {
+       "samples": 6,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50112,
+         "pss_kib_peak": 42171,
+         "cpu_s": 0.77,
+         "rss_kib_mean": 50102,
+         "pss_kib_mean": 42161
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 7,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 5828,
+         "pss_kib_peak": 5824,
+         "cpu_s": 0.74,
+         "rss_kib_mean": 4542,
+         "pss_kib_mean": 4538
+        }
+       ]
+      }
+     }
+    },
+    "relay_hls_segments": {
+     "requests": 600,
+     "status": {
+      "200": 600
+     },
+     "errors": {},
+     "requests_per_s": 2798.9,
+     "bytes_per_s": 1506104771,
+     "total_bytes": 322863868,
+     "p50_ms": 1.986,
+     "p99_ms": 5.0,
+     "max_ms": 7.622,
+     "serving": {
+      "watch": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "python /bench/gateway_bench.py watch",
+         "rss_kib_peak": 50112,
+         "pss_kib_peak": 42171,
+         "cpu_s": 0.1,
+         "rss_kib_mean": 50112,
+         "pss_kib_mean": 42171
+        }
+       ]
+      },
+      "gateway": {
+       "samples": 4,
+       "processes": [
+        {
+         "cmd": "/gateway",
+         "rss_kib_peak": 12716,
+         "pss_kib_peak": 12712,
+         "cpu_s": 0.21,
+         "rss_kib_mean": 8581,
+         "pss_kib_mean": 8577
+        }
+       ]
+      }
+     }
+    },
+    "network_stats_after": {
+     "sources": 2,
+     "streams": 0,
+     "resolve_busy": false,
+     "video_disk_cache_bytes": 0,
+     "bytes_relayed_24h": 3971107738,
+     "daily_limit": 5368709120,
+     "max_sources": 16,
+     "max_streams": 6,
+     "shared_cache": {
+      "bytes": 0,
+      "reserved_bytes": 0,
+      "limit_bytes": 16777216,
+      "fragment_limit_bytes": 2097152,
+      "ttl_seconds": 45,
+      "entries": 0,
+      "inflight": 0,
+      "hits": 0,
+      "coalesced": 0,
+      "upstream_fetches": 0,
+      "skips": 0
+     }
+    }
+   }
+  }
+ ],
+ "fixtures": [
+  "/srv/big.mp4 33982443",
+  "/data/media/bench-film.mp4 24388787",
+  "30",
+  "16144889\t/srv/hls",
+  ""
+ ],
+ "images": {
+  "tc92bench-app:local": {
+   "layers_total_bytes": 634265600,
+   "inspect_size_bytes": 227761225,
+   "saved_gzip_bytes": 225529302
+  },
+  "ghcr.io/liu-qingyuan/together-cinema-gateway:sha-b222c23": {
+   "layers_total_bytes": 3158016,
+   "inspect_size_bytes": 1748320,
+   "saved_gzip_bytes": 1752491
+  }
+ }
+}
