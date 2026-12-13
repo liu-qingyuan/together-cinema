@@ -1227,6 +1227,8 @@ def create_app(data_dir=None, password=None, secure=None):
     app.router.add_get('/api/network/{source_id}/source', network_describe)
     app.router.add_post('/api/network/{source_id}/complete', network_complete)
     app.router.add_get('/api/network/{source_id}/play', network.play)
+    app.router.add_post('/internal/relay/{source_id}/open', network.gateway_open)
+    app.router.add_post('/internal/relay/{source_id}/lease', network.gateway_lease)
     app.router.add_get('/assets/{name}', player_asset)
     app.router.add_post('/api/login', login)
     app.router.add_post('/api/logout', logout)

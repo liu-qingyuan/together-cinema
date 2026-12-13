@@ -48,6 +48,8 @@ pub enum Route {
     },
     /// `/media/{name}`: a film of the shared library, for members only.
     Media(String),
+    /// `/api/network/{source}/play`: the network relay, for members only; the segment as sent.
+    Relay(String),
     Proxy,
 }
 
@@ -59,6 +61,13 @@ pub fn classify(method: &Method, path: &str) -> Route {
         "/" => return file("index.html", NO_STORE, false),
         "/admin" => return file("admin.html", NO_STORE, false),
         _ => {}
+    }
+    if let Some(source) = path
+        .strip_prefix("/api/network/")
+        .and_then(|rest| rest.strip_suffix("/play"))
+        .filter(|source| !source.is_empty() && !source.contains('/'))
+    {
+        return Route::Relay(source.to_owned());
     }
     let Some((prefix, name)) = path.strip_prefix('/').and_then(|rest| rest.split_once('/')) else {
         return Route::Proxy;
@@ -157,6 +166,24 @@ mod tests {
     }
 
     #[test]
+    fn the_relay_is_answered_here() {
+        assert_eq!(get("/api/network/abc123/play"), Route::Relay("abc123".into()));
+        assert_eq!(
+            classify(&Method::HEAD, "/api/network/a%20b/play"),
+            Route::Relay("a%20b".into())
+        );
+        for path in [
+            "/api/network//play",
+            "/api/network/a/b/play",
+            "/api/network/abc/source",
+            "/api/network/stats",
+        ] {
+            assert_eq!(get(path), Route::Proxy, "{path}");
+        }
+        assert_eq!(classify(&Method::POST, "/api/network/abc/play"), Route::Proxy);
+    }
+
+    #[test]
     fn everything_else_goes_to_python() {
         for path in [
             "/admin/",
@@ -174,7 +201,6 @@ mod tests {
             "/api/library",
             "/ws",
             "/healthz",
-            "/api/network/abc/play",
             "/covers/x/320.webp",
             "/index.html",
             "",

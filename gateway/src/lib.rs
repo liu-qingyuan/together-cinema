@@ -1,7 +1,9 @@
 //! Together Cinema's entry service: in front of the Python `watch` app, it serves the static pages
-//! and assets and the films of `/media` itself, and passes every other request through (Spec #81).
+//! and assets, the films of `/media` and the network relay itself, and passes every other request
+//! through (Spec #81).
 pub mod files;
 pub mod proxy;
+pub mod relay;
 pub mod routes;
 pub mod session;
 
@@ -28,7 +30,7 @@ pub type BoxError = Box<dyn std::error::Error + Send + Sync>;
 pub type Body = BoxBody<Bytes, BoxError>;
 
 const NOSNIFF: HeaderName = HeaderName::from_static("x-content-type-options");
-const CINEMA_ERROR: HeaderName = HeaderName::from_static("x-cinema-error");
+pub(crate) const CINEMA_ERROR: HeaderName = HeaderName::from_static("x-cinema-error");
 /// Containers a published film may have (`cinema/library.py` `EXTENSIONS`).
 const FILM_EXTENSIONS: &[&str] = &["mp4", "m4v", "webm"];
 
@@ -47,11 +49,16 @@ pub struct Config {
     pub web_dir: PathBuf,
     pub media_dir: PathBuf,
     pub session_key: session::Key,
+    /// watch's key for the relay's internal endpoints (`relay::ledger::key`).
+    pub relay_key: String,
+    /// Tests only: the plain-HTTP origin every relay request goes to (`relay::upstream`).
+    pub relay_test_origin: Option<String>,
 }
 
 impl Config {
     /// `WATCH_PASSWORD` (required, as for watch), `GATEWAY_LISTEN` (`0.0.0.0:8080`),
-    /// `GATEWAY_UPSTREAM` (`watch:8080`), `WEB_DIR` (`/app/web`), `DATA_DIR` (`/data`).
+    /// `GATEWAY_UPSTREAM` (`watch:8080`), `WEB_DIR` (`/app/web`), `DATA_DIR` (`/data`);
+    /// `GATEWAY_RELAY_TEST_ORIGIN` only in tests.
     pub fn from_env() -> Result<Config, String> {
         let var = |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_owned());
         let password = std::env::var("WATCH_PASSWORD").map_err(|_| "WATCH_PASSWORD is required".to_owned())?;
@@ -67,6 +74,8 @@ impl Config {
             web_dir: var("WEB_DIR", "/app/web").into(),
             media_dir: Path::new(&var("DATA_DIR", "/data")).join("media"),
             session_key: session::key(&password),
+            relay_key: relay::ledger::key(&password),
+            relay_test_origin: std::env::var("GATEWAY_RELAY_TEST_ORIGIN").ok(),
         })
     }
 }
@@ -74,12 +83,30 @@ impl Config {
 pub struct Gateway {
     config: Config,
     proxy: proxy::Proxy,
+    relay: relay::Relay,
 }
 
 impl Gateway {
     pub fn new(config: Config) -> Arc<Gateway> {
         let proxy = proxy::Proxy::new(config.upstream.clone());
-        Arc::new(Gateway { config, proxy })
+        let relay = relay::Relay::new(
+            config.upstream.clone(),
+            config.relay_key.clone(),
+            config.relay_test_origin.clone(),
+        );
+        Arc::new(Gateway { config, proxy, relay })
+    }
+
+    pub fn relay(&self) -> &relay::Relay {
+        &self.relay
+    }
+
+    fn member(&self, request: &Request<Incoming>) -> bool {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs_f64();
+        session::valid(request.headers(), &self.config.session_key, now)
     }
 
     pub async fn handle(&self, request: Request<Incoming>) -> Response<Body> {
@@ -97,11 +124,7 @@ impl Gateway {
                 files::serve(request.method(), request.headers(), file, &path, &extra).await
             }
             Route::Media(name) => {
-                let now = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs_f64();
-                if !session::valid(request.headers(), &self.config.session_key, now) {
+                if !self.member(&request) {
                     return refusal(StatusCode::UNAUTHORIZED, "请先登录", "login_required");
                 }
                 let Some(path) = film(&self.config.media_dir, &name).await else {
@@ -112,6 +135,12 @@ impl Gateway {
                 };
                 let extra = vec![(CACHE_CONTROL, "private, no-store"), (NOSNIFF, "nosniff")];
                 files::serve(request.method(), request.headers(), file, &path, &extra).await
+            }
+            Route::Relay(source) => {
+                if !self.member(&request) {
+                    return refusal(StatusCode::UNAUTHORIZED, "请先登录", "login_required");
+                }
+                self.relay.play(request, &source).await
             }
             Route::Proxy => self.proxy.forward(request).await,
         }

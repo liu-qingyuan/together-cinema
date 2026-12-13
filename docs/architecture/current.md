@@ -26,7 +26,7 @@ flowchart TB
     browser -->|应用个人设置| preferences
   end
   subgraph host["自托管部署"]
-    gateway["gateway · Rust 入口服务（默认）<br/>页面、静态资源与 /media，其余转发给 watch"]
+    gateway["gateway · Rust 入口服务（默认）<br/>页面、静态资源、/media 与网络中转，其余转发给 watch"]
     watch["watch · Python / aiohttp<br/>房间控制、HTTP 媒体与片源生命周期"]
     converter["converter · Python / FFmpeg<br/>独立进程处理待转换上传"]
     data[("持久数据 · media 数据卷<br/>片库、字幕、转换队列与记录")]
@@ -36,18 +36,20 @@ flowchart TB
     watch -->|内部 HTTP：请求动态候选| extractor
     gateway -->|只读：/media 影片| data
     gateway -->|HTTP / WebSocket：其余请求原样转发| watch
+    gateway -->|内部 HTTP：中转准入与额度租用| watch
   end
   origin["外部媒体原站"]
   browser -->|HTTP / WebSocket：所有请求| gateway
   browser -.->|WebSocket /ws：提交房主操作| watch
   watch -.->|WebSocket /ws：广播房间快照| browser
-  browser -.->|HTTP：请求中转媒体| watch
+  browser -->|HTTP：请求中转媒体| gateway
   browser -->|HTTPS：直连请求媒体| origin
-  watch -->|HTTPS：解析地址；中转取流| origin
+  watch -->|HTTPS：解析地址| origin
+  gateway -->|HTTPS：中转取流| origin
   extractor -->|HTTPS：探测动态网页| origin
 ```
 
-虚线经入口服务原样转发；`./install.sh --no-gateway` 去掉入口服务后由 watch 直接回答浏览器（见[部署指南](../deployment.md)）。图中省略了可选 HTTPS 网关（Caddy）与语音的 WebRTC / TURN 链路；它们不是影片中转或转换进程。实际启动单元和共享卷以 [Compose](../../compose.yml) 为准。
+虚线经入口服务原样转发；`./install.sh --no-gateway` 去掉入口服务后由 watch 直接回答浏览器，中转也由 watch 取流（见[部署指南](../deployment.md)）。图中省略了可选 HTTPS 网关（Caddy）与语音的 WebRTC / TURN 链路；它们不是影片中转或转换进程。实际启动单元和共享卷以 [Compose](../../compose.yml) 为准。
 
 ### 四条路径，不要混为一谈
 
@@ -63,7 +65,7 @@ flowchart TB
 两种模式仍由服务器处理选片与房间同步，**都不改变房主控制规则**。
 
 - **直连**：每位观众的浏览器向原站请求媒体，不由放映室服务器转发整段视频。所有成员都必须能访问原站，并满足浏览器的跨域与编码要求。直连不等于所有请求都绕过应用：解析与片源登记仍在服务端；HLS 的入口播放列表经应用改写，媒体链接指向原站。
-- **服务器中转**：浏览器向放映室的 `/api/network/{id}/play` 请求媒体，`watch` 向原站取流后分别发送给观众。它适合服务器能取流、但某成员不能直连原站的情况；不能保证解决所有跨域、编码或原站限制。
+- **服务器中转**：浏览器向放映室的 `/api/network/{id}/play` 请求媒体，入口服务向原站取流后分别发送给观众（关掉入口服务时由 `watch` 取流）；片源和 24 小时额度只在 `watch`，入口服务每次中转先请 `watch` 准入、再向它租用额度，额度不会两边各算一份。它适合服务器能取流、但某成员不能直连原站的情况；不能保证解决所有跨域、编码或原站限制。
 - 合适的 HLS 分片可在服务器内存中限额共享缓存，**减少重复原站请求，不减少每位观众的服务器出口流量**。中转受并发、缓存和流量额度约束，不会把网络影片永久入库。
 - 动态网页探测需启用可选 `network` profile；静态公开媒体并不总需要它。不绕过登录、付费、验证码或 DRM，也不保证任意网址都可播放。
 

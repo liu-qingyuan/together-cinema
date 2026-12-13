@@ -26,7 +26,7 @@ flowchart TB
     browser -->|Apply personal settings| preferences
   end
   subgraph host["Self-hosted deployment"]
-    gateway["gateway · Rust entry service (default)<br/>Pages, assets and /media; passes the rest to watch"]
+    gateway["gateway · Rust entry service (default)<br/>Pages, assets, /media and the relay; passes the rest to watch"]
     watch["watch · Python / aiohttp<br/>Room control, HTTP media and source lifecycle"]
     converter["converter · Python / FFmpeg<br/>Separate process for queued uploads"]
     data[("Persistent data · media volume<br/>Library, subtitles, conversion queue and records")]
@@ -36,18 +36,20 @@ flowchart TB
     watch -->|Internal HTTP: request dynamic candidates| extractor
     gateway -->|Read-only: films for /media| data
     gateway -->|HTTP / WebSocket: everything else, unchanged| watch
+    gateway -->|Internal HTTP: relay admission and quota leases| watch
   end
   origin["External media origin"]
   browser -->|HTTP / WebSocket: every request| gateway
   browser -.->|WebSocket /ws: submit host operations| watch
   watch -.->|WebSocket /ws: broadcast room snapshots| browser
-  browser -.->|HTTP: request relayed media| watch
+  browser -->|HTTP: request relayed media| gateway
   browser -->|HTTPS: request direct media| origin
-  watch -->|HTTPS: resolve sources; fetch relayed media| origin
+  watch -->|HTTPS: resolve sources| origin
+  gateway -->|HTTPS: fetch relayed media| origin
   extractor -->|HTTPS: discover dynamic media| origin
 ```
 
-Dotted lines pass through the entry service, which forwards them unchanged; `./install.sh --no-gateway` removes it and watch answers the browser directly ([deployment guide](../deployment.md)). The optional HTTPS gateway (Caddy) and WebRTC / TURN voice paths are omitted. Neither is a video relay or conversion worker. [Compose](../../compose.yml) defines the actual services and shared volumes.
+Dotted lines pass through the entry service, which forwards them unchanged; `./install.sh --no-gateway` removes it and watch answers the browser directly, relay included ([deployment guide](../deployment.md)). The optional HTTPS gateway (Caddy) and WebRTC / TURN voice paths are omitted. Neither is a video relay or conversion worker. [Compose](../../compose.yml) defines the actual services and shared volumes.
 
 ### Four separate paths
 
@@ -63,7 +65,7 @@ Dotted lines pass through the entry service, which forwards them unchanged; `./i
 The server still manages source selection and room sync in both modes. **The host's control rules do not change.**
 
 - **Direct:** every viewer's browser requests media from the origin rather than having the cinema server forward the video. All viewers need origin access and compatible CORS/codec support. Not every request bypasses the app: resolution and source registration remain server-side; the entry HLS playlist is rewritten by the app, with media links pointing to the origin.
-- **Server relay:** browsers request `/api/network/{id}/play` from the cinema server. `watch` fetches from the origin and sends media separately to each viewer. This can help when the server can reach the origin but a viewer cannot; it is not a universal fix for CORS, codec or origin restrictions.
+- **Server relay:** browsers request `/api/network/{id}/play` from the cinema server. The entry service fetches from the origin and sends media separately to each viewer (`watch` does when the entry service is off). Sources and the 24-hour quota live only in `watch`: the entry service has each relay request admitted by `watch` and leases quota from it, so the quota is never counted twice. This can help when the server can reach the origin but a viewer cannot; it is not a universal fix for CORS, codec or origin restrictions.
 - Eligible HLS fragments share a bounded in-memory cache. This **reduces duplicate origin requests, not server egress per viewer**. Relay concurrency, cache and traffic quotas still apply. Network films are not permanently imported into the library.
 - Dynamic-page discovery requires the optional `network` profile; static public media does not always need it. No login, paywall, CAPTCHA or DRM bypass is provided, and not every URL is playable.
 

@@ -132,6 +132,8 @@ async fn site() -> Site {
         web_dir: web,
         media_dir: data.join("media"),
         session_key: session::key(PASSWORD),
+        relay_key: together_cinema_gateway::relay::ledger::key(PASSWORD),
+        relay_test_origin: None,
     };
     tokio::spawn(serve(listener, Gateway::new(config)));
     Site {
@@ -437,6 +439,8 @@ async fn an_unreachable_python_app_is_a_bad_gateway() {
         web_dir: std::env::temp_dir().join("gateway-no-web"),
         media_dir: std::env::temp_dir().join("gateway-no-media"),
         session_key: session::key(PASSWORD),
+        relay_key: together_cinema_gateway::relay::ledger::key(PASSWORD),
+        relay_test_origin: None,
     };
     tokio::spawn(serve(listener, Gateway::new(config)));
     let reply = send(&base, "GET /healthz HTTP/1.1", b"").await;
