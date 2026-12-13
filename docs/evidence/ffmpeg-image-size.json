@@ -1,0 +1,82 @@
+{
+  "measured_at": "2026-12-13",
+  "issue": 87,
+  "question": "Does replacing Debian's apt ffmpeg in the main image with a pinned, sha256-verified slim ffmpeg/ffprobe save more than 300 MB?",
+  "decision": "keep apt ffmpeg (no switch)",
+  "reason": "No candidate clearly saves more than 300 MB on production (amd64): the best one, the johnvansickle static 7.0.2 build, saves an estimated ~297 MB. It is also an unmaintained build from August 2024 that gets no security fixes, while it would parse untrusted uploads. Debian trixie ships 7.1.x with security updates.",
+  "apt_ffmpeg": {
+    "install": "apt-get install --no-install-recommends ffmpeg on python:3.13-slim (Debian trixie)",
+    "arm64_measured": {
+      "method": "docker history of a local app image built from this Dockerfile (cinema-issue15-clean-app:local, base python:3.13-slim 2026-11-24, ffmpeg 7:7.1.5-0+deb13u1), plus dpkg-query inside that image compared with the base image",
+      "image_size_bytes": 881000000,
+      "ffmpeg_layer_bytes": 420000000,
+      "added_packages": 202,
+      "added_installed_size_kib": 419485
+    },
+    "amd64_estimated": {
+      "method": "sum of Installed-Size over the --no-install-recommends Depends closure of ffmpeg in the trixie, trixie-updates and trixie-security Packages indexes, minus python:3.13-slim's 87 packages. The same script gives 203 packages / 419742 KiB on arm64, matching the measured 202 / 419485, so the method is calibrated. KiB are converted to layer bytes with the measured arm64 ratio (420 MB layer / 429.6 MB Installed-Size).",
+      "ffmpeg_version": "7:7.1.6-0+deb13u1",
+      "added_packages": 206,
+      "added_installed_size_kib": 455807,
+      "ffmpeg_layer_bytes_estimate": 456000000
+    },
+    "largest_packages_kib": {
+      "arm64": {"libllvm19": 120416, "mesa-libgallium": 34238, "libflite1": 27271, "libz3-4": 26286, "libcodec2-1.2": 16522, "libavcodec61": 14227},
+      "amd64": {"libllvm19": 126696, "mesa-libgallium": 41615, "libflite1": 27558, "libz3-4": 27142, "libx265-215": 16788, "libavcodec61": 16664}
+    },
+    "note": "Mesa/LLVM/Z3 come in through hard Depends (libavdevice/libavfilter graphics stack). Dropping them from apt would mean forcing dpkg dependencies, which is not a supported option."
+  },
+  "candidates": [
+    {
+      "name": "johnvansickle static ffmpeg-7.0.2 (amd64)",
+      "archive": "ffmpeg-release-amd64-static.tar.xz (versioned copy: old-releases/ffmpeg-7.0.2-amd64-static.tar.xz)",
+      "archive_bytes": 41888096,
+      "archive_sha256": "abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67",
+      "ffmpeg_bytes": 79826272,
+      "ffprobe_bytes": 79665792,
+      "replacement_bytes": 159492064,
+      "estimated_saving_bytes": 296500000,
+      "meets_300mb": false,
+      "notes": "Built August 2024, no newer release, no security updates."
+    },
+    {
+      "name": "johnvansickle static ffmpeg-7.0.2 (arm64, for comparison)",
+      "archive_bytes": 19337412,
+      "archive_sha256": "f4149bb2b0784e30e99bdda85471c9b5930d3402014e934a5098b41d0f7201b1",
+      "ffmpeg_bytes": 51134160,
+      "ffprobe_bytes": 50994160,
+      "replacement_bytes": 102128320,
+      "estimated_saving_bytes": 317900000,
+      "meets_300mb": "yes on arm64 only; production is amd64"
+    },
+    {
+      "name": "BtbN ffmpeg-n8.1-latest-linux64-gpl-8.1 (static)",
+      "archive_bytes": 62458316,
+      "ffmpeg_bytes": 175646256,
+      "ffprobe_bytes": 175408624,
+      "replacement_bytes": 351054880,
+      "estimated_saving_bytes": 105000000,
+      "meets_300mb": false,
+      "notes": "Rolling 'latest' release tag; dated autobuilds are kept only for a limited time, so pinning is fragile."
+    },
+    {
+      "name": "BtbN ffmpeg-n8.1-latest-linux64-lgpl-shared-8.1 (ffmpeg + ffprobe + lib/)",
+      "archive_bytes": 48781656,
+      "lib_bytes": 180948862,
+      "replacement_bytes_approx": 181700000,
+      "estimated_saving_bytes": 274000000,
+      "meets_300mb": false
+    },
+    {
+      "name": "BtbN ffmpeg-n8.1-latest-linux64-gpl-shared-8.1 (ffmpeg + ffprobe + lib/)",
+      "archive_bytes": 53444128,
+      "lib_bytes": 214011006,
+      "replacement_bytes_approx": 214700000,
+      "estimated_saving_bytes": 241000000,
+      "meets_300mb": false
+    }
+  ],
+  "not_measured": "A custom multi-stage build compiled from source with only the needed demuxers, muxers and codecs could be much smaller. It was not tried: production builds on a 1 GB server, and any codec left out would break probing and decoding of uploads the tests cannot cover. That would need its own ticket.",
+  "candidate_sizes_method": "Downloaded and extracted the archives on 2026-12-13 (Linux sandbox) and took byte sizes with ls / du -sb. Nothing was installed into an image, because Docker Hub was unreachable from the Mac for the amd64 base.",
+  "chmod_layer": "The separate `RUN chmod -R a+rX` layer (~8 MB) stays. `COPY --chmod` needs BuildKit, and deploy/release_live.py builds with the classic builder (DOCKER_BUILDKIT=0) on hosts without Buildx, which is the production case."
+}
