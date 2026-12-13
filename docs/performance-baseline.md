@@ -50,3 +50,35 @@ python -m tests.test_http_contract --base-url https://<测试部署> --basic-aut
 - 隐藏弹幕层后主线程时间从约 2.6 秒降到 0.41 秒，弹幕占约 84%。样式重算次数几乎不变（约 790 次／秒，弹幕引擎每帧改写每条弹幕的 `transform`），但每次重算变轻。
 - 只关闭成员弹幕的流动彩虹（`danmaku-rainbow`，无限循环的 `background-position` 动画，只能在主线程逐帧重绘）后约 2.5 秒降到 1.73 秒（约 −30%）；改为 `steps()` 降低帧率没有收益。这是 #52 的设计，`scripts/external_danmaku_smoke.py` 断言它在运行，改动需另行决定。
 - 播放中滚动到画面以外（看聊天）时，改动前高光仍在转：每 10 秒样式重算耗时约 1.08 秒，改动后约 0.79 秒，主线程约 2.48 秒降到 2.1～2.3 秒。
+
+## Lightpanda 评估（#91）
+
+结论：**不替换 Chromium**。Spec 要求每个网址的成功率都不低于 Chromium 才替换；Lightpanda 在 bhtv001 和 hls.js 演示页上都是 0/2，Chromium 是 2/2。按规定也不同时保留两个浏览器。数据见 [`lightpanda-eval.json`](evidence/lightpanda-eval.json)。
+
+```bash
+docker run --rm --init --read-only --tmpfs /tmp:size=96m,uid=10001,gid=10001,mode=0700 \
+  --cap-drop ALL --security-opt no-new-privileges:true --security-opt seccomp=./browser-seccomp.json \
+  --memory 512m --memory-swap 512m --cpus 0.5 --pids-limit 192 --entrypoint python \
+  -v $PWD:/src:ro -w /src -v <输出目录>:/out -v <lightpanda 二进制>:/opt/lightpanda:ro <extractor 镜像> \
+  -m scripts.lightpanda_eval --lightpanda /opt/lightpanda --output /out/result.json <网址>...
+```
+
+脚本原样使用 `cinema/browser_resolver.py` 的 `BrowserResolver`（同样的 Fetch 拦截、预算和 28 秒等待），Lightpanda 只替换 `launch()`，改为 `lightpanda serve` 加 iframe/media/worker/stylesheet 子资源（默认不加载 iframe）。2026-12-13 在 Mac 的 Docker Desktop（linux/arm64）中用 #86 之后的 extractor 镜像和生产限制运行，Lightpanda 1.0.8（arm64 deb，sha256 已核对），每个网址每种浏览器 2 次。内存是浏览器进程树的峰值 PSS（Chromium 多进程共享内存页，RSS 相加会多算一倍左右）。
+
+| 网址 | Chromium 成功 | 找到片源用时 | 峰值 PSS | Lightpanda 成功 | 找到片源用时 | 峰值 PSS |
+|---|---|---|---|---|---|---|
+| bhtv001 `vodplay/363-1-1` | 2/2 | 5.3 / 6.2 s | 237 MiB | 0/2 | — | 44 MiB |
+| B 站 `BV1GJ411x7h7` | 0/2 | — | 197 MiB | 0/2 | — | 23 MiB |
+| YouTube `dQw4w9WgXcQ` | 0/2 | — | 217 MiB | 0/2 | — | 21 MiB |
+| hls.js 演示页 | 2/2 | 11.0 / 6.4 s | 246 MiB | 0/2 | — | 37 MiB |
+| w3schools HTML5 video | 1/2 | 4.9 s | 252 MiB | 2/2 | 4.5 / 4.7 s | 47 MiB |
+| Vimeo 播放器 `76979871` | 0/2 | — | 215 MiB | 0/2 | — | 52 MiB |
+
+- bhtv001：Lightpanda 会执行 `player.js` 和 `iframe.js`，但不加载 `MacPlayer.Show()` 用 innerHTML 插入的播放器 iframe，所以 xx.kanrenao.cn 的 crypto-js 播放页根本没有打开。同一镜像中的本地复现：Lightpanda 1.0.8 只加载 HTML 中原有的 `<iframe>`，用 innerHTML 或 `createElement` 插入的都不加载。
+- hls.js 演示页：Lightpanda 加载了 hls.js，但从不请求 m3u8（没有 MediaSource 和媒体管线）。只有 `<video>`/`<source>` 里写明的地址会变成请求，所以只有 w3schools 这种静态页面能成功。
+- B 站：两种浏览器都在文档请求后停住。B 站对 `Accept-Encoding: identity` 仍回 gzip，解析器把正文和 `Content-Encoding` 原样转交给浏览器；可能是这个原因，未验证，和浏览器无关。YouTube 在 Chromium 下触发单个响应 2 MiB 上限，Vimeo 和 w3schools 第 1 次触发 POST 16 KiB 上限，都是现有解析器预算的行为（YouTube 平时走 yt-dlp）。
+- CDP：Fetch 拦截（`enable`/`requestPaused`/`fulfillRequest`/`failRequest`）可用，所有请求都经过解析器。没有 `Browser.close`，解析器要等 5 秒再强制结束，所以 Lightpanda 失败一次总耗时 33 s。接受 `Target.setAutoAttach`，但从不附加 iframe 或 worker 目标。
+- 空间：arm64 上 Chromium 一层 501 MB；Lightpanda 是一个只依赖 libc/libm 的 75 MB 二进制（amd64 为 78 MB），预计能省约 426 MB。峰值内存每次解析能少约 180–200 MiB。
+- 许可证：官方仓库 `LICENSE` 是 AGPL-3.0（本仓库是 MIT）。如果随镜像分发，需要在 `THIRD_PARTY_NOTICES` 中附上声明并提供源码；修改后再分发还要满足网络使用条款。Lightpanda 默认发送遥测，评估时设置了 `LIGHTPANDA_DISABLE_TELEMETRY=true`。
+
+以后 Lightpanda 支持脚本插入的 iframe 和 MediaSource 时，可以用同一脚本复测。
