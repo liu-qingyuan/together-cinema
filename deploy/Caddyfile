@@ -2,7 +2,10 @@
     basic_auth {
         cinema {$BASIC_AUTH_HASH}
     }
-    reverse_proxy watch:8080 {
+    # Text responses (HTML, JS, CSS, JSON, SVG) only; films, images and ranged media stay as they are.
+    encode zstd gzip
+    # WATCH_UPSTREAM lets scripts/perf_baseline.py put this same file in front of a local app.
+    reverse_proxy {$WATCH_UPSTREAM:watch:8080} {
         flush_interval -1
         header_up X-Real-IP {remote_host}
     }

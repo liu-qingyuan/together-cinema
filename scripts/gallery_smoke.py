@@ -69,8 +69,13 @@ async def main():
             assert not any(urlsplit(request.url).path.startswith('/media/') for request in requests)
             assert (await page.request.get('/api/library')).status == 401
             assert (await page.request.get('/media/private.mp4')).status == 401
+            # The gallery never downloads the player, and only the shown language's copy (#84).
+            paths = [urlsplit(request.url).path for request in requests]
+            assert not any('artplayer' in path for path in paths), paths
+            assert [path for path in paths if path.startswith('/assets/locale-')] == ['/assets/locale-zh-CN.js'], paths
             print(json.dumps({'anonymous_gallery': 'passed', 'private_library_HTTP': 401,
-                              'auto_login': False, 'room_websockets': 0, 'media_downloads': 0}))
+                              'auto_login': False, 'room_websockets': 0, 'media_downloads': 0,
+                              'player_downloads': 0, 'language_packs': ['zh-CN']}))
 
             room = 'G3' + uuid.uuid4().hex[:6].upper()
             await page.goto('/?room=' + room)
@@ -80,6 +85,7 @@ async def main():
             assert len(sockets) == 1 and 'room=' + room in sockets[0], sockets
             login_requests = [request for request in requests if urlsplit(request.url).path == '/api/login']
             assert len(login_requests) == 1 and login_requests[0].post_data_json == {'room': room}
+            assert any(urlsplit(request.url).path == '/assets/artplayer-5.4.0.js' for request in requests)
             print(json.dumps({'validated_invitation': room, 'gallery_skipped': True}))
 
             # A remembered room and valid cookie must not turn ordinary / into an invitation.

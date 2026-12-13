@@ -12,8 +12,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def load_messages():
-    source = (ROOT / 'web/assets/locale-messages.js').read_text()
-    return json.loads(source.split('globalThis.CinemaMessages = ', 1)[1].removesuffix(';\n'))
+    """key -> {language: text}, joined from the per-language packs."""
+    messages = {}
+    for language in ('zh-CN', 'en'):
+        source = (ROOT / ('web/assets/locale-%s.js' % language)).read_text()
+        pack = json.loads(source.split('(globalThis.CinemaMessages ||= {})[%s] = ' % json.dumps(language), 1)[1].removesuffix(';\n'))
+        for key, text in pack.items():
+            messages.setdefault(key, {})[language] = text
+    return messages
 
 
 def validate_messages(messages):
