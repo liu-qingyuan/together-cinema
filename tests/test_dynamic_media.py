@@ -120,3 +120,50 @@ class ExtractorPageLifecycle(unittest.IsolatedAsyncioTestCase):
    engine.timeout=.05
    with self.assertRaises(RuntimeError):await engine.execute([sys.executable,'-c','import time;time.sleep(20)'],'https://example.com')
    self.assertFalse(engine.busy);self.assertIsNone(engine.pid);self.assertEqual(list(Path(root).iterdir()),[])
+
+@unittest.skipUnless(__import__('shutil').which('chromium-headless-shell'),'chromium-headless-shell not on PATH')
+class RealBrowserDiscovery(unittest.IsolatedAsyncioTestCase):
+ # The real headless shell over CDP. Every request the browser makes is served by the resolver's
+ # session, here a fixture mapping https://<host>/<path> to a loopback server, so nothing leaves the host.
+ PAGES={'page.example/page':('text/html','<title>Fixture Page</title><img src="/a.png"><iframe src="https://frame.example/frame"></iframe>'),
+        'frame.example/frame':('text/html','<video src="https://cdn.example/frame.m3u8" autoplay muted></video>'),
+        'page.example/worker-page':('text/html','<title>Worker Page</title><script>new Worker("/worker.js")</script>'),
+        'page.example/worker.js':('text/javascript','fetch("https://cdn.example/worker/index.m3u8")'),
+        'cdn.example/frame.m3u8':('application/vnd.apple.mpegurl','#EXTM3U\n'),
+        'cdn.example/worker/index.m3u8':('application/vnd.apple.mpegurl','#EXTM3U\n'),
+        'page.example/empty':('text/html','<title>Empty</title>')}
+ async def asyncSetUp(self):
+  import aiohttp
+  self.requested=[]
+  async def serve(request):
+   key=request.match_info['host']+'/'+request.match_info['path'];self.requested.append(key)
+   if key not in self.PAGES:return web.Response(status=404)
+   kind,body=self.PAGES[key];return web.Response(text=body,content_type=kind)
+  app=web.Application();app.router.add_get('/{host}/{path:.*}',serve)
+  self.server=TestServer(app,host='127.0.0.1');await self.server.start_server()
+  server=self.server;self.client=aiohttp.ClientSession(auto_decompress=False)
+  class Session:
+   async def request(_,method,url,**kwargs):
+    return await self.client.request(method,server.make_url('/'+url.host+url.path),headers=kwargs['headers'],allow_redirects=False)
+  self.session=Session()
+ async def asyncTearDown(self):
+  await self.client.close();await self.server.close()
+ async def test_media_requested_inside_a_cross_site_iframe_is_a_candidate(self):
+  from cinema.browser_resolver import BrowserResolver
+  from unittest.mock import patch
+  with patch.dict(sys.modules,{'playwright':None,'playwright.async_api':None}):  # the image ships no Playwright
+   result=await BrowserResolver(self.session).discover('https://page.example/page')
+  choice=result['choices'][0]
+  self.assertEqual((choice['url'],choice['kind'],choice['title']),('https://cdn.example/frame.m3u8','hls','Fixture Page · 片源1'))
+  self.assertEqual(choice['headers']['Referer'],'https://frame.example/')
+  self.assertNotIn('page.example/a.png',self.requested)
+  self.assertGreaterEqual(result['discovery']['blocked'],1)
+ async def test_media_fetched_by_a_dedicated_worker_is_a_candidate(self):
+  from cinema.browser_resolver import BrowserResolver
+  result=await BrowserResolver(self.session).discover('https://page.example/worker-page')
+  self.assertEqual([c['url'] for c in result['choices']],['https://cdn.example/worker/index.m3u8'])
+ async def test_page_without_media_reports_the_timeout_and_closes_the_browser(self):
+  import cinema.browser_resolver as module
+  from unittest.mock import patch
+  with patch.object(module,'MEDIA_WAIT',1):
+   with self.assertRaisesRegex(RuntimeError,'未发现可用媒体；浏览器已关闭'):await module.BrowserResolver(self.session).discover('https://page.example/empty')

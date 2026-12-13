@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 import tempfile
+import time
 import unittest
 from contextlib import closing
 from pathlib import Path
@@ -14,7 +15,8 @@ from unittest import mock
 from aiohttp.test_utils import TestClient, TestServer
 
 from cinema.server import create_app
-from cinema.external_danmaku import search_keyword
+from cinema.danmaku import DanmakuStore
+from cinema.external_danmaku import RETAIN_SECONDS, ExternalDanmaku, search_keyword
 from tests.fake_danmu_api import FakeDanmuApi, anime, comment, episode, match
 
 QQ = 'https://v.qq.com/x/cover/mzc002007knmh3g/i0045u918s5.html'
@@ -431,4 +433,57 @@ class ExternalDanmakuTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.danmu.requests, [])
         with closing(sqlite3.connect(self.root / 'danmaku.sqlite3')) as db:
             tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            used = db.execute('SELECT used_at FROM external_comments').fetchone()[0]
         self.assertNotIn('external_matches', tables)
+        self.assertAlmostEqual(used, time.time(), delta=60)  # 90 days start at the upgrade
+
+    async def test_comment_cache_unused_for_90_days_is_dropped_and_fetched_again(self):
+        film = self.film('c1c2c3c4-三体 第1集.mp4')
+        page = 'https://v.qq.com/x/cover/abc/def.html'
+        self.danmu.matches = {'三体 S01E01': match('三体', QQ)}
+        self.danmu.comments = {QQ: [comment(1, 1, 16777215, '缓存')]}
+        await self.start()
+        await self.library()
+        await self.settled(film)
+        members = DanmakuStore(self.root)
+        members.add(film, '成员', 1, room='TEST')
+        members.add(page, '按网址', 1, room='TEST')
+        before = time.time()
+        await self.external(film)
+        database = self.root / 'danmaku.sqlite3'
+        with closing(sqlite3.connect(database)) as db:
+            used = db.execute('SELECT used_at FROM external_comments WHERE url=?', (QQ,)).fetchone()[0]
+        self.assertGreaterEqual(used, before)
+        await asyncio.sleep(.01)
+        await self.external(film)  # reading the cache counts as use
+        with closing(sqlite3.connect(database)) as db:
+            again = db.execute('SELECT used_at FROM external_comments').fetchone()[0]
+        self.assertGreater(again, used)
+        used = again
+
+        store = ExternalDanmaku('', database, None)
+        store.expire(used + RETAIN_SECONDS)  # exactly 90 days: still kept
+        with closing(sqlite3.connect(database)) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM external_comments').fetchone()[0], 1)
+        store.expire(used + RETAIN_SECONDS + 1)
+        with closing(sqlite3.connect(database)) as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM external_comments').fetchone()[0], 0)
+            # The match is the member's choice, not cache: it stays.
+            self.assertEqual(db.execute('SELECT key FROM external_sources').fetchall(), [(film,)])
+        # User data in the same database is never touched.
+        self.assertEqual([row['text'] for row in members.list(film, 'TEST')], ['成员'])
+        self.assertEqual([row['text'] for row in members.list(page, 'TEST')], ['按网址'])
+        self.assertEqual(self.danmu.requests.count(('comment', QQ)), 1)
+        self.assertEqual([row['text'] for row in (await self.external(film))['comments']], ['缓存'])
+        self.assertEqual(self.danmu.requests.count(('comment', QQ)), 2)
+
+    async def test_watch_start_drops_comment_cache_unused_for_90_days(self):
+        database = self.root / 'danmaku.sqlite3'
+        fresh = [{'time': 1.0, 'mode': 'scroll', 'color': '#ffffff', 'text': '新'}]
+        with closing(sqlite3.connect(database)) as db, db:
+            db.execute('CREATE TABLE external_comments (url TEXT PRIMARY KEY, comments TEXT NOT NULL, used_at REAL NOT NULL)')
+            db.execute('INSERT INTO external_comments VALUES(?,?,?)', (QQ, '[]', time.time() - RETAIN_SECONDS - 60))
+            db.execute('INSERT INTO external_comments VALUES(?,?,?)', (IQIYI, json.dumps(fresh), time.time() - 86400))
+        await self.start()
+        with closing(sqlite3.connect(database)) as db:
+            self.assertEqual(db.execute('SELECT url FROM external_comments').fetchall(), [(IQIYI,)])

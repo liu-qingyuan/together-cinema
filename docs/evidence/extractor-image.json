@@ -1,0 +1,112 @@
+{
+  "measured_at": "2026-12-13T14:13:23+08:00",
+  "machine": "local Docker Desktop 29.6.1, linux/arm64",
+  "method": "python3 scripts/perf_baseline.py --no-browser --space --image <before> --image <after>; size_bytes = docker image inspect Size (compressed content), layer bytes = docker history (unpacked)",
+  "before": {
+    "source": "extractor.Dockerfile at main 846f972 (Playwright 1.65.1 + playwright install --with-deps chromium)",
+    "size_bytes": 432456761,
+    "layers_total_bytes": 1171861504,
+    "layers": [
+      {
+        "bytes": 4096,
+        "created_by": "RUN /bin/sh -c chmod -R a+rX /app/cinema # buildkit"
+      },
+      {
+        "bytes": 253952,
+        "created_by": "COPY cinema /app/cinema # buildkit"
+      },
+      {
+        "bytes": 663347200,
+        "created_by": "RUN /bin/sh -c playwright install --with-deps --only-shell chromium && chmod -R a+rX /ms-playwright # buildkit"
+      },
+      {
+        "bytes": 565248,
+        "created_by": "RUN /bin/sh -c sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources && apt-get update && apt-get install -y --no-install-recommends libatomic1 && rm -rf /var/lib/apt/lists/* # buildkit"
+      },
+      {
+        "bytes": 175169536,
+        "created_by": "RUN /bin/sh -c pip install --no-cache-dir playwright==1.65.1 # buildkit"
+      },
+      {
+        "bytes": 122314752,
+        "created_by": "RUN /bin/sh -c python -c \"import urllib.request,hashlib,tarfile,io,shutil,os,platform; arch={'x86_64':'x64','aarch64':'arm64'}[platform.machine()]; sums={'x64':'cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8','arm64':'2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09"
+      },
+      {
+        "bytes": 51884032,
+        "created_by": "RUN /bin/sh -c pip install --no-cache-dir aiohttp==3.14.5 yt-dlp==2026.10.26 yt-dlp-ejs==0.8.0 # buildkit"
+      },
+      {
+        "bytes": 8192,
+        "created_by": "WORKDIR /app"
+      },
+      {
+        "bytes": 16384,
+        "created_by": "RUN /bin/sh -c set -eux;  for src in idle3 pip3 pydoc3 python3 python3-config; do   dst=\"$(echo \"$src\" | tr -d 3)\";   [ -s \"/usr/local/bin/$src\" ];   [ ! -e \"/usr/local/bin/$dst\" ];   ln -svT \"$src\" \"/usr/local/bin/$dst\";  done # buildkit"
+      },
+      {
+        "bytes": 43810816,
+        "created_by": "RUN /bin/sh -c set -eux;   savedAptMark=\"$(apt-mark showmanual)\";  apt-get update;  apt-get install -y --no-install-recommends   dpkg-dev   g++   gcc   gnupg   libbluetooth-dev   libbz2-dev   libc6-dev   libdb-dev   libffi-dev   libgdbm-dev   liblzma-dev   libncursesw5-dev   libreadline-dev   libsql"
+      },
+      {
+        "bytes": 4972544,
+        "created_by": "RUN /bin/sh -c set -eux;  apt-get update;  apt-get install -y --no-install-recommends   ca-certificates   netbase   tzdata  ;  apt-get dist-clean # buildkit"
+      },
+      {
+        "bytes": 109514752,
+        "created_by": "# debian.sh --arch 'arm64' out/ 'trixie' '@1795392000'"
+      }
+    ]
+  },
+  "after": {
+    "source": "extractor.Dockerfile on impl/issue-86 (Debian chromium-headless-shell over CDP, yt-dlp last layer)",
+    "size_bytes": 311867473,
+    "layers_total_bytes": 834134016,
+    "layers": [
+      {
+        "bytes": 26476544,
+        "created_by": "RUN /bin/sh -c pip install --no-cache-dir yt-dlp==2026.10.26 yt-dlp-ejs==0.8.0 # buildkit"
+      },
+      {
+        "bytes": 4096,
+        "created_by": "RUN /bin/sh -c chmod -R a+rX /app/cinema # buildkit"
+      },
+      {
+        "bytes": 258048,
+        "created_by": "COPY cinema /app/cinema # buildkit"
+      },
+      {
+        "bytes": 122314752,
+        "created_by": "RUN /bin/sh -c python -c \"import urllib.request,hashlib,tarfile,io,shutil,os,platform; arch={'x86_64':'x64','aarch64':'arm64'}[platform.machine()]; sums={'x64':'cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8','arm64':'2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09"
+      },
+      {
+        "bytes": 25427968,
+        "created_by": "RUN /bin/sh -c pip install --no-cache-dir aiohttp==3.14.5 # buildkit"
+      },
+      {
+        "bytes": 501329920,
+        "created_by": "RUN /bin/sh -c sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources && apt-get update && apt-get install -y --no-install-recommends chromium-headless-shell libatomic1 && rm -rf /var/lib/apt/lists/* && cd /usr/lib/chromium && rm libVkLayer_khronos_validatio"
+      },
+      {
+        "bytes": 8192,
+        "created_by": "WORKDIR /app"
+      },
+      {
+        "bytes": 16384,
+        "created_by": "RUN /bin/sh -c set -eux;  for src in idle3 pip3 pydoc3 python3 python3-config; do   dst=\"$(echo \"$src\" | tr -d 3)\";   [ -s \"/usr/local/bin/$src\" ];   [ ! -e \"/usr/local/bin/$dst\" ];   ln -svT \"$src\" \"/usr/local/bin/$dst\";  done # buildkit"
+      },
+      {
+        "bytes": 43810816,
+        "created_by": "RUN /bin/sh -c set -eux;   savedAptMark=\"$(apt-mark showmanual)\";  apt-get update;  apt-get install -y --no-install-recommends   dpkg-dev   g++   gcc   gnupg   libbluetooth-dev   libbz2-dev   libc6-dev   libdb-dev   libffi-dev   libgdbm-dev   liblzma-dev   libncursesw5-dev   libreadline-dev   libsql"
+      },
+      {
+        "bytes": 4972544,
+        "created_by": "RUN /bin/sh -c set -eux;  apt-get update;  apt-get install -y --no-install-recommends   ca-certificates   netbase   tzdata  ;  apt-get dist-clean # buildkit"
+      },
+      {
+        "bytes": 109514752,
+        "created_by": "# debian.sh --arch 'arm64' out/ 'trixie' '@1795392000'"
+      }
+    ]
+  },
+  "yt_dlp_only_rebuild": "yt-dlp 2026.10.26 -> 2026.11.23: steps 1-7 (apt Chromium, aiohttp, Node, app code) CACHED; only the last pip layer ran (7.0 s)"
+}

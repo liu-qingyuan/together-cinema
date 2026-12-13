@@ -95,7 +95,7 @@ class ReleaseFixture(unittest.TestCase):
                     return f'{tag(actual[0])} id-{actual[0]}'.encode()
                 if args[:2]==('image','inspect'):return ('id-'+(old if args[-1]==tag(old) else new)).encode()
                 if args[0]=='ps':return b''
-                if args[0]=='buildx' or args[:2] in [('image','ls'),('image','rm')]:return b''
+                if args[0]=='buildx' or args[:2] in [('image','ls'),('image','rm'),('builder','prune')]:return b''
                 self.fail(args)
             def verify(url,source,image):
                 static=dest/'web' if source==dest else previous_static
@@ -112,12 +112,16 @@ class ReleaseFixture(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,'stale public'):live.release(args)
                 self.assertEqual(config.read_text(),initial);self.assertEqual(site.read_text(),original_site)
                 self.assertEqual(actual,[old]);self.assertNotIn(('image','rm',tag(old)),calls)
-                self.assertFalse(any(c[:2]==('buildx','rm') for c in calls))
+                self.assertFalse(any(c[:2] in [('buildx','rm'),('builder','prune')] for c in calls))
             else:
                 live.release(args);self.assertEqual(actual,[new])
                 owned=next(c[-1] for c in calls if c[:2]==('buildx','create'))
                 self.assertIn(('buildx','rm',owned),calls);self.assertIn(('image','rm',tag(old)),calls)
                 self.assertFalse(list(root.glob('.watch-publish-*')))
+                # Build cache only, last: no image/system prune can reach the live or digest-pinned images.
+                removals=[c for c in calls if 'prune' in c or c[:2]==('image','rm') or c[:1]==('rmi',)]
+                self.assertEqual(removals,[('image','rm',tag(old)),('builder','prune','--all','--force')])
+                self.assertEqual(calls[-1],('builder','prune','--all','--force'))
             for path in (media/'film',sub/'text'):self.assertEqual(path.read_bytes(),b'preserve')
 
     def test_explicit_connected_switch_keeps_verification(self):

@@ -24,7 +24,7 @@
   "error.upload_unreadable": "This video file could not be read; it may be damaged or in an unsupported format. Convert it to an H.264 MP4 on your computer and upload it again; the guide explains how.",
   "error.upload_needs_reencode": "This video's codec would need re-encoding to play, and the server does not re-encode video. Convert it to an H.264 MP4 on your computer and upload it again; the guide explains how.",
   "error.upload_hdr": "HDR video may not play correctly after remuxing, and the server does not re-encode video. Convert it to an H.264 MP4 on your computer and upload it again; the guide explains how.",
-  "error.conversion_failed": "Video processing failed. Remove the source and retry, or convert it to an H.264 MP4 on a computer and upload it again.",
+  "error.conversion_failed": "Video processing failed. Remove the source and retry, or convert it to an H.264 MP4 on a computer and upload it again. The source on the server is deleted automatically after 7 days.",
   "error.http_400": "Invalid request. Check your input and try again.",
   "error.http_401": "Session expired. Enter the room again.",
   "error.http_403": "Permission denied. Reconnect to the room.",
