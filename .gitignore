@@ -21,4 +21,3 @@ __pycache__/
 AGENTS.md
 .claude/
 CLAUDE.md
-gateway/target/

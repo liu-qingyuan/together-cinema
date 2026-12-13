@@ -122,9 +122,7 @@ async def run(args):
                     response._url = URL(url)
                     return response
 
-            # Keyed by the app's password, as in production, so a gateway in front can open relays.
-            with patch('cinema.server.ExternalMedia',
-                       return_value=FixtureTransport('http://127.0.0.1:9', 'decode-synthetic-secret')):
+            with patch('cinema.server.ExternalMedia', return_value=FixtureTransport('http://127.0.0.1:9', 'decode-secret')):
                 app = create_app(root / 'data', 'decode-synthetic-secret', secure=False)
             for name, codec in SAMPLES.items():
                 subprocess.run(['ffmpeg', '-v', 'error', *SOURCE, *codec, str(root / 'data' / 'media' / name)],

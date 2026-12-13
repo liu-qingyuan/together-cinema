@@ -4,10 +4,8 @@ Source releases are published at https://github.com/liu-qingyuan/together-cinema
 
 ## Publishing a release
 
-GitHub Releases carry the source and are published by `.github/workflows/release.yml`
+GitHub Releases are source-only and published by `.github/workflows/release.yml`
 when a `vX.Y.Z` tag is pushed. Nothing else publishes them; normal pushes never do.
-The one prebuilt binary is the entry service image (see below); the Python images are
-still built on each server.
 
 1. On a branch, add a bilingual section at the top of `CHANGELOG.md`, Chinese
    first, with the same facts in the same order in both blocks:
@@ -38,9 +36,8 @@ still built on each server.
    ```
 4. The workflow re-runs the full CI (`ci.yml`) on the tagged commit and checks that
    the tag equals the newest CHANGELOG version and that the commit is on `main`.
-   Only when both pass does it push the entry service image (`gateway-image`) and then
-   create the release, marked latest. It refuses to overwrite a release that already
-   exists for the tag.
+   Only when both pass does it create the release, marked latest. It refuses to
+   overwrite a release that already exists for the tag.
 
 If the workflow fails, no release is created. Read the failed job:
 
@@ -51,28 +48,8 @@ If the workflow fails, no release is created. Read the failed job:
   no subtitle or text, its language blocks are incomplete, or the commit is not on
   `main`. Delete the tag, fix the
   CHANGELOG or tag a commit on `main`, and push the tag again.
-- **gateway-image**: building or pushing the image failed; no release is created.
-  Architecture images already pushed by digest stay untagged and harmless; re-run the
-  failed jobs once the cause is gone.
 - **publish**: a release for the tag already exists (delete it by hand only if it is
   wrong) or the GitHub API failed; re-run the failed job once the cause is gone.
-
-### Entry service image (GHCR)
-
-`.github/workflows/gateway-image.yml` builds `gateway/` on native amd64 and arm64
-runners and pushes one multi-architecture image to
-`ghcr.io/liu-qingyuan/together-cinema-gateway`:
-
-- every push to `main` that changes `gateway/`: tags `main` and `sha-<commit>`;
-- every release (called by `release.yml` after `ci` and `check`): `X.Y.Z`, `X.Y` and
-  `latest`. `compose.gateway.yml` and `./install.sh` pull `latest`, so a release tag is
-  what users receive.
-
-Once, after the first push: open the package's settings on GitHub and make it
-**public**, or anonymous `docker pull` (and so `./install.sh`) fails. CI never pulls it:
-it builds the image locally and runs the installer with `GATEWAY_IMAGE` /
-`GATEWAY_PULL_POLICY=never`, checks the image stays under 20 MB, and runs the smoke and
-HTTP contract with and without the entry service.
 
 Before tagging, still check by hand:
 

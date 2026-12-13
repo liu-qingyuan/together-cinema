@@ -3,8 +3,6 @@
     python -m scripts.perf_baseline --output docs/evidence/perf-baseline.json
     # The same, through deploy/Caddyfile (compression, basic auth) run by a local Caddy binary:
     python -m scripts.perf_baseline --caddy ~/bin/caddy --output docs/evidence/perf-after-84-caddy.json
-    # With the Rust entry service in front of the app (cargo build --release in gateway/ first):
-    python -m scripts.perf_baseline --gateway gateway/target/release/gateway --output gw.json
     # On a Docker host, with or without the browser part:
     python3 scripts/perf_baseline.py --no-browser --space --image together-cinema-watch --data-dir /srv/cinema/data
     # Playback with the player scrolled off screen (the phone reading the chat):
@@ -198,20 +196,7 @@ async def playback(browser, url, headers, away):
             'video_dropped_frames': video['dropped_frames'], 'video_total_frames': video['total_frames']}
 
 
-@contextlib.contextmanager
-def gateway_front(binary, app_port, data_dir, password):
-    """The Rust entry service (gateway/) in front of the app; yields its port."""
-    from tests.gateway_fixture import start_gateway
-    # No relay in this measurement; the origin only has to be a well-formed URL.
-    process, base = start_gateway(binary, app_port, data_dir, password, 'http://127.0.0.1:9')
-    try:
-        yield int(base.rsplit(':', 1)[1])
-    finally:
-        process.terminate()
-        process.wait()
-
-
-async def browser_part(caddy, away, gateway):
+async def browser_part(caddy, away):
     from aiohttp.test_utils import TestServer
     from playwright.async_api import async_playwright
     from cinema.server import create_app
@@ -219,13 +204,10 @@ async def browser_part(caddy, away, gateway):
         made = fixture(Path(directory))
         app = create_app(Path(directory), 'baseline-synthetic-secret', secure=False)
         async with TestServer(app, host='127.0.0.1') as server, async_playwright() as playwright:
-            with (gateway_front(gateway, server.port, directory, 'baseline-synthetic-secret') if gateway else
-                  contextlib.nullcontext(server.port)) as port, \
-                    (caddy_proxy(caddy, port, Path(directory)) if caddy else
-                     contextlib.nullcontext(('http://127.0.0.1:%d' % port, None))) as (base, password):
-                app_text = 'local Python app behind the Rust entry service (gateway/)' if gateway else 'local Python app'
-                target = '%s behind deploy/Caddyfile (Caddy %s)' % (app_text, run(caddy, 'version').split()[0]) \
-                    if caddy else app_text + (' (no reverse proxy)' if gateway else ' (aiohttp, no reverse proxy)')
+            with (caddy_proxy(caddy, server.port, Path(directory)) if caddy else
+                  contextlib.nullcontext((str(server.make_url('')).rstrip('/'), None))) as (base, password):
+                target = 'local Python app behind deploy/Caddyfile (Caddy %s)' % run(caddy, 'version').split()[0] \
+                    if caddy else 'local Python app (aiohttp, no reverse proxy)'
                 # Sent up front, as a browser does after the site's first login prompt. Not Playwright's
                 # http_credentials: it intercepts requests, which turns Chrome's HTTP cache off.
                 headers = {'Authorization': 'Basic ' + base64.b64encode(b'cinema:' + password.encode()).decode()} \
@@ -273,8 +255,6 @@ def main():
     parser.add_argument('--output', type=Path, help='write JSON here instead of stdout')
     parser.add_argument('--no-browser', action='store_true', help='skip the browser part')
     parser.add_argument('--caddy', help='Caddy binary: measure through deploy/Caddyfile instead of the bare app')
-    parser.add_argument('--gateway', help='gateway binary: put the Rust entry service in front of the app '
-                                          '(behind Caddy when --caddy is also given)')
     parser.add_argument('--away', action='store_true', help='play with the player scrolled off screen')
     parser.add_argument('--space', action='store_true', help='measure disk, images and data directories')
     parser.add_argument('--image', action='append', default=[], help='Docker image to break into layers (repeatable)')
@@ -285,8 +265,7 @@ def main():
     result = {'measured_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds'), 'commit': commit}
     if not args.no_browser:
         sys.path.insert(0, str(ROOT))
-        result.update(asyncio.run(browser_part(args.caddy and str(Path(args.caddy).expanduser()), args.away,
-                                               args.gateway and Path(args.gateway).expanduser().resolve())))
+        result.update(asyncio.run(browser_part(args.caddy and str(Path(args.caddy).expanduser()), args.away)))
     if args.space:
         result['space'] = space_part(args.image, args.data_dir, args.disk)
     text = json.dumps(result, ensure_ascii=False, indent=2) + '\n'

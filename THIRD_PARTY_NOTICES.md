@@ -18,8 +18,6 @@ The bundled `web/assets/danmaku-2.0.10.dom.js` differs from the upstream 2.0.10 
 
 Seccomp changes from the imported Playwright profile allow `pidfd_open`, `pidfd_send_signal`, and `chroot` for the non-root Chromium namespace sandbox. The browser sandbox is not disabled.
 
-The entry service image (`gateway/`, published to GHCR) is one statically linked Rust binary on an empty base image. It contains the crates pinned in `gateway/Cargo.lock` (tokio, hyper, hyper-util, http-body-util, bytes, futures-util, tokio-util, hmac, sha2, hex, httpdate, percent-encoding and their dependencies; MIT and/or Apache-2.0) and musl libc (MIT), each under its own license.
-
 Runtime packages (aiohttp, Chromium, yt-dlp, Node.js, Caddy, Python and FFmpeg) retain their own upstream licenses. The pinned Node distribution is fetched from nodejs.org with an architecture-specific SHA256 check. FFmpeg and the Chromium headless shell are installed from Debian; the FFmpeg build can include GPL components. Docker runtime licensing is not covered by the application MIT license. Retain `/usr/share/doc` notices and review the binary/source redistribution requirements before publishing container binaries. This first source distribution builds from upstream packages; it does not include prebuilt runtime binaries or movies.
 
 The README banner is MIT-licensed; personal room wallpapers are third-party artwork, as credited below. The gallery additionally includes two third-party CC BY 4.0 works, not relicensed as MIT:

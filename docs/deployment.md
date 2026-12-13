@@ -5,7 +5,7 @@
 - Docker Engine / Docker Desktop 与 Compose v2；需要支持 `up --wait`。
 - 安装器不通过 curl管道执行远程脚本，不自动 sudo安装Docker，不改宿主防火墙、SSH、代理或系统sysctl。
 - 检查 `docker context show`：命令作用于你选中的 Docker 引擎。我们不会偷偷切换 context。
-- 默认从源码构建 Python3.13+FFmpeg；入口服务（见下）的镜像从 ghcr.io 拉取，只有 amd64 与 arm64。核心镜像支持上游 Python/FFmpeg 提供的平台；解析镜像选择固定校验和的 Node linux-x64/arm64。实测平台以发布验证记录为准，不把双架构源码分支当作双架构实测。
+- 默认从源码构建 Python3.13+FFmpeg。核心镜像支持上游 Python/FFmpeg 提供的平台；解析镜像选择固定校验和的 Node linux-x64/arm64。实测平台以发布验证记录为准，不把双架构源码分支当作双架构实测。
 
 ## 本机／公网
 
@@ -14,16 +14,6 @@
 公网执行 `./install.sh --domain cinema.example.com`：启用Caddy，签发证书并用 Basic Auth保护整个站点（包括媒体和WebSocket握手）。`.env` 的 `WATCH_PASSWORD` 是内部签名/解析器密钥，不是房间密码；`SITE_PASSWORD` 是网关访问口令。二者首次生成后不被重复安装重置。安装器不把它们写进日志。
 
 DNS、80/443端口和证书签发依赖真实网络。显示Ready表示Compose健康检查完成，不保证DNS已经传播或证书签发完成。可查看 `docker compose logs --tail=100 https`。Basic Auth不要用于明文公网HTTP。
-
-## 入口服务（Rust）
-
-`./install.sh` 默认在 watch 前面运行入口服务 `gateway`（源码在 [`gateway/`](../gateway/)）。它自己提供页面与静态资源（`/`、`/help/`、`/assets/`、`/scenes/`、`/room-art/`、`/admin` 页面）、`/media/` 影片和网络中转（`/api/network/{id}/play`：取流、HLS 清单改写、分片共享缓存、并发上限）；缓存头、ETag、Range／206、`watch_session` 校验和错误响应都与 watch 一致。网络片源和每日中转额度仍只在 watch：入口服务每次中转先请 watch 准入（内部接口 `/internal/relay/…`，凭 `WATCH_PASSWORD` 派生的密钥），再按 1 MiB 向它租用额度，所以额度只算一份。其余请求——API、WebSocket、上传、站点设置登录（`admin_session`）——原样转发给 watch，上传按流转发、不在入口服务缓存。浏览器看到的行为不变；和 watch 一样，入口服务本身不压缩（压缩由 Caddy 或你自己的代理负责）。
-
-- **镜像**：`ghcr.io/liu-qingyuan/together-cinema-gateway`，由 GitHub Actions 构建 amd64 与 arm64。每次运行 `./install.sh` 都拉取 `latest`（最新正式版），服务器上不编译 Rust；watch、converter、extractor 仍在本机构建。要固定版本，在 `.env` 写 `GATEWAY_IMAGE=ghcr.io/liu-qingyuan/together-cinema-gateway:X.Y.Z`。
-- **页面文件**：来自当前目录的 `web/`（只读挂载），与本机构建的 watch 镜像同源；影片目录只读挂载数据卷。
-- **开关**：由 `.env` 的 `COMPOSE_FILE` 决定。`compose.yml:compose.gateway.yml` 表示经入口服务（新装和升级的默认值）；`./install.sh --no-gateway` 把它写成 `compose.yml`，watch 重新直接发布端口，入口服务容器被移除；`./install.sh --gateway` 再打开。切换不动数据卷和其他设置，用于对比和回退。
-- **公网 HTTPS**：内置 Caddy 转发到 `gateway:8080`，关掉入口服务时转发到 `watch:8080`。
-- **检查**：`docker compose ps` 中 `gateway` 为 healthy（它的健康检查经自己访问 watch 的 `/healthz`）；`python -m tests.test_http_contract --base-url http://127.0.0.1:8080 --plain-app` 两种部署都应通过。
 
 已有反向代理时可保留本机监听，由自己的HTTPS代理转发8080，并自行配置访问保护、WebSocket和流式传输。应用与原站中转不能等同于通用开放代理。
 
@@ -124,7 +114,7 @@ WATCH_TURN_SECRET=YOUR_TURN_SHARED_SECRET
 ## 升级／卸载
 
 1. 等大家观看结束，查看新版本变化。
-2. `git pull --ff-only && ./install.sh`，只更新当前源码，不强制reset用户修改；同时拉取最新的入口服务镜像。从没有入口服务的版本升级时会默认打开它，想保持原样就用 `./install.sh --no-gateway`。
+2. `git pull --ff-only && ./install.sh`，只更新当前源码，不强制reset用户修改。从曾带 Rust 入口服务的版本升级时，安装器删除 `.env` 里引用 `compose.gateway.yml` 的 `COMPOSE_FILE` 一行，并移除遗留的 `gateway` 容器，回到只用 `compose.yml`。
 3. `docker compose ps` / `docker compose logs --tail=100 watch`检查。
 
 从没有站点设置的版本升级后，首页和房间照常可用；安装器结束时显示 `/admin` 地址和设置码，可随时完成设置向导。`.env` 里已有的字幕搜索和语音配置作为默认值显示。

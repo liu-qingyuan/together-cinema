@@ -26,7 +26,6 @@ flowchart TB
     browser -->|Apply personal settings| preferences
   end
   subgraph host["Self-hosted deployment"]
-    gateway["gateway · Rust entry service (default)<br/>Pages, assets, /media and the relay; passes the rest to watch"]
     watch["watch · Python / aiohttp<br/>Room control, HTTP media and source lifecycle"]
     converter["converter · Python / FFmpeg<br/>Separate process for queued uploads"]
     data[("Persistent data · media volume<br/>Library, subtitles, conversion queue and records")]
@@ -34,29 +33,24 @@ flowchart TB
     watch -->|File I/O: write uploads and jobs; read library| data
     converter -->|File I/O: read jobs and uploaded sources; publish playable files| data
     watch -->|Internal HTTP: request dynamic candidates| extractor
-    gateway -->|Read-only: films for /media| data
-    gateway -->|HTTP / WebSocket: everything else, unchanged| watch
-    gateway -->|Internal HTTP: relay admission and quota leases| watch
   end
   origin["External media origin"]
-  browser -->|HTTP / WebSocket: every request| gateway
-  browser -.->|WebSocket /ws: submit host operations| watch
-  watch -.->|WebSocket /ws: broadcast room snapshots| browser
-  browser -->|HTTP: request relayed media| gateway
+  browser -->|WebSocket /ws: submit host operations| watch
+  watch -->|WebSocket /ws: broadcast room snapshots| browser
+  browser -->|HTTP: request local or relayed media| watch
   browser -->|HTTPS: request direct media| origin
-  watch -->|HTTPS: resolve sources| origin
-  gateway -->|HTTPS: fetch relayed media| origin
+  watch -->|HTTPS: resolve sources; fetch relayed media| origin
   extractor -->|HTTPS: discover dynamic media| origin
 ```
 
-Dotted lines pass through the entry service, which forwards them unchanged; `./install.sh --no-gateway` removes it and watch answers the browser directly, relay included ([deployment guide](../deployment.md)). The optional HTTPS gateway (Caddy) and WebRTC / TURN voice paths are omitted. Neither is a video relay or conversion worker. [Compose](../../compose.yml) defines the actual services and shared volumes.
+The optional HTTPS gateway and WebRTC / TURN voice paths are omitted. Neither is a video relay or conversion worker. [Compose](../../compose.yml) defines the actual services and shared volumes.
 
 ### Four separate paths
 
 | Path | Current behavior | Source entry points |
 | --- | --- | --- |
 | **Sync control** | Browsers send operations to `/ws`. The server checks the host and broadcasts source, position, pause and playback-rate snapshots. Each browser plays and corrects its own timeline. Chat and danmaku also use room messages, but video bytes do not. | [`control()` / `apply()`](../../web/index.html), [`Room` / `websocket()`](../../cinema/server.py) |
-| **Media** | The entry service serves local library files at `/media/{name}` (`watch` does when the entry service is off). Network sources are resolved and explicitly selected, then fetched in direct or relay mode (below). | [`setPlaybackSource()`](../../web/index.html), [`ExternalMedia`](../../cinema/external_media.py) |
+| **Media** | `watch` serves local library files at `/media/{name}`. Network sources are resolved and explicitly selected, then fetched in direct or relay mode (below). | [`setPlaybackSource()`](../../web/index.html), [`ExternalMedia`](../../cinema/external_media.py) |
 | **Background conversion** | When an upload finishes, watch reads and classifies every file by its content. Uploads that only need remuxing or audio conversion (MKV / AVI, including renamed files of those kinds) enter a persistent queue; the separate `converter` runs FFmpeg, copying the video, and publishes successful output to the library; the browser queries job status. Video that would need re-encoding, HDR that would need remuxing and unreadable files are rejected on the spot with 422 and never queued. The video processing panel shows only the film name, status and progress, with no time estimates. Conversion is not part of room sync, and the server never re-encodes video. | [`publish_upload()`](../../cinema/server.py), [`enqueue()` / `work_once()` / `process_job()`](../../cinema/conversion.py) |
 | **Personal preferences** | Chinese/English interface language, day/night appearance, personal scenery and subtitle/danmaku visibility affect only the local browser. Some choices persist in browser storage; brightness, contrast and text-subtitle size apply only to the current page. They do not change a friend's display. | [`locale.js`](../../web/assets/locale.js), [`appearance.js`](../../web/assets/appearance.js), [`room-atlas-v2.js`](../../web/assets/room-atlas-v2.js), [page settings](../../web/index.html) |
 
@@ -65,7 +59,7 @@ Dotted lines pass through the entry service, which forwards them unchanged; `./i
 The server still manages source selection and room sync in both modes. **The host's control rules do not change.**
 
 - **Direct:** every viewer's browser requests media from the origin rather than having the cinema server forward the video. All viewers need origin access and compatible CORS/codec support. Not every request bypasses the app: resolution and source registration remain server-side; the entry HLS playlist is rewritten by the app, with media links pointing to the origin.
-- **Server relay:** browsers request `/api/network/{id}/play` from the cinema server. The entry service fetches from the origin and sends media separately to each viewer (`watch` does when the entry service is off). Sources and the 24-hour quota live only in `watch`: the entry service has each relay request admitted by `watch` and leases quota from it, so the quota is never counted twice. This can help when the server can reach the origin but a viewer cannot; it is not a universal fix for CORS, codec or origin restrictions.
+- **Server relay:** browsers request `/api/network/{id}/play` from the cinema server. `watch` fetches from the origin and sends media separately to each viewer. This can help when the server can reach the origin but a viewer cannot; it is not a universal fix for CORS, codec or origin restrictions.
 - Eligible HLS fragments share a bounded in-memory cache. This **reduces duplicate origin requests, not server egress per viewer**. Relay concurrency, cache and traffic quotas still apply. Network films are not permanently imported into the library.
 - Dynamic-page discovery requires the optional `network` profile; static public media does not always need it. No login, paywall, CAPTCHA or DRM bypass is provided, and not every URL is playable.
 
