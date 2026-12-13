@@ -1,12 +1,10 @@
-"""HTTP contract of the paths an entry service in front of watch must keep (Spec #81).
+"""HTTP contract of the paths the app (and any proxy in front of it) must keep (Spec #81).
 
-Black-box: every case speaks plain HTTP to a base URL, so the same cases run against the
-Python app now and against the Rust entry service later.
+Black-box: every case speaks plain HTTP to a base URL, so the same cases run against a local
+Python app or any deployment.
 
     # A temporary local Python app with generated media and a local relay upstream:
     python -m unittest tests.test_http_contract
-    # The same with the Rust entry service in front of it (cargo build in gateway/ first):
-    python -m tests.test_http_contract --gateway gateway/target/debug/gateway
     # Any deployment (log in to a test room only; a film must already be in its library):
     python -m tests.test_http_contract --base-url https://watch.example --basic-auth cinema:secret
 
@@ -14,8 +12,7 @@ Environment (the command-line options above set them): CONTRACT_BASE_URL, CONTRA
 (`user:password` for Caddy's basic_auth), CONTRACT_MEDIA (film name; default the library's first),
 CONTRACT_RELAY_URL (public MP4 that honours Range), CONTRACT_RELAY_REJECTED_URL (public MP4
 whose server refuses ranged requests), CONTRACT_PLAIN_APP=1 (the target is the app without a
-compressing proxy). The local run sets all of them itself; CONTRACT_GATEWAY (a gateway binary)
-puts the entry service in front of the local app, its relay fetching the same local upstream.
+compressing proxy). The local run sets all of them itself.
 
 Compression cases are expected failures on a plain app: aiohttp serves static files and JSON
 uncompressed; Caddy's `encode zstd gzip` in front of it (#84) makes them pass.
@@ -43,7 +40,6 @@ BASIC_AUTH = os.environ.get('CONTRACT_BASIC_AUTH', '')
 MEDIA = os.environ.get('CONTRACT_MEDIA', '')
 RELAY_URL = os.environ.get('CONTRACT_RELAY_URL', '')
 RELAY_REJECTED_URL = os.environ.get('CONTRACT_RELAY_REJECTED_URL', '')
-GATEWAY = os.environ.get('CONTRACT_GATEWAY', '')
 ROOM = 'CONTRACT'
 local = {}
 
@@ -99,10 +95,6 @@ def start_local():
         app = create_app(Path(root.name), 'contract-synthetic-secret', secure=False)
     app_runner, base = asyncio.run_coroutine_threadsafe(serve(app), loop).result()
     local.update(loop=loop, root=root, runners=[app_runner, upstream_runner], film=film)
-    if GATEWAY:
-        from tests.gateway_fixture import start_gateway
-        local['gateway'], base = start_gateway(GATEWAY, app_runner.addresses[0][1], root.name,
-                                               'contract-synthetic-secret', upstream)
     os.environ.update(CONTRACT_RELAY_URL='https://relay.example/contract.mp4',
                       CONTRACT_RELAY_REJECTED_URL='https://relay.example/rejected.mp4')
     return base
@@ -119,9 +111,6 @@ def setUpModule():
 
 def tearDownModule():
     if local:
-        if 'gateway' in local:
-            local['gateway'].terminate()
-            local['gateway'].wait()
         loop = local['loop']
         for runner in local['runners']:
             asyncio.run_coroutine_threadsafe(runner.cleanup(), loop).result()
@@ -385,11 +374,9 @@ if __name__ == '__main__':
     parser.add_argument('--relay-url')
     parser.add_argument('--relay-rejected-url')
     parser.add_argument('--plain-app', action='store_true', help='target has no compressing proxy')
-    parser.add_argument('--gateway', help='local run: gateway binary to put in front of the app')
     args, rest = parser.parse_known_args()
     for option, name in [('base_url', 'BASE_URL'), ('basic_auth', 'BASIC_AUTH'), ('media', 'MEDIA'),
-                         ('relay_url', 'RELAY_URL'), ('relay_rejected_url', 'RELAY_REJECTED_URL'),
-                         ('gateway', 'GATEWAY')]:
+                         ('relay_url', 'RELAY_URL'), ('relay_rejected_url', 'RELAY_REJECTED_URL')]:
         if getattr(args, option):
             os.environ['CONTRACT_' + name] = getattr(args, option)
     if args.plain_app:

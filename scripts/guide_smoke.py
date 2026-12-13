@@ -1,8 +1,5 @@
 """Opt-in: python -m scripts.guide_smoke --output docs/evidence/guide.json.
 
-With --gateway gateway/target/debug/gateway the browsers use the Rust entry service in front of
-the same app; it serves the relay itself, its origin requests mapped to the same local fixture.
-
 Uses Chrome/Playwright and ffmpeg, temporary generated clips and a controlled
 non-YouTube origin. Only transport to https://media.example is mapped to a local
 HTTP fixture; production discovery, selection, relay and room code run unchanged.
@@ -26,7 +23,6 @@ from yarl import URL
 from cinema.external_media import ExternalMedia, public_url
 from cinema.extractor import Extractor
 from cinema.server import create_app
-from tests.gateway_fixture import start_gateway
 
 SITE_PAGE = 'https://www.youtube.com/watch?v=GuideSmoke1'
 
@@ -134,10 +130,6 @@ async def run(args):
                 app = create_app(root / 'data', 'guide-test-secret', secure=False)
             (root / 'data/media/local-original.mp4').write_bytes((root / 'one.mp4').read_bytes())
             async with TestServer(app, host='127.0.0.1') as server, async_playwright() as playwright:
-                gateway, base = None, str(server.make_url('')).rstrip('/')
-                if args.gateway:
-                    gateway, base = start_gateway(args.gateway, server.port, root / 'data', 'guide-test-secret',
-                                                  str(origin.make_url('')).rstrip('/'))
                 browser = await playwright.chromium.launch(channel='chrome')
                 errors, browser_reads, blocked = [], [[], []], []
                 deny_guest_origin = False
@@ -163,7 +155,7 @@ async def run(args):
                         pages.append(page)
                     host, guest = pages
                     # Gallery help is public, opens separately, and does not enter a room.
-                    await host.goto(base + '/')
+                    await host.goto(str(server.make_url('/')))
                     async with host.expect_popup() as popup:
                         await host.get_by_role('link', name='Viewer guide (new tab) ↗', exact=True).click()
                     guide = await popup.value
@@ -172,12 +164,12 @@ async def run(args):
                     await guide.get_by_role('link', name='简体中文', exact=True).click()
                     await expect(guide.locator('html')).to_have_attribute('lang', 'zh-CN')
                     await guide.close()
-                    assert (await host.request.get(base + '/api/library')).status == 401
+                    assert (await host.request.get(str(server.make_url('/api/library')))).status == 401
                     await host.get_by_role('textbox', name='Room code', exact=True).fill('GUIDE15')
                     await host.get_by_role('button', name='Enter room ↗', exact=True).click()
                     await expect(host.locator('#connection')).to_contain_text('Host')
                     # This is the same invitation form as Copy invite produces, not a separate room.
-                    await guest.goto(base + '/?room=GUIDE15')
+                    await guest.goto(str(server.make_url('/?room=GUIDE15')))
                     await expect(host.locator('#connection')).to_contain_text('2 online')
                     await expect(guest.locator('#connection')).to_contain_text('2 人在线')
                     await guest.locator('#roomLabel').click()  # Enable guest audio through a real gesture.
@@ -266,7 +258,7 @@ async def run(args):
                     media.bytes_sent = media.daily_limit
                     response = await host.request.get(current)
                     assert response.status == 429 and response.headers['x-cinema-error'] == 'relay_quota'
-                    response = await host.request.get(base + '/api/network/expired/source')
+                    response = await host.request.get(str(server.make_url('/api/network/expired/source')))
                     assert response.status == 410 and response.headers['x-cinema-error'] == 'source_expired'
                     assert await host.locator('#video').evaluate('v=>v.currentSrc') == current
                     # A host who reloads is host again and the same source plays on: no takeover, no
@@ -330,8 +322,7 @@ async def run(args):
                         assert 'Hello from the site' in cue, cue
                     assert '/site.en.vtt' in origin_reads and '/auto.fr.vtt' not in origin_reads, origin_reads
                     assert not errors, errors
-                    result = {'deployment': 'gateway in front of watch' if gateway else 'watch alone',
-                              'fixture': 'owned generated red/440Hz and blue/660Hz H.264/AAC clips, non-YouTube two-video page',
+                    result = {'fixture': 'owned generated red/440Hz and blue/660Hz H.264/AAC clips, non-YouTube two-video page',
                               'transport': 'only media.example mapped to local HTTP fixture; public URL policy retained',
                               'independent_contexts': 2, 'public_bilingual_gallery_help': 'passed',
                               'room_help_media_reloads_reconnects_controls': 0, 'guide_language_changes_room_language': False,
@@ -355,13 +346,9 @@ async def run(args):
                         args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
                 finally:
                     await browser.close()
-                    if gateway:
-                        gateway.terminate()
-                        gateway.wait()
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path)
-    parser.add_argument('--gateway', type=Path, help='gateway binary to put in front of the app')
     asyncio.run(run(parser.parse_args()))

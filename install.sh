@@ -5,18 +5,15 @@ cd "$ROOT"
 usage() {
  cat <<'HELP'
 Together Cinema installer (Docker Engine + Compose v2 required)
-Usage: ./install.sh [--network] [--danmaku] [--domain HOST] [--port PORT] [--no-gateway|--gateway] [--check]
+Usage: ./install.sh [--network] [--danmaku] [--domain HOST] [--port PORT] [--check]
        ./install.sh --converter [--converter-memory SIZE] [--converter-cpus N]
   --network       Enable bounded YouTube/dynamic-page extractor (larger image)
   --danmaku       Enable internal danmu_api for external danmaku (fetches the web)
   --domain HOST   Enable HTTPS + shared access password; DNS and ports80/443 required
   --port PORT     Local HTTP port, default8080 (binds127.0.0.1)
-  --no-gateway    Serve straight from the Python app, without the Rust entry service
-                  (for comparison or rollback); --gateway turns it back on (the default)
   --check         Validate Compose config only; never start containers
   --help          Show this help without Docker or filesystem changes
 Secrets are generated once in .env (mode600); media lives in a named Docker volume.
-The entry service image is pulled from ghcr.io; the other images are built here.
 No sudo, automatic backups, remote shell download, or global prune is performed.
 After install, open /admin and enter the printed setup code to claim site settings.
 Optional OpenSubtitles search: set the API key, username and password at /admin;
@@ -119,7 +116,7 @@ print(sum(j.get('status') in PENDING for j in list_jobs(os.environ.get('DATA_DIR
  printf '%s\n' "Converter recreated with memory $memory, CPUs $cpus (saved as CONVERTER_MEMORY/CONVERTER_CPUS in .env)."
 }
 main() {
- network=false danmaku=false domain='' port='' check=false gateway=''
+ network=false danmaku=false domain='' port='' check=false
  converter_mode=false memory_given=false cpus_given=false memory_arg='' cpus_arg=''
  while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -127,8 +124,6 @@ main() {
    --network) network=true; shift;;
    --danmaku) danmaku=true; shift;;
    --check) check=true; shift;;
-   --gateway) gateway=on; shift;;
-   --no-gateway) gateway=off; shift;;
    --converter) converter_mode=true; shift;;
    --domain|--port|--converter-memory|--converter-cpus)
     [ "$#" -ge 2 ] || fail "Missing value for $1"
@@ -141,7 +136,7 @@ main() {
   esac
  done
  if [ "$converter_mode" = true ]; then
-  [ "$network$danmaku$check" = falsefalsefalse ] && [ -z "$domain$port$gateway" ] || fail '--converter options cannot be combined with install options'
+  [ "$network$danmaku$check" = falsefalsefalse ] && [ -z "$domain$port" ] || fail '--converter options cannot be combined with install options'
   converter; return 0
  fi
  if [ -n "$domain" ]; then
@@ -195,14 +190,14 @@ ENV
  fi
  if [ -n "$domain" ]; then set_value CADDY_SITE "$domain"; set_value COOKIE_SECURE true; add_profile https; fi
  if [ -n "$port" ]; then set_value HOST_PORT "$port"; fi
- # Compose reads COMPOSE_FILE from .env: the entry service overlay is on unless switched off.
- if [ "$gateway" = off ]; then set_value COMPOSE_FILE compose.yml
- elif [ "$gateway" = on ] || [ -z "$(get_value COMPOSE_FILE)" ]; then set_value COMPOSE_FILE compose.yml:compose.gateway.yml
- fi
+ # The Rust entry service was removed: drop the COMPOSE_FILE line that put compose.gateway.yml in.
+ case "$(get_value COMPOSE_FILE)" in *compose.gateway.yml*)
+  grep -v '^COMPOSE_FILE=' .env > ".env.tmp.$$"; chmod 600 ".env.tmp.$$"; mv ".env.tmp.$$" .env;;
+ esac
  docker compose config --quiet
  if [ "$check" = true ]; then printf '%s\n' 'Configuration valid; no containers started.'; return 0; fi
  printf '%s\n' "Docker context: $(docker context show)"
- # --remove-orphans: switching the entry service off must free the port it published.
+ # --remove-orphans: a container left from a removed service (the entry service) frees its port.
  docker compose up --build --remove-orphans --detach --wait --wait-timeout 180
  domain=$(get_value CADDY_SITE)
  if [ -n "$domain" ]; then

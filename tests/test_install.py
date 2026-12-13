@@ -111,20 +111,14 @@ class InstallerTests(unittest.TestCase):
   self.assertEqual(read(existing)['COMPOSE_PROFILES'],'network,danmaku');self.assertNotEqual(tokens[0],tokens[1])
  def test_install_waits_and_preserves_data_no_backup_or_prune(self):
   root,env=self.sandbox();p=self.run_install(root,env);self.assertEqual(p.returncode,0,p.stderr);commands=(root/'commands').read_text();self.assertIn('up --build --remove-orphans --detach --wait',commands);self.assertNotIn('prune',commands);self.assertNotIn(' save ',commands);self.assertNotIn('down',commands)
- def test_entry_service_is_on_for_new_and_upgraded_installs_and_switchable(self):
-  compose=lambda root:dict(x.split('=',1) for x in (root/'.env').read_text().splitlines()).get('COMPOSE_FILE')
-  both,plain='compose.yml:compose.gateway.yml','compose.yml'
-  root,env=self.sandbox();p=self.run_install(root,env,'--check');self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(compose(root),both)
-  self.assertEqual(self.run_install(root,env,'--check','--no-gateway').returncode,0);self.assertEqual(compose(root),plain)
-  self.assertEqual(self.run_install(root,env,'--check').returncode,0);self.assertEqual(compose(root),plain,'a plain choice survives a rerun')
-  self.assertEqual(self.run_install(root,env,'--check','--gateway').returncode,0);self.assertEqual(compose(root),both)
-  upgraded,env2=self.sandbox();(upgraded/'.env').write_text('WATCH_PASSWORD='+'a'*64+'\nSITE_PASSWORD='+'b'*64+'\n')
-  p=self.run_install(upgraded,env2);self.assertEqual(p.returncode,0,p.stderr);self.assertEqual(compose(upgraded),both)
-  self.assertIn('ghcr.io',self.run_install(root,env,'--help').stdout)
- def test_converter_mode_refuses_the_entry_service_switch(self):
-  root,env=self.converter_sandbox()
-  for flag in ['--gateway','--no-gateway']:
-   p=self.run_converter(root,env,'--converter',flag);self.assertNotEqual(p.returncode,0);self.assertIn('cannot be combined',p.stderr);self.assertNotIn('up -d',self.commands(root))
+ def test_upgrade_drops_the_removed_entry_service_compose_file(self):
+  for value in ['compose.yml:compose.gateway.yml','compose.gateway.yml']:
+   root,env=self.sandbox();(root/'.env').write_text('WATCH_PASSWORD='+'a'*64+'\nSITE_PASSWORD='+'b'*64+'\nCOMPOSE_FILE='+value+'\nHOST_PORT=8080\n')
+   p=self.run_install(root,env);self.assertEqual(p.returncode,0,p.stderr);text=(root/'.env').read_text()
+   self.assertNotIn('COMPOSE_FILE',text);self.assertIn('HOST_PORT=8080',text);self.assertIn('WATCH_PASSWORD='+'a'*64,text)
+   self.assertIn('--remove-orphans',(root/'commands').read_text());self.assertEqual(oct((root/'.env').stat().st_mode&0o777),'0o600')
+  root,env=self.sandbox();(root/'.env').write_text('WATCH_PASSWORD='+'a'*64+'\nSITE_PASSWORD='+'b'*64+'\nCOMPOSE_FILE=compose.yml\n')
+  self.assertEqual(self.run_install(root,env,'--check').returncode,0);self.assertIn('COMPOSE_FILE=compose.yml\n',(root/'.env').read_text())
  def test_install_ends_with_the_site_settings_address_and_an_unclaimed_setup_code(self):
   root,env=self.sandbox();env['FAKE_SETUP_CODE']='ABCD-EFGH-JKLM';p=self.run_install(root,env);self.assertEqual(p.returncode,0,p.stderr)
   self.assertIn('http://127.0.0.1:8080/admin',p.stdout);self.assertIn('ABCD-EFGH-JKLM',p.stdout)
@@ -176,22 +170,9 @@ class ComposeShapeTests(unittest.TestCase):
  def test_every_service_log_is_bounded(self):
   import json
   env=os.environ.copy();env.update(WATCH_PASSWORD='fixture-signing-secret-not-for-deployment',SITE_PASSWORD='fixture-site-password-not-for-deployment',DANMU_TOKEN='f'*64)
-  for files in ['compose.yml','compose.yml:compose.gateway.yml']:
-   p=subprocess.run(['docker','compose','--profile','network','--profile','https','--profile','danmaku','config','--format','json'],cwd=ROOT,env={**env,'COMPOSE_FILE':files},capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stderr)
-   for name,service in json.loads(p.stdout)['services'].items():
-    self.assertEqual(service['logging'],{'driver':'json-file','options':{'max-size':'5m','max-file':'2'}},(files,name))
- def test_entry_service_overlay_takes_the_port_and_only_reads_data(self):
-  import json
-  env=os.environ.copy();env.update(WATCH_PASSWORD='fixture-signing-secret-not-for-deployment',SITE_PASSWORD='fixture-site-password-not-for-deployment',HOST_PORT='18123')
-  env.pop('GATEWAY_IMAGE',None);env.pop('GATEWAY_PULL_POLICY',None)
-  plain=json.loads(subprocess.run(['docker','compose','--profile','https','config','--format','json'],cwd=ROOT,env={**env,'COMPOSE_FILE':'compose.yml'},capture_output=True,text=True,check=True).stdout)['services']
-  self.assertNotIn('gateway',plain);self.assertEqual(plain['watch']['ports'][0]['published'],'18123');self.assertNotIn('WATCH_UPSTREAM',plain['https']['environment'])
-  s=json.loads(subprocess.run(['docker','compose','--profile','https','config','--format','json'],cwd=ROOT,env={**env,'COMPOSE_FILE':'compose.yml:compose.gateway.yml'},capture_output=True,text=True,check=True).stdout)['services']
-  g=s['gateway'];self.assertNotIn('ports',s['watch']);self.assertEqual((g['ports'][0]['host_ip'],g['ports'][0]['published'],g['ports'][0]['target']),('127.0.0.1','18123',8080))
-  self.assertEqual(g['image'],'ghcr.io/liu-qingyuan/together-cinema-gateway:latest');self.assertNotIn('build',g);self.assertEqual(g['pull_policy'],'always')
-  self.assertEqual({v['target']:v['read_only'] for v in g['volumes']},{'/data':True,'/app/web':True});self.assertTrue(g['read_only']);self.assertEqual(g['cap_drop'],['ALL'])
-  self.assertEqual(g['environment'],{'WATCH_PASSWORD':'fixture-signing-secret-not-for-deployment','GATEWAY_UPSTREAM':'watch:8080'})
-  self.assertEqual(s['https']['environment']['WATCH_UPSTREAM'],'gateway:8080');self.assertIn('gateway',s['https']['depends_on'])
+  p=subprocess.run(['docker','compose','--profile','network','--profile','https','--profile','danmaku','config','--format','json'],cwd=ROOT,env=env,capture_output=True,text=True);self.assertEqual(p.returncode,0,p.stderr)
+  for name,service in json.loads(p.stdout)['services'].items():
+   self.assertEqual(service['logging'],{'driver':'json-file','options':{'max-size':'5m','max-file':'2'}},name)
  def test_tmpfs_options_are_one_mount_not_yaml_flow_items(self):
   import json
   env=os.environ.copy();env['WATCH_PASSWORD']='fixture-signing-secret-not-for-deployment';env['SITE_PASSWORD']='fixture-site-password-not-for-deployment'

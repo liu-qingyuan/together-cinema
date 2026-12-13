@@ -15,7 +15,7 @@ python -m scripts.perf_baseline --output docs/evidence/perf-baseline.json
 
 加 `--caddy <caddy 可执行文件>` 时，同一应用前面套仓库的 `deploy/Caddyfile`（压缩与 Basic Auth，版本与 `compose.yml` 一致为好），量的是自部署用户实际拿到的字节；Basic Auth 头从首个请求起就带上，相当于浏览器已登录过网关。
 
-加 `--gateway <gateway 可执行文件>` 时，Rust 入口服务（`gateway/`）会放在应用前面；如果同时加了 `--caddy`，顺序是 Caddy → gateway → 应用。优化后的复测、Python 与 Rust 的服务端对比和最终建议见 [`performance-report.md`](performance-report.md)。
+优化后的复测、Python 与 Rust 入口服务的对比和最终建议见 [`performance-report.md`](performance-report.md)（入口服务已于 2026-12-13 移除）。
 
 ### #84 前后（首屏瘦身与压缩）
 

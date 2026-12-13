@@ -9,17 +9,6 @@ on:
 permissions:
   contents: read
 jobs:
-  gateway:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: gateway
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: cargo fmt --check
-      - run: cargo test --locked
-      - run: cargo clippy --locked --all-targets -- -D warnings
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -32,50 +21,18 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -v
       - run: node --test tests/*.test.cjs
-      # unittest above ran the HTTP contract against the local app alone, relay cases included.
-      - name: HTTP contract with the entry service in front of the local app
-        run: |
-          cargo build --locked --manifest-path gateway/Cargo.toml
-          python -m tests.test_http_contract --gateway gateway/target/debug/gateway -v
       - run: python scripts/check_release.py
       - run: sh -n install.sh uninstall.sh deploy/caddy-entrypoint.sh
-      - name: Build the entry service image (installs below use it instead of GHCR's)
-        run: |
-          docker build -t together-cinema-gateway:ci gateway
-          size=$(docker image inspect -f '{{.Size}}' together-cinema-gateway:ci)
-          echo "gateway image: $size bytes"
-          [ "$size" -le 20000000 ] || { echo "::error::gateway image exceeds 20 MB"; exit 1; }
       - name: Make a film for the HTTP contract
         run: |
           ffmpeg -v error -f lavfi -i testsrc2=size=320x180:rate=10 -t 2 -c:v libx264 -pix_fmt yuv420p \
             -movflags +faststart "$RUNNER_TEMP/contract.mp4"
-      # The same checks with the entry service (the default), then without it (--no-gateway).
-      - name: Install with the entry service
-        run: ./install.sh --port 18080
+      - run: ./install.sh --port 18080
         env:
           COMPOSE_PROJECT_NAME: together-cinema-ci
-          GATEWAY_IMAGE: together-cinema-gateway:ci
-          GATEWAY_PULL_POLICY: never
-      - name: Smoke and HTTP contract through the entry service
+      - name: Smoke and HTTP contract against the installed app
         env:
           COMPOSE_PROJECT_NAME: together-cinema-ci
-          GATEWAY_IMAGE: together-cinema-gateway:ci
-          GATEWAY_PULL_POLICY: never
-        run: |
-          python scripts/smoke.py http://127.0.0.1:18080
-          docker compose exec -T watch sh -c 'cat > /data/media/contract.mp4' < "$RUNNER_TEMP/contract.mp4"
-          python -m tests.test_http_contract --base-url http://127.0.0.1:18080 --plain-app --media contract.mp4 -v
-      - name: Install without the entry service
-        run: ./install.sh --port 18080 --no-gateway
-        env:
-          COMPOSE_PROJECT_NAME: together-cinema-ci
-          GATEWAY_IMAGE: together-cinema-gateway:ci
-          GATEWAY_PULL_POLICY: never
-      - name: Smoke and HTTP contract against the Python app alone
-        env:
-          COMPOSE_PROJECT_NAME: together-cinema-ci
-          GATEWAY_IMAGE: together-cinema-gateway:ci
-          GATEWAY_PULL_POLICY: never
         run: |
           python scripts/smoke.py http://127.0.0.1:18080
           docker compose exec -T watch sh -c 'cat > /data/media/contract.mp4' < "$RUNNER_TEMP/contract.mp4"

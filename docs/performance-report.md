@@ -1,5 +1,7 @@
 # Python 与 Rust 入口服务对比报告（Spec #81，#92）
 
+> **历史记录。** 用户根据本报告决定不再迁移，Rust 入口服务（`gateway/`、`compose.gateway.yml`、`./install.sh --gateway`／`--no-gateway`）已于 2026-12-13 从仓库移除，部署回到只有 Python 的 `compose.yml`。下文提到的 `scripts/gateway_bench.py`、`scripts/gateway_front.py`、`perf_baseline.py --gateway`、`guide_smoke --gateway` 等测量脚本和选项也已删除，不能再按文中命令复现入口服务一侧；原始数据仍保留在 `docs/evidence/` 中。
+
 本报告用同一套方法比较三组数据：优化前基线、Python 优化后（#84–#88），以及 Rust 入口服务（gateway，#89、#90）放在 watch 前面。用户据此决定后端是否继续迁移到 Rust。
 
 ## 结论与建议
