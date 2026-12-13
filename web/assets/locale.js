@@ -1,7 +1,10 @@
 /* Local presentation only: never owns a room, socket, or media lifecycle. */
 (() => {
   'use strict';
-  const messages = globalThis.CinemaMessages;
+  // One pack per language (locale-<language>.js); only the shown language's pack is downloaded.
+  const messages = globalThis.CinemaMessages ||= {};
+  const PACK_VERSION = 1;  // bump with every pack edit, and this file's ?v= in index.html and admin.html
+  const packUrl = name => '/assets/locale-' + name + '.js?v=' + PACK_VERSION;
   const storageKey = 'watchLanguage', supported = ['zh-CN', 'en'];
   let saved;
   try { saved = localStorage.getItem(storageKey); } catch {}
@@ -10,6 +13,8 @@
       const base = String(value).toLowerCase().split('-')[0];
       return base === 'zh' ? 'zh-CN' : base === 'en' ? 'en' : null;
     }).find(Boolean) || 'zh-CN';
+  // Parser-blocking like the old single table: page scripts after this one call t() at once.
+  if (!messages[language]) globalThis.document?.write('<script src="' + packUrl(language) + '"><\/script>');
   const bindings = new WeakMap();
   const message = (key, values = {}) => ({key, values});
   function render(value) {
@@ -20,7 +25,7 @@
     return String(value ?? '');
   }
   function t(key, values = {}) {
-    const template = messages[key]?.[language];
+    const template = messages[language][key];
     if (template === undefined) throw Error('Missing translation: ' + key + '/' + language);
     return template.replace(/\{(\w+)\}/g, (_, name) => {
       if (!(name in values)) throw Error('Missing interpolation: ' + key + '/' + name);
@@ -59,8 +64,19 @@
     const select = doc.getElementById('interfaceLanguage');
     if (select) select.value = language;
   }
+  function loadPack(name) {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = packUrl(name);
+      script.onload = resolve;
+      script.onerror = () => { script.remove(); reject(Error('Language pack failed: ' + name)); };
+      document.head.append(script);
+    });
+  }
+  // Switches at once when the pack is here; otherwise returns a promise settled once it has loaded.
   function setLanguage(next) {
     if (!supported.includes(next)) throw Error('Unsupported language: ' + next);
+    if (!messages[next]) return loadPack(next).then(() => setLanguage(next));
     language = next;
     try { localStorage.setItem(storageKey, next); } catch {}
     apply();
@@ -69,19 +85,20 @@
   function error(value) {
     if (value?.localeKey) return message(value.localeKey);
     const code = value?.code || (value?.name ? 'browser_' + value.name : null);
-    return code && messages['error.' + code] ? message('error.' + code) : value?.message || String(value);
+    return code && messages[language]['error.' + code] ? message('error.' + code) : value?.message || String(value);
   }
   async function responseError(response) {
     const value = new Error(await response.text());
     value.code = response.headers.get('X-Cinema-Error');
     return value;
   }
-  globalThis.CinemaLocale = {get language() { return language; }, t, message, text, setLanguage,
+  globalThis.CinemaLocale = {get language() { return language; }, t, has: key => key in messages[language], message, text, setLanguage,
     error, responseError, date: (date, options) => ({date, options}),
     failure: key => Object.assign(new Error(t(key)), {localeKey: key})};
   globalThis.document?.addEventListener('DOMContentLoaded', () => {
     apply();
     const select = document.getElementById('interfaceLanguage');
-    if (select) select.addEventListener('change', () => setLanguage(select.value));
+    // A pack that fails to load leaves the page, and the menu, in the current language.
+    if (select) select.addEventListener('change', () => setLanguage(select.value)?.catch(() => { select.value = language; }));
   });
 })();

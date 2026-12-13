@@ -13,6 +13,18 @@ python -m scripts.perf_baseline --output docs/evidence/perf-baseline.json
 - `load`：DevTools “Fast 4G” 网络下首次与再次打开 `/?room=01`，记录线上传输字节（CDP `encodedDataLength`，含响应头）、请求数、DOMContentLoaded／load 与进房用时，以及逐个资源。
 - `playback_cpu`：CPU 降速 4 倍、弹幕开启、播放 60 秒，记录主线程 CPU 时间（CDP `Performance.getMetrics` 的 `TaskDuration`，线程时间）及脚本、布局、样式分项。
 
+加 `--caddy <caddy 可执行文件>` 时，同一应用前面套仓库的 `deploy/Caddyfile`（压缩与 Basic Auth，版本与 `compose.yml` 一致为好），量的是自部署用户实际拿到的字节；Basic Auth 头从首个请求起就带上，相当于浏览器已登录过网关。
+
+### #84 前后（首屏瘦身与压缩）
+
+| 文件 | 目标 | 首次访问 | 再次访问 |
+| --- | --- | --- | --- |
+| [`perf-baseline.json`](evidence/perf-baseline.json) | 优化前，裸应用 | 746,158 B | 262,721 B |
+| [`perf-after-84.json`](evidence/perf-after-84.json) | #84 后，裸应用 | 718,325 B（−4%） | 198,687 B（−24%） |
+| [`perf-after-84-caddy.json`](evidence/perf-after-84-caddy.json) | #84 后，经 `deploy/Caddyfile` | 410,291 B（−45%） | 91,675 B（−65%） |
+
+测的是进房页 `/?room=01`，所以播放器仍在首次访问里；展厅不再下载播放器、只下当前语言词条由 `scripts/gallery_smoke.py` 断言。裸应用下降来自语言分包（脚本 −28 KB）和 144 px 缩略图（再次访问图片 106 KB → 42 KB）；经 Caddy 再加上文本压缩。再次访问剩下的主要是每次必取的 `no-store` 页面（压缩后约 47 KB）。三次的播放 CPU 在 12.5～16.3 秒间波动，#84 未改播放路径，视为本机负载噪声。
+
 空间部分只用标准库，可把脚本单独拷到 Docker 主机运行：
 
 ```bash

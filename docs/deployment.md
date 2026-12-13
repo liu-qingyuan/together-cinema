@@ -17,6 +17,20 @@ DNS、80/443端口和证书签发依赖真实网络。显示Ready表示Compose�
 
 已有反向代理时可保留本机监听，由自己的HTTPS代理转发8080，并自行配置访问保护、WebSocket和流式传输。应用与原站中转不能等同于通用开放代理。
 
+缓存与压缩：应用自己给带版本号的 `/assets/*` 发一年 `immutable`，`/room-art/*`、`/scenes/*` 发一小时，页面、API、上传封面与影片发 `no-store`；内置 Caddy 用 `encode zstd gzip` 压缩文本响应（影片和图片本身已压缩，不受影响）。自己的代理不要再给 `/assets`、`/room-art` 叠加 `Cache-Control`／`no-store`，并对文本类型开压缩。nginx 示例（放进站点现有的 `server { }`，HTML 在 `gzip on` 后默认压缩）：
+
+```nginx
+gzip on;
+gzip_vary on;
+gzip_comp_level 5;
+gzip_min_length 512;
+gzip_types text/css text/javascript application/javascript application/json image/svg+xml text/plain;
+# 删除 /assets/、/room-art/ 等 location 里的 add_header Cache-Control "private, no-store" 和 expires；
+# 让应用自己的 Cache-Control 原样透传。
+```
+
+改后用 `python -m tests.test_http_contract --base-url https://<域名> --basic-auth cinema:<口令>` 检查（不加 `--plain-app`），缓存与压缩用例应全部通过。
+
 ## 站点设置（/admin）
 
 `./install.sh` 结束时显示站点设置地址 `Site settings: <站点地址>/admin`；站点还没有管理员时，同时显示一次性设置码 `Setup code (one-time, enter it at /admin): ...`。设置码也写在应用日志里：`docker compose logs watch`。安装器读不到设置码时（例如容器还没就绪）会提示改用这条命令查看。

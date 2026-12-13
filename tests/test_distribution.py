@@ -30,7 +30,7 @@ class SceneDistributionTests(unittest.IsolatedAsyncioTestCase):
     r=await c.get('/scenes/sources.json');self.assertEqual(r.status,200);rooms=[x for x in await r.json() if x.get('collection')=='room'];self.assertEqual(len(rooms),8)
     for work in rooms:
      self.assertTrue(work['author']);self.assertTrue(work['source'].startswith('https://'));self.assertTrue(work['license'])
-     for variant in ('thumb','compact','wide'):
+     for variant in ('thumb','thumb-144','compact','wide'):
       image=await c.get(f"/room-art/{work['key']}-{variant}.webp");self.assertEqual(image.status,200);self.assertEqual((await image.read())[:4],b'RIFF')
     self.assertEqual((await c.get('/room-art/missing-wide.webp')).status,404)
     for name in ['secret.svg','sources.json.bak','v1-anime.svg','v1-anime.svg%2f..%2fserver.py']:

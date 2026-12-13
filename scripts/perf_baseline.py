@@ -1,6 +1,8 @@
 """Performance and space measurement of Spec #81; see docs/performance-baseline.md.
 
     python -m scripts.perf_baseline --output docs/evidence/perf-baseline.json
+    # The same, through deploy/Caddyfile (compression, basic auth) run by a local Caddy binary:
+    python -m scripts.perf_baseline --caddy ~/bin/caddy --output docs/evidence/perf-after-84-caddy.json
     # On a Docker host, with or without the browser part:
     python3 scripts/perf_baseline.py --no-browser --space --image together-cinema-watch --data-dir /srv/cinema/data
 
@@ -16,13 +18,19 @@ Never touches a personal deployment or real films.
 """
 import argparse
 import asyncio
+import base64
+import contextlib
 import datetime
 import json
+import os
+import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -97,8 +105,41 @@ async def visit(page, cdp, url):
             **timing, 'room_entered_ms': round(entered * 1000), 'bytes_by_type': by_type, 'resources': listed}
 
 
-async def load(browser, url):
-    context = await browser.new_context(**PHONE)
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        return probe.getsockname()[1]
+
+
+@contextlib.contextmanager
+def caddy_proxy(binary, upstream_port, directory):
+    """deploy/Caddyfile on a loopback port in front of the app; yields (base URL, basic-auth password)."""
+    password = secrets.token_urlsafe(12)
+    hashed = run(binary, 'hash-password', '--plaintext', password).strip()
+    port = free_port()
+    env = dict(os.environ, CADDY_SITE='http://127.0.0.1:%d' % port, BASIC_AUTH_HASH=hashed,
+               WATCH_UPSTREAM='127.0.0.1:%d' % upstream_port, CADDY_ADMIN='127.0.0.1:%d' % free_port(),
+               XDG_DATA_HOME=str(directory / 'caddy-data'), XDG_CONFIG_HOME=str(directory / 'caddy-config'))
+    process = subprocess.Popen([binary, 'run', '--config', str(ROOT / 'deploy/Caddyfile'), '--adapter', 'caddyfile'],
+                               env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 15
+        while True:
+            try:
+                socket.create_connection(('127.0.0.1', port), timeout=1).close()
+                break
+            except OSError:
+                if process.poll() is not None or time.monotonic() > deadline:
+                    raise RuntimeError('Caddy did not start')
+                time.sleep(.1)
+        yield 'http://127.0.0.1:%d' % port, password
+    finally:
+        process.terminate()
+        process.wait()
+
+
+async def load(browser, url, headers):
+    context = await browser.new_context(**PHONE, extra_http_headers=headers)
     await context.add_init_script("localStorage.setItem('watchNickname','测量')")
     page = await context.new_page()
     cdp = await context.new_cdp_session(page)
@@ -111,8 +152,8 @@ async def load(browser, url):
             'first': first, 'repeat': repeat}
 
 
-async def playback(browser, url):
-    context = await browser.new_context(**PHONE)
+async def playback(browser, url, headers):
+    context = await browser.new_context(**PHONE, extra_http_headers=headers)
     await context.add_init_script("localStorage.setItem('watchNickname','测量')")
     page = await context.new_page()
     await page.goto(url)
@@ -149,7 +190,7 @@ async def playback(browser, url):
             'video_dropped_frames': video['dropped_frames'], 'video_total_frames': video['total_frames']}
 
 
-async def browser_part():
+async def browser_part(caddy):
     from aiohttp.test_utils import TestServer
     from playwright.async_api import async_playwright
     from cinema.server import create_app
@@ -157,14 +198,27 @@ async def browser_part():
         made = fixture(Path(directory))
         app = create_app(Path(directory), 'baseline-synthetic-secret', secure=False)
         async with TestServer(app, host='127.0.0.1') as server, async_playwright() as playwright:
-            browser = await playwright.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
-            url = str(server.make_url('/?room=01'))
-            try:
-                return {'target': 'local Python app (aiohttp, no reverse proxy)', 'fixture': made,
-                        'browser': {'chrome': browser.version, 'device': PHONE},
-                        'load': await load(browser, url), 'playback_cpu': await playback(browser, url)}
-            finally:
-                await browser.close()
+            with (caddy_proxy(caddy, server.port, Path(directory)) if caddy else
+                  contextlib.nullcontext((str(server.make_url('')).rstrip('/'), None))) as (base, password):
+                target = 'local Python app behind deploy/Caddyfile (Caddy %s)' % run(caddy, 'version').split()[0] \
+                    if caddy else 'local Python app (aiohttp, no reverse proxy)'
+                # Sent up front, as a browser does after the site's first login prompt. Not Playwright's
+                # http_credentials: it intercepts requests, which turns Chrome's HTTP cache off.
+                headers = {'Authorization': 'Basic ' + base64.b64encode(b'cinema:' + password.encode()).decode()} \
+                    if caddy else {}
+                if caddy:
+                    # The first login costs Caddy a bcrypt check (~0.7 s) that it then caches for the
+                    # process; pay it here, off the event loop serving the app, not in the first visit.
+                    await asyncio.to_thread(lambda: urllib.request.urlopen(
+                        urllib.request.Request(base + '/healthz', headers=headers)).read())
+                browser = await playwright.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
+                url = base + '/?room=01'
+                try:
+                    return {'target': target, 'fixture': made, 'browser': {'chrome': browser.version, 'device': PHONE},
+                            'load': await load(browser, url, headers),
+                            'playback_cpu': await playback(browser, url, headers)}
+                finally:
+                    await browser.close()
 
 
 def run(*command):
@@ -194,6 +248,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--output', type=Path, help='write JSON here instead of stdout')
     parser.add_argument('--no-browser', action='store_true', help='skip the browser part')
+    parser.add_argument('--caddy', help='Caddy binary: measure through deploy/Caddyfile instead of the bare app')
     parser.add_argument('--space', action='store_true', help='measure disk, images and data directories')
     parser.add_argument('--image', action='append', default=[], help='Docker image to break into layers (repeatable)')
     parser.add_argument('--data-dir', action='append', default=[], help='directory whose entries are sized (repeatable)')
@@ -203,7 +258,7 @@ def main():
     result = {'measured_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds'), 'commit': commit}
     if not args.no_browser:
         sys.path.insert(0, str(ROOT))
-        result.update(asyncio.run(browser_part()))
+        result.update(asyncio.run(browser_part(args.caddy and str(Path(args.caddy).expanduser()))))
     if args.space:
         result['space'] = space_part(args.image, args.data_dir, args.disk)
     text = json.dumps(result, ensure_ascii=False, indent=2) + '\n'

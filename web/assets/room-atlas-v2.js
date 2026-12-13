@@ -20,7 +20,7 @@
         const index = document.createElement('span'), label = document.createElement('span'), name = document.createElement('b'), category = document.createElement('small'), dot = document.createElement('i');
         button.type='button'; button.className='scene-choice'; button.dataset.sceneChoice=work.key; button.setAttribute('aria-pressed','false');
         index.className='atlas-index';index.textContent=String(i+1).padStart(2,'0');
-        thumb.src=artUrl(work,'thumb');thumb.alt='';thumb.loading='lazy';thumb.width=72;thumb.height=43;thumb.style.objectPosition='center '+(work.focus*100)+'%';
+        thumb.src=artUrl(work,'thumb-144');thumb.alt='';thumb.loading='lazy';thumb.width=72;thumb.height=43;thumb.style.objectPosition='center '+(work.focus*100)+'%';
         label.className='atlas-label';locale.text(name,message('atlas.scene.'+work.key));locale.text(category,message('atlas.category',{genre:message('atlas.genre.'+work.key),index:index.textContent}));label.append(name,category);
         dot.className='atlas-dot';dot.setAttribute('aria-hidden','true');
         button.append(index,thumb,label,dot);button.addEventListener('click',()=>choose(button,true));
