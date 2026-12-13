@@ -26,6 +26,7 @@ flowchart TB
     browser -->|Apply personal settings| preferences
   end
   subgraph host["Self-hosted deployment"]
+    gateway["gateway · Rust entry service (default)<br/>Pages, assets and /media; passes the rest to watch"]
     watch["watch · Python / aiohttp<br/>Room control, HTTP media and source lifecycle"]
     converter["converter · Python / FFmpeg<br/>Separate process for queued uploads"]
     data[("Persistent data · media volume<br/>Library, subtitles, conversion queue and records")]
@@ -33,24 +34,27 @@ flowchart TB
     watch -->|File I/O: write uploads and jobs; read library| data
     converter -->|File I/O: read jobs and uploaded sources; publish playable files| data
     watch -->|Internal HTTP: request dynamic candidates| extractor
+    gateway -->|Read-only: films for /media| data
+    gateway -->|HTTP / WebSocket: everything else, unchanged| watch
   end
   origin["External media origin"]
-  browser -->|WebSocket /ws: submit host operations| watch
-  watch -->|WebSocket /ws: broadcast room snapshots| browser
-  browser -->|HTTP: request local or relayed media| watch
+  browser -->|HTTP / WebSocket: every request| gateway
+  browser -.->|WebSocket /ws: submit host operations| watch
+  watch -.->|WebSocket /ws: broadcast room snapshots| browser
+  browser -.->|HTTP: request relayed media| watch
   browser -->|HTTPS: request direct media| origin
   watch -->|HTTPS: resolve sources; fetch relayed media| origin
   extractor -->|HTTPS: discover dynamic media| origin
 ```
 
-The optional HTTPS gateway and WebRTC / TURN voice paths are omitted. Neither is a video relay or conversion worker. [Compose](../../compose.yml) defines the actual services and shared volumes.
+Dotted lines pass through the entry service, which forwards them unchanged; `./install.sh --no-gateway` removes it and watch answers the browser directly ([deployment guide](../deployment.md)). The optional HTTPS gateway (Caddy) and WebRTC / TURN voice paths are omitted. Neither is a video relay or conversion worker. [Compose](../../compose.yml) defines the actual services and shared volumes.
 
 ### Four separate paths
 
 | Path | Current behavior | Source entry points |
 | --- | --- | --- |
 | **Sync control** | Browsers send operations to `/ws`. The server checks the host and broadcasts source, position, pause and playback-rate snapshots. Each browser plays and corrects its own timeline. Chat and danmaku also use room messages, but video bytes do not. | [`control()` / `apply()`](../../web/index.html), [`Room` / `websocket()`](../../cinema/server.py) |
-| **Media** | `watch` serves local library files at `/media/{name}`. Network sources are resolved and explicitly selected, then fetched in direct or relay mode (below). | [`setPlaybackSource()`](../../web/index.html), [`ExternalMedia`](../../cinema/external_media.py) |
+| **Media** | The entry service serves local library files at `/media/{name}` (`watch` does when the entry service is off). Network sources are resolved and explicitly selected, then fetched in direct or relay mode (below). | [`setPlaybackSource()`](../../web/index.html), [`ExternalMedia`](../../cinema/external_media.py) |
 | **Background conversion** | When an upload finishes, watch reads and classifies every file by its content. Uploads that only need remuxing or audio conversion (MKV / AVI, including renamed files of those kinds) enter a persistent queue; the separate `converter` runs FFmpeg, copying the video, and publishes successful output to the library; the browser queries job status. Video that would need re-encoding, HDR that would need remuxing and unreadable files are rejected on the spot with 422 and never queued. The video processing panel shows only the film name, status and progress, with no time estimates. Conversion is not part of room sync, and the server never re-encodes video. | [`publish_upload()`](../../cinema/server.py), [`enqueue()` / `work_once()` / `process_job()`](../../cinema/conversion.py) |
 | **Personal preferences** | Chinese/English interface language, day/night appearance, personal scenery and subtitle/danmaku visibility affect only the local browser. Some choices persist in browser storage; brightness, contrast and text-subtitle size apply only to the current page. They do not change a friend's display. | [`locale.js`](../../web/assets/locale.js), [`appearance.js`](../../web/assets/appearance.js), [`room-atlas-v2.js`](../../web/assets/room-atlas-v2.js), [page settings](../../web/index.html) |
 

@@ -26,6 +26,7 @@ flowchart TB
     browser -->|应用个人设置| preferences
   end
   subgraph host["自托管部署"]
+    gateway["gateway · Rust 入口服务（默认）<br/>页面、静态资源与 /media，其余转发给 watch"]
     watch["watch · Python / aiohttp<br/>房间控制、HTTP 媒体与片源生命周期"]
     converter["converter · Python / FFmpeg<br/>独立进程处理待转换上传"]
     data[("持久数据 · media 数据卷<br/>片库、字幕、转换队列与记录")]
@@ -33,24 +34,27 @@ flowchart TB
     watch -->|文件 I/O：写入上传与队列、读取片库| data
     converter -->|文件 I/O：读取队列与上传源文件、发布可播文件| data
     watch -->|内部 HTTP：请求动态候选| extractor
+    gateway -->|只读：/media 影片| data
+    gateway -->|HTTP / WebSocket：其余请求原样转发| watch
   end
   origin["外部媒体原站"]
-  browser -->|WebSocket /ws：提交房主操作| watch
-  watch -->|WebSocket /ws：广播房间快照| browser
-  browser -->|HTTP：请求本地或中转媒体| watch
+  browser -->|HTTP / WebSocket：所有请求| gateway
+  browser -.->|WebSocket /ws：提交房主操作| watch
+  watch -.->|WebSocket /ws：广播房间快照| browser
+  browser -.->|HTTP：请求中转媒体| watch
   browser -->|HTTPS：直连请求媒体| origin
   watch -->|HTTPS：解析地址；中转取流| origin
   extractor -->|HTTPS：探测动态网页| origin
 ```
 
-图中省略了可选 HTTPS 网关与语音的 WebRTC / TURN 链路；它们不是影片中转或转换进程。实际启动单元和共享卷以 [Compose](../../compose.yml) 为准。
+虚线经入口服务原样转发；`./install.sh --no-gateway` 去掉入口服务后由 watch 直接回答浏览器（见[部署指南](../deployment.md)）。图中省略了可选 HTTPS 网关（Caddy）与语音的 WebRTC / TURN 链路；它们不是影片中转或转换进程。实际启动单元和共享卷以 [Compose](../../compose.yml) 为准。
 
 ### 四条路径，不要混为一谈
 
 | 路径 | 当前行为 | 源码入口 |
 | --- | --- | --- |
 | **同步控制** | 浏览器向 `/ws` 发送操作；服务端校验房主后广播片源、进度、暂停与倍速快照，各端自行播放并校准。聊天、弹幕也走房间消息，但影片字节不走这里。 | [`control()` / `apply()`](../../web/index.html)、[`Room` / `websocket()`](../../cinema/server.py) |
-| **媒体流** | 本地影片由 `watch` 的 `/media/{name}` 提供；网络片源先解析并选择候选，再按直连／中转模式取流（见下）。 | [`setPlaybackSource()`](../../web/index.html)、[`ExternalMedia`](../../cinema/external_media.py) |
+| **媒体流** | 本地影片由入口服务的 `/media/{name}` 提供（关掉入口服务时由 `watch` 提供）；网络片源先解析并选择候选，再按直连／中转模式取流（见下）。 | [`setPlaybackSource()`](../../web/index.html)、[`ExternalMedia`](../../cinema/external_media.py) |
 | **后台转换** | watch 在上传完成时按内容读取每个文件并分类：需要只换封装或只转音轨的上传（MKV / AVI 及改了扩展名的同类文件）进入持久队列，独立 `converter` 调用 FFmpeg 复制视频；成功后发布到片库，浏览器查询任务状态。需要重新编码的视频、需换封装的 HDR 和无法读取的文件当场以 422 拒绝，不进队列。视频处理面板只显示影片名、状态和进度，不估算耗时。转换不占用房间同步流程，服务器从不重新编码视频。 | [`publish_upload()`](../../cinema/server.py)、[`enqueue()` / `work_once()` / `process_job()`](../../cinema/conversion.py) |
 | **个人偏好** | 简中／英文界面语言、日夜外观、私人风景与字幕／弹幕显示等只影响本机；部分保存在浏览器存储，亮度、对比度与文字字幕字号仅在当前页面生效。它们不会改变朋友的画面。 | [`locale.js`](../../web/assets/locale.js)、[`appearance.js`](../../web/assets/appearance.js)、[`room-atlas-v2.js`](../../web/assets/room-atlas-v2.js)、[页面设置](../../web/index.html) |
 
