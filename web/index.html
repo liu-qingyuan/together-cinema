@@ -283,9 +283,19 @@ video.addEventListener('load',event=>{if(event.target.localName==='track')shiftS
 for(const type of ['loadstart','emptied'])video.addEventListener(type,()=>{if(selected!==subtitleOffsetFilm){subtitleOffsetFilm=selected;setSubtitleOffset(0)}});
 // Artplayer downloads when a room is entered (loadPlayer), never in the gallery.
 let art=null,playerLoading=null;
+// Adapter for the pinned Artplayer: it shows the top settings panel again whenever an item changes or the
+// aspect ratio is re-applied (a film's metadata, a resize); an open menu now changes panel only on a click in it.
+function keepSettingsPanel(setting){
+ const render=setting.render.bind(setting);let clicked=false;
+ setting.$parent.addEventListener('click',()=>{clicked=true},true);
+ setting.$parent.addEventListener('click',()=>{clicked=false});
+ const live=panel=>{if(panel===setting.option)return panel;const owner=panel?.[0]?.$parent,now=owner&&setting.find(owner.name);return now?.selector?.length?now.selector:null};
+ setting.render=(panel=setting.option)=>render(!clicked&&setting.show&&live(setting.active)||panel);
+}
 function mountPlayer(){
 art=new Artplayer({container:'#artMount',proxy:()=>video,url:'',theme:'#b1bfff',lang:L.language.toLowerCase(),setting:true,aspectRatio:true,flip:true,fullscreen:false,fullscreenWeb:false,pip:false,lock:true,hotkey:false,mutex:false,playsInline:true,autoSize:false,gesture:false,fastForward:false,miniProgressBar:true,moreVideoAttr:{playsinline:true,disablePictureInPicture:true},settings:[{name:'roomSpeed',html:localeHTML('player.speed'),tooltip:'1×',selector:speedChoices(1),onSelect:selectArtSpeed},{name:'roomSubtitles',html:localeHTML('subtitle.title'),tooltip:t('subtitle.off'),width:250,selector:[{html:t('subtitle.off'),value:'off',default:true}],onSelect:selectArtSubtitle},subtitleOffsetSettings(),danmakuSettings(),{name:'webFullscreen',html:localeHTML('player.webFullscreenMode'),switch:preferences.getItem('watchWebFullscreen')==='1',onSwitch:item=>{preferences.setItem('watchWebFullscreen',item.switch?'0':'1');return !item.switch}}],controls:[{name:'roomSnapshot',position:'right',index:20,html:t('player.snapshot'),tooltip:t('player.snapshotHint'),click:()=>$('captureFrame').click()},{name:'roomFullscreen',position:'right',index:40,html:$('videoFullscreen')}]});
 window.watchArt=art;
+keepSettingsPanel(art.setting);
 // Danmaku draw above the video and subtitles but under Artplayer's controls and settings menu.
 art.template.$video.after($('danmakuLayer'));
 new MutationObserver(syncArtSubtitles).observe($('subtitleSelect'),{childList:true});

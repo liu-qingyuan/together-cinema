@@ -1234,6 +1234,20 @@ async def subtitle_offset_menu(page):
     return panel
 
 
+async def offset_menu_stays(page, look):
+    """The open subtitle offset panel stays open when the player re-applies its aspect ratio (a window
+    resize, a phone turning, a film's metadata loading) and when the subtitle list is rebuilt."""
+    reset = page.locator(PANEL).locator('[data-name="subtitleOffsetReset"]')
+    reapplied = await page.evaluate_handle("({done: new Promise(resolve => watchArt.once('aspectRatio', resolve))})")
+    size = page.viewport_size
+    await page.set_viewport_size({**size, 'height': size['height'] - 40})
+    await page.evaluate('waiting => waiting.done', reapplied)
+    await page.set_viewport_size(size)
+    await expect(reset, look).to_be_visible()
+    await pick_subtitle(page, await page.evaluate("document.querySelector('#subtitleSelect').selectedOptions[0].text"))
+    await expect(reset, look).to_be_visible()
+
+
 async def offset_shown(page):
     """The offset the open panel shows, and the one its menu item shows."""
     panel = await subtitle_offset_menu(page)
@@ -1268,6 +1282,7 @@ async def subtitle_offset(page, look, browser, server, errors, artifacts):
     await expect(panel.locator('.art-setting-item-back')).to_have_text(ui['item'])
     assert [(await panel.locator(f'[data-name="{name}"] .art-setting-item-left').inner_text()).strip()
             for name in OFFSET_STEPS] == ui['steps'], look
+    await offset_menu_stays(page, look)
     assert await offset_shown(page) == (zero, zero), look
     for _ in range(3):
         await panel.locator('[data-name="subtitleOffsetLater"]').click()
