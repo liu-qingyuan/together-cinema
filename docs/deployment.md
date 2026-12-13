@@ -17,7 +17,7 @@ DNS、80/443端口和证书签发依赖真实网络。显示Ready表示Compose�
 
 ## 入口服务（Rust）
 
-`./install.sh` 默认在 watch 前面运行入口服务 `gateway`（源码在 [`gateway/`](../gateway/)）。它自己提供页面与静态资源（`/`、`/help/`、`/assets/`、`/scenes/`、`/room-art/`、`/admin` 页面）和 `/media/` 影片；缓存头、ETag、Range／206、`watch_session` 校验和错误响应都与 watch 一致。其余请求——API、WebSocket、上传、站点设置登录（`admin_session`）和网络中转——原样转发给 watch，上传按流转发、不在入口服务缓存。浏览器看到的行为不变；和 watch 一样，入口服务本身不压缩（压缩由 Caddy 或你自己的代理负责）。
+`./install.sh` 默认在 watch 前面运行入口服务 `gateway`（源码在 [`gateway/`](../gateway/)）。它自己提供页面与静态资源（`/`、`/help/`、`/assets/`、`/scenes/`、`/room-art/`、`/admin` 页面）、`/media/` 影片和网络中转（`/api/network/{id}/play`：取流、HLS 清单改写、分片共享缓存、并发上限）；缓存头、ETag、Range／206、`watch_session` 校验和错误响应都与 watch 一致。网络片源和每日中转额度仍只在 watch：入口服务每次中转先请 watch 准入（内部接口 `/internal/relay/…`，凭 `WATCH_PASSWORD` 派生的密钥），再按 1 MiB 向它租用额度，所以额度只算一份。其余请求——API、WebSocket、上传、站点设置登录（`admin_session`）——原样转发给 watch，上传按流转发、不在入口服务缓存。浏览器看到的行为不变；和 watch 一样，入口服务本身不压缩（压缩由 Caddy 或你自己的代理负责）。
 
 - **镜像**：`ghcr.io/liu-qingyuan/together-cinema-gateway`，由 GitHub Actions 构建 amd64 与 arm64。每次运行 `./install.sh` 都拉取 `latest`（最新正式版），服务器上不编译 Rust；watch、converter、extractor 仍在本机构建。要固定版本，在 `.env` 写 `GATEWAY_IMAGE=ghcr.io/liu-qingyuan/together-cinema-gateway:X.Y.Z`。
 - **页面文件**：来自当前目录的 `web/`（只读挂载），与本机构建的 watch 镜像同源；影片目录只读挂载数据卷。

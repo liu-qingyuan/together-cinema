@@ -32,6 +32,11 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -v
       - run: node --test tests/*.test.cjs
+      # unittest above ran the HTTP contract against the local app alone, relay cases included.
+      - name: HTTP contract with the entry service in front of the local app
+        run: |
+          cargo build --locked --manifest-path gateway/Cargo.toml
+          python -m tests.test_http_contract --gateway gateway/target/debug/gateway -v
       - run: python scripts/check_release.py
       - run: sh -n install.sh uninstall.sh deploy/caddy-entrypoint.sh
       - name: Build the entry service image (installs below use it instead of GHCR's)

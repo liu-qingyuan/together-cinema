@@ -289,23 +289,57 @@ class ExternalMedia:
    outgoing['Cache-Control']='no-store';outgoing['Content-Length']=str(received)
    return FragmentData(body,response.status,outgoing)
   finally:response.release()
- async def play(self,request):
-  source=self.sources.get(request.match_info['source_id'])
-  if not source:raise web.HTTPGone(text='片源已释放，请重新解析',headers={'X-Cinema-Error':'source_expired'})
-  if self.sem.locked():raise web.HTTPTooManyRequests(text='中转并发达到上限',headers={'X-Cinema-Error':'relay_busy'})
+ def relayed(self):
+  """Bytes relayed in the current 24-hour period."""
   if time.monotonic()-self.period>86400:self.bytes_sent=0;self.period=time.monotonic()
-  if self.bytes_sent>=self.daily_limit:raise web.HTTPTooManyRequests(text='中转24小时流量额度已用完',headers={'X-Cinema-Error':'relay_quota'})
-  source.touched=time.monotonic();source.was_active=True;url=source.info['url'];encoded=request.query.get('u')
+  return self.bytes_sent
+ def take(self,wanted):
+  """Up to `wanted` bytes of the 24-hour relay quota, counted as relayed at once."""
+  granted=max(0,min(wanted,self.daily_limit-self.relayed()));self.bytes_sent+=granted
+  return granted
+ def admit(self,source_id,encoded,signature,busy):
+  """The checks before a relay request streams, here or in the gateway: `(source, url, manifest)`,
+  `manifest` the master playlist of a source with separate audio, else None."""
+  source=self.sources.get(source_id)
+  if not source:raise web.HTTPGone(text='片源已释放，请重新解析',headers={'X-Cinema-Error':'source_expired'})
+  if busy:raise web.HTTPTooManyRequests(text='中转并发达到上限',headers={'X-Cinema-Error':'relay_busy'})
+  if self.relayed()>=self.daily_limit:raise web.HTTPTooManyRequests(text='中转24小时流量额度已用完',headers={'X-Cinema-Error':'relay_quota'})
+  source.touched=time.monotonic();source.was_active=True;url=source.info['url']
   if encoded:
    try:url=base64.urlsafe_b64decode(encoded+'='*((-len(encoded))%4)).decode()
    except Exception:raise web.HTTPBadRequest(text='无效片源链接')
-   if len(url)>16384 or not hmac.compare_digest(request.query.get('s',''),hmac.new(source.secret,url.encode(),hashlib.sha256).hexdigest()):raise web.HTTPForbidden(text='片源签名无效')
+   if len(url)>16384 or not hmac.compare_digest(signature,hmac.new(source.secret,url.encode(),hashlib.sha256).hexdigest()):raise web.HTTPForbidden(text='片源签名无效')
   elif source.info.get('audio_url'):
    info=source.info;video=self.link(source,info['url']);audio=self.link(source,info['audio_url']);codec=str(info.get('codec') or 'avc1.4D401F');acodec=str(info.get('audio_codec') or '')
    if not re.fullmatch(r'[A-Za-z0-9._-]+',codec+acodec):raise web.HTTPBadGateway(text='不支持的编码标记')
    codecs=f',CODECS="{codec},{acodec}"' if acodec else ''
-   body=f'#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES,URI="{audio}"\n#EXT-X-STREAM-INF:BANDWIDTH={int(info.get("bitrate") or 1500000)}{codecs},AUDIO="audio"\n{video}\n'
-   return web.Response(text=body,content_type='application/vnd.apple.mpegurl',headers={'Cache-Control':'no-store'})
+   return source,url,f'#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Audio",DEFAULT=YES,AUTOSELECT=YES,URI="{audio}"\n#EXT-X-STREAM-INF:BANDWIDTH={int(info.get("bitrate") or 1500000)}{codecs},AUDIO="audio"\n{video}\n'
+  return source,url,None
+ def gateway_allowed(self,request):
+  key=hashlib.sha256(('relay-gateway:'+self.token).encode()).hexdigest()
+  if not hmac.compare_digest(request.headers.get('X-Relay-Key',''),key):raise web.HTTPForbidden(text='仅限入口服务')
+ async def gateway_open(self,request):
+  """The gateway's relay request (#90): admitted as `play` admits it, with the source's target,
+  upstream headers and link secret, and a first lease of quota. Sources and quota stay here."""
+  self.gateway_allowed(request);body=await request.json()
+  source,url,manifest=self.admit(request.match_info['source_id'],body.get('u'),body.get('s') or '',bool(body.get('busy')))
+  if manifest is not None:return web.json_response({'manifest':manifest})
+  self.streams+=1
+  return web.json_response({'url':url,'headers':source.info.get('headers',{'Referer':source.page}),'kind':source.info['kind'],
+                            'mode':source.mode,'secret':source.secret.hex(),'granted':self.take(int(body.get('take',0)))})
+ async def gateway_lease(self,request):
+  """A gateway stream returns unused quota (`give`), ends (`done`) or asks for more (`take`);
+  a released source gets no more, which ends its stream."""
+  self.gateway_allowed(request);body=await request.json()
+  self.bytes_sent=max(0,self.bytes_sent-int(body.get('give',0)))
+  if body.get('done'):self.streams-=1
+  take=int(body.get('take',0))
+  if take and request.match_info['source_id'] not in self.sources:raise web.HTTPGone(text='片源已释放，请重新解析',headers={'X-Cinema-Error':'source_expired'})
+  return web.json_response({'granted':self.take(take)})
+ async def play(self,request):
+  source,url,manifest=self.admit(request.match_info['source_id'],request.query.get('u'),request.query.get('s',''),self.sem.locked())
+  if manifest is not None:return web.Response(text=manifest,content_type='application/vnd.apple.mpegurl',headers={'Cache-Control':'no-store'})
+  encoded=request.query.get('u')
   task=asyncio.current_task();source.tasks.add(task)
   try:
    async with self.sem:

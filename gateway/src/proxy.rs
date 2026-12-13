@@ -83,7 +83,7 @@ fn listed(headers: &HeaderMap) -> Vec<HeaderName> {
 }
 
 /// Remove headers that belong to one connection (RFC 9110 §7.6.1); an upgrade keeps its two.
-fn strip_hop_by_hop(headers: &mut HeaderMap, upgrade: bool) {
+pub(crate) fn strip_hop_by_hop(headers: &mut HeaderMap, upgrade: bool) {
     for name in listed(headers) {
         if !(upgrade && name == UPGRADE) {
             headers.remove(name);
