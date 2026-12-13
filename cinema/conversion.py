@@ -13,6 +13,11 @@ from .subtitles import extract_subtitles, remove_subtitles
 CONVERSION_EXTENSIONS = {'.mkv', '.avi'}
 # Statuses that hold one of the shared conversion slots.
 PENDING = ('queued', 'running')
+# Cache data retention (GLOSSARY: 缓存数据): job records kept, and how long a failed job keeps
+# its source in incoming/ (the failure notice error.conversion_failed states this limit).
+KEEP_JOBS = 50
+FAILED_SOURCE_SECONDS = 7 * 86400
+RETAIN_EVERY = 3600
 
 
 def write_job(data_dir, job):
@@ -144,6 +149,8 @@ def process_job(data_dir, job, reserve):
                 process.kill()
                 process.wait()
         job.update(status='cancelled' if isinstance(error, InterruptedError) else 'failed', error=str(error))
+        if job['status'] == 'failed':
+            job['failed_at'] = time.time()
         write_job(data_dir, job)
         if isinstance(error, InterruptedError):
             source.unlink(missing_ok=True)
@@ -174,6 +181,25 @@ def work_once(data_dir, reserve=None):
     return False
 
 
+def retain(data_dir, now):
+    """Apply the cache retention rules: a failed job's source is removed once it failed more
+    than FAILED_SOURCE_SECONDS ago (the job becomes cancelled, as after a member's cleanup), and
+    only the newest KEEP_JOBS records are kept; older records still owning a source stay."""
+    data_dir = Path(data_dir)
+    folder = data_dir / 'conversions'
+    jobs = list_jobs(data_dir)
+    for job in jobs:
+        # Jobs that failed before failed_at was recorded count from their upload.
+        if job['status'] == 'failed' and job.get('failed_at', job['created_at']) < now - FAILED_SOURCE_SECONDS:
+            (data_dir / 'incoming' / (job['id'] + '.mkv')).unlink(missing_ok=True)
+            (folder / (job['id'] + '.cancel')).unlink(missing_ok=True)
+            job.update(status='cancelled', error='处理失败已满 7 天，服务器上的源文件已自动清理')
+            write_job(data_dir, job)
+    for job in jobs[KEEP_JOBS:]:
+        if job['status'] in ('done', 'cancelled'):
+            (folder / (job['id'] + '.json')).unlink()
+
+
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser()
@@ -185,8 +211,14 @@ if __name__ == '__main__':
         if job['status'] == 'running':
             job['status'] = 'queued' if job.get('attempts', 0) < 2 else 'failed'
             job['error'] = '上次转换被中断，可能超出内存限制；请清理后重新上传' if job['status'] == 'failed' else None
+            if job['status'] == 'failed':
+                job['failed_at'] = time.time()
             write_job(args.data_dir, job)
+    retained = 0
     while True:
+        if time.time() - retained >= RETAIN_EVERY:
+            retained = time.time()
+            retain(args.data_dir, retained)
         work_once(args.data_dir)
         if args.once:
             break
