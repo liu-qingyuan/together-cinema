@@ -100,8 +100,12 @@ still check or roll back to older releases whose homepage was at the release roo
    exact superseded app tag if no other container (including stopped containers)
    or configured service uses it, and this run's scratch configuration copies.
    On hosts without Buildx, the classic builder creates no separate BuildKit
-   cache; Docker retains current/shared ancestors. Never run daemon-wide prune,
-   enumerate files to purge by age, or delete volumes or version directories.
+   cache; Docker retains current/shared ancestors. Last, it runs
+   `docker builder prune --all --force`: build cache only, so images in use or
+   tagged (the live release, digest-pinned danmu-api/coturn) are never removed;
+   the next build of any project on the host just re-downloads its layers. Never
+   run image/system/volume prune, enumerate files to purge by age, or delete
+   volumes or version directories.
 5. Canary failure leaves the old service untouched. Failed activation or live
    verification restores and verifies the previous config and image. Failed
    cleanup does **not** roll back a good release. On failure inspect the printed

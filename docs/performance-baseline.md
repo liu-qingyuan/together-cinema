@@ -22,6 +22,8 @@ python3 scripts/perf_baseline.py --no-browser --space \
 
 输出磁盘占用、各镜像 `docker history` 分层、`docker system df` 和数据目录下各项大小。[`perf-baseline.json`](evidence/perf-baseline.json) 的 `space` 节暂为 2026-12-12 生产手工测量值（本机 Docker 未运行），复测时用上面命令的输出替换。
 
+主镜像中 apt 安装的 ffmpeg 约占 420 MB（arm64 实测），amd64 估计约 456 MB。几种固定版本的静态或共享构建在生产 amd64 上都省不到 300 MB，所以不换（#87）。数据、测量方法和候选构建见 [`ffmpeg-image-size.json`](evidence/ffmpeg-image-size.json)。
+
 ## HTTP 契约
 
 ```bash

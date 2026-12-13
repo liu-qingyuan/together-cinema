@@ -116,7 +116,7 @@ def retire(tag, original_id, configured):
         return
     actual = docker('image', 'inspect', '-f', '{{.Id}}', tag).decode().strip()
     require(actual == original_id, 'Previous tag moved; skipping removal')
-    docker('image', 'rm', tag)  # never force, never prune the daemon
+    docker('image', 'rm', tag)  # never force, never prune images
 
 
 def transaction(canary_check, activate, live_check, rollback, cleanup):
@@ -222,6 +222,9 @@ def release(args):
         for name in ('builder','previous-compose','previous-site'):
             (scratch/name).unlink(missing_ok=True)
         scratch.rmdir()
+        # Build cache only: never image/system prune, so the live image and digest-pinned
+        # third-party images (danmu-api, coturn) stay; it only slows the next build.
+        docker('builder','prune','--all','--force',timeout=600)
         print('PASS: public playback verified, scoped cleanup complete')
     transaction(lambda:canary(image),activate,verify,rollback,cleanup)
 
