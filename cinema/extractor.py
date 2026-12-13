@@ -32,7 +32,7 @@ class Extractor:
   self.busy=True;process=None;readers=[]
   try:
    with tempfile.TemporaryDirectory(prefix='watch-extract-',dir=self.temp_root) as temporary:
-    env={'PATH':os.environ.get('PATH','/usr/local/bin:/usr/bin:/bin'),'LANG':'C.UTF-8','HOME':temporary,'TMPDIR':temporary,'NODE_OPTIONS':'--max-old-space-size=96','PLAYWRIGHT_BROWSERS_PATH':os.environ.get('PLAYWRIGHT_BROWSERS_PATH','/ms-playwright')}
+    env={'PATH':os.environ.get('PATH','/usr/local/bin:/usr/bin:/bin'),'LANG':'C.UTF-8','HOME':temporary,'TMPDIR':temporary,'NODE_OPTIONS':'--max-old-space-size=96'}
     # Keep the private job cwd while allowing only our trusted package root, not an inherited search path.
     env['PYTHONPATH']=str(Path(__file__).resolve().parent.parent)
     process=await asyncio.create_subprocess_exec(*command,url,cwd=temporary,env=env,start_new_session=True,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)

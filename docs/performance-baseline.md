@@ -20,7 +20,7 @@ python3 scripts/perf_baseline.py --no-browser --space \
   --image <app 镜像> --image <extractor 镜像> --image <danmu_api 镜像> --data-dir <数据目录>
 ```
 
-输出磁盘占用、各镜像 `docker history` 分层、`docker system df` 和数据目录下各项大小。[`perf-baseline.json`](evidence/perf-baseline.json) 的 `space` 节暂为 2026-12-12 生产手工测量值（本机 Docker 未运行），复测时用上面命令的输出替换。
+输出磁盘占用、各镜像 `docker history` 分层、`docker system df` 和数据目录下各项大小。[`perf-baseline.json`](evidence/perf-baseline.json) 的 `space` 节暂为 2026-12-12 生产手工测量值（本机 Docker 未运行），复测时用上面命令的输出替换。extractor 去掉 Playwright（#86）前后的本机对比见 [`extractor-image.json`](evidence/extractor-image.json)。
 
 ## HTTP 契约
 
