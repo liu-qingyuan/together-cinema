@@ -18,6 +18,7 @@ Never touches a personal deployment or real films.
 """
 import argparse
 import asyncio
+import base64
 import contextlib
 import datetime
 import json
@@ -29,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -136,8 +138,8 @@ def caddy_proxy(binary, upstream_port, directory):
         process.wait()
 
 
-async def load(browser, url, credentials):
-    context = await browser.new_context(**PHONE, http_credentials=credentials)
+async def load(browser, url, headers):
+    context = await browser.new_context(**PHONE, extra_http_headers=headers)
     await context.add_init_script("localStorage.setItem('watchNickname','测量')")
     page = await context.new_page()
     cdp = await context.new_cdp_session(page)
@@ -150,8 +152,8 @@ async def load(browser, url, credentials):
             'first': first, 'repeat': repeat}
 
 
-async def playback(browser, url, credentials):
-    context = await browser.new_context(**PHONE, http_credentials=credentials)
+async def playback(browser, url, headers):
+    context = await browser.new_context(**PHONE, extra_http_headers=headers)
     await context.add_init_script("localStorage.setItem('watchNickname','测量')")
     page = await context.new_page()
     await page.goto(url)
@@ -200,14 +202,21 @@ async def browser_part(caddy):
                   contextlib.nullcontext((str(server.make_url('')).rstrip('/'), None))) as (base, password):
                 target = 'local Python app behind deploy/Caddyfile (Caddy %s)' % run(caddy, 'version').split()[0] \
                     if caddy else 'local Python app (aiohttp, no reverse proxy)'
-                # Sent up front, as a browser does after the site's first login prompt.
-                credentials = {'username': 'cinema', 'password': password, 'send': 'always'} if caddy else None
+                # Sent up front, as a browser does after the site's first login prompt. Not Playwright's
+                # http_credentials: it intercepts requests, which turns Chrome's HTTP cache off.
+                headers = {'Authorization': 'Basic ' + base64.b64encode(b'cinema:' + password.encode()).decode()} \
+                    if caddy else {}
+                if caddy:
+                    # The first login costs Caddy a bcrypt check (~0.7 s) that it then caches for the
+                    # process; pay it here, off the event loop serving the app, not in the first visit.
+                    await asyncio.to_thread(lambda: urllib.request.urlopen(
+                        urllib.request.Request(base + '/healthz', headers=headers)).read())
                 browser = await playwright.chromium.launch(channel='chrome', args=['--autoplay-policy=no-user-gesture-required'])
                 url = base + '/?room=01'
                 try:
                     return {'target': target, 'fixture': made, 'browser': {'chrome': browser.version, 'device': PHONE},
-                            'load': await load(browser, url, credentials),
-                            'playback_cpu': await playback(browser, url, credentials)}
+                            'load': await load(browser, url, headers),
+                            'playback_cpu': await playback(browser, url, headers)}
                 finally:
                     await browser.close()
 
