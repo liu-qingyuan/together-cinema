@@ -8,7 +8,7 @@ that the "external danmaku" switch hides only external danmaku, the Chinese and 
 copy, and that nothing appears (and danmu_api sees no request) when it is not configured.
 A member danmaku sent from the page shows as "nickname：text" with the sender's room nickname,
 while member danmaku saved before nicknames (#51) shows its text alone.
-Member danmaku (#52) is boxed in flowing rainbow text and drawn above external danmaku (#60: a
+Member danmaku (#52) is boxed in still rainbow text (#85: no animation) and drawn above external danmaku (#60: a
 higher z-index), while external danmaku keeps its colour and outline and no z-index; checked with
 the default settings and, in the four looks below, with large text over the full area and with the
 default half area, where external scrolling danmaku also reaches the layer's first row (#60: no rows
@@ -16,6 +16,9 @@ are kept for members) and a phone spreads it over two or more rows. On a layer f
 external scrolling danmaku (#60) the ones that find no free row are dropped without a node, so none
 overlap, while member danmaku still shows over them. With --artifacts it saves that flooded layer
 in each look.
+On a phone (#85), with the player scrolled off screen the danmaku engine draws no frames while the film
+plays, and back on screen it draws every comment exactly where media time puts it, with no member
+danmaku of that moment missing.
 For manual matching (#42) it checks the "unmatched" mark of a film the fake cannot match,
 that searching and choosing an episode in the library tool draws its external danmaku at
 once for the member who chose and for another member of the room, and that clearing the
@@ -138,7 +141,7 @@ EXTERNAL_SHADOW = 'rgb(0, 0, 0) -1px -1px 2px, rgb(0, 0, 0) 1px 1px 2px'
 
 
 async def member_layers(page, look):
-    """#52: member danmaku is boxed in flowing rainbow; #60: it is drawn above external danmaku, which
+    """#52: member danmaku is boxed in rainbow, still since #85; #60: it is drawn above external danmaku, which
     keeps its colour and outline."""
     drawn = await (await page.wait_for_function(ROWS)).json_value()
     nodes = drawn['nodes']
@@ -156,8 +159,7 @@ async def member_layers(page, look):
         assert 'text' in style['backgroundClip'] + style['webkitBackgroundClip'], (look, node)
         assert style['color'] == 'rgba(0, 0, 0, 0)', (look, node)
         assert 'linear-gradient' in style['backgroundImage'] and style['backgroundImage'].count('rgb') >= 6, (look, node)
-        assert style['animationName'] != 'none' and style['animationIterationCount'] == 'infinite', (look, node)
-        assert node['running'], (look, node)
+        assert style['animationName'] == 'none' and not node['running'], (look, node)
     colours = {text: colour for _, _, text, colour in EXTERNAL.values()}
     for node in external:
         style = node['style']
@@ -168,6 +170,48 @@ async def member_layers(page, look):
             'external_scroll_tops': sorted(round(node['top'], 1) for node in external
                                            if node['text'].startswith('外部滚动红')),
             'member_style': members[0]['style'], 'external_style': external[0]['style']}
+
+
+# #85: the engine's frame request, the drawn comments' media times and positions (the page's last frame),
+# and the position media time gives each of them in that same frame.
+ENGINE_FRAME = """() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const engine = danmakuEngine, now = video.currentTime;
+  done({frame: engine._.requestID, now, duration: engine._.duration,
+        comments: engine._.runningList.map(cmt => ({text: cmt.text, time: cmt.time, mode: cmt.mode, x: cmt.x,
+          expected: engine._.width - (engine._.width + cmt.width) * (now - cmt.time) / engine._.duration,
+          transform: cmt.node.style.transform}))});
+})))"""
+
+
+async def offscreen_pause(browser, server, errors):
+    """#85: a phone scrolled away from the player draws no danmaku frames; back on screen every comment
+    is in step with the film and none of the members' comments of that moment is missing."""
+    page = await open_room(browser, server, errors, room='AWAY', **VIEWPORTS['mobile'])
+    await play(page, 'zh-CN')
+    await wait_drawn(page, '成员弹幕')
+    await page.evaluate("document.querySelector('footer').scrollIntoView()")
+    await page.wait_for_function("danmakuEngine._.requestID === 0")
+    before = await page.evaluate(ENGINE_FRAME)
+    await page.wait_for_timeout(3000)  # longer than a comment takes to cross the phone's stage
+    after = await page.evaluate(ENGINE_FRAME)
+    assert after['frame'] == 0 and after['now'] - before['now'] > after['duration'], (before['now'], after)
+    assert [cmt['transform'] for cmt in after['comments']] == [cmt['transform'] for cmt in before['comments']], \
+        'danmaku moved off screen'
+    await page.locator('#videoStage').scroll_into_view_if_needed()
+    await page.wait_for_function("danmakuEngine._.requestID !== 0")
+    back = await page.evaluate(ENGINE_FRAME)
+    assert back['frame'] and not await page.evaluate("video.paused"), back
+    scrolling = [cmt for cmt in back['comments'] if cmt['mode'] == 'rtl']
+    # Within a pixel: media time moves on a little between the engine's frame and this reading.
+    assert scrolling and all(abs(cmt['x'] - cmt['expected']) < 1 and
+                             abs(float(re.match(r'translate\((-?[\d.]+)px', cmt['transform'])[1]) - cmt['x']) < .01
+                             for cmt in scrolling), back
+    shown = {cmt['text'] for cmt in back['comments']}
+    due = [f'成员弹幕{step}' for step in range(60) if back['now'] - back['duration'] + .1 < step < back['now'] - .4]
+    assert due and all(text in shown for text in due), (due, shown)
+    await page.context.close()
+    return {'paused_for': round(after['now'] - before['now'], 2), 'drawn_on_return': len(back['comments']),
+            'members_on_return': due}
 
 
 def fake_comments():
@@ -1354,6 +1398,7 @@ async def run(args):
                 members = DanmakuStore(data)
                 for step in range(60):
                     members.add(FILM, f'成员弹幕{step}', .2 + step, ROOM)
+                    members.add(FILM, f'成员弹幕{step}', .2 + step, 'AWAY')
                     for look in range(len(VIEWPORTS) * len(APPEARANCES)):  # the rooms of danmaku_settings
                         members.add(FILM, f'成员弹幕{step}', .2 + step, f'DMSET{look}')
             browser = await playwright.chromium.launch(channel='chrome')
@@ -1383,6 +1428,7 @@ async def run(args):
                     evidence['english_external_switch'] = await english_external_switch(browser, server, errors,
                                                                                         args.artifacts)
                     evidence['space_key'] = await space_key(browser, server, errors)
+                    evidence['offscreen_pause'] = await offscreen_pause(browser, server, errors)
                     evidence['fullscreen'] = await fullscreen_choice(browser, server, errors, root / 'enabled',
                                                                      args.artifacts)
                     looks = await in_every_look(browser, server, errors,
@@ -1464,6 +1510,7 @@ async def run(args):
                         assert db.execute('SELECT anime_title, episode_title FROM external_sources WHERE key=?',
                                           (UNMATCHED,)).fetchall() == \
                             [('狂飙(2023)【国产剧】from iqiyi', '【qiyi】 狂飙 第5集')]
+                    await page.locator('#videoStage').scroll_into_view_if_needed()  # #85: drawn only on screen
                     await wait_drawn(page, '手动匹配')
                     await wait_drawn(guest, '手动匹配')
                     await expect(unmatched_mark(page, '狂飙')).to_have_count(0)

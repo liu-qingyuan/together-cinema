@@ -5,13 +5,16 @@
     python -m scripts.perf_baseline --caddy ~/bin/caddy --output docs/evidence/perf-after-84-caddy.json
     # On a Docker host, with or without the browser part:
     python3 scripts/perf_baseline.py --no-browser --space --image together-cinema-watch --data-dir /srv/cinema/data
+    # Playback with the player scrolled off screen (the phone reading the chat):
+    python -m scripts.perf_baseline --away --output away.json
 
 Browser part (needs Playwright and local Chrome): a temporary loopback app with a generated
 75 s film and 600 synthetic danmaku in room 01, opened by Chrome emulating a phone:
 - `load`: first and repeat visit of `/?room=01` on DevTools' "Fast 4G" profile; bytes on the
   wire (CDP `Network.loadingFinished` encodedDataLength, headers included) and navigation timing.
 - `playback_cpu`: CPU throttled 4x, danmaku on, 60 s of playback; main-thread CPU time
-  (CDP `Performance.getMetrics` in thread ticks).
+  (CDP `Performance.getMetrics` in thread ticks); with --away the page is scrolled to its footer
+  first, so the player is off screen while the film plays.
 Space part (stdlib only, so the file can be copied to a server): `docker history` layers per
 image, `docker system df`, disk usage and the size of each entry of a data directory.
 Never touches a personal deployment or real films.
@@ -152,7 +155,7 @@ async def load(browser, url, headers):
             'first': first, 'repeat': repeat}
 
 
-async def playback(browser, url, headers):
+async def playback(browser, url, headers, away):
     context = await browser.new_context(**PHONE, extra_http_headers=headers)
     await context.add_init_script("localStorage.setItem('watchNickname','测量')")
     page = await context.new_page()
@@ -171,6 +174,8 @@ async def playback(browser, url, headers):
 
     await page.evaluate("document.querySelector('#video').play()")
     await page.wait_for_function("!document.querySelector('#video').paused")
+    if away:
+        await page.evaluate("document.querySelector('footer').scrollIntoView()")
     before, started_at = await metrics(), await page.evaluate("document.querySelector('#video').currentTime")
     danmaku = []
     for _ in range(PLAY_SECONDS // 5):
@@ -182,6 +187,7 @@ async def playback(browser, url, headers):
     await context.close()
     delta = {name: round(after[name] - before[name], 3) for name in METRICS}
     return {'cpu_throttle': CPU_THROTTLE, 'wall_seconds': PLAY_SECONDS, 'danmaku_visible': True,
+            'player_on_screen': not away,
             'main_thread_cpu_seconds': delta['TaskDuration'],
             'breakdown_seconds': {k: delta[k] for k in ['ScriptDuration', 'LayoutDuration', 'RecalcStyleDuration']},
             'layouts': int(delta['LayoutCount']), 'style_recalcs': int(delta['RecalcStyleCount']),
@@ -190,7 +196,7 @@ async def playback(browser, url, headers):
             'video_dropped_frames': video['dropped_frames'], 'video_total_frames': video['total_frames']}
 
 
-async def browser_part(caddy):
+async def browser_part(caddy, away):
     from aiohttp.test_utils import TestServer
     from playwright.async_api import async_playwright
     from cinema.server import create_app
@@ -216,7 +222,7 @@ async def browser_part(caddy):
                 try:
                     return {'target': target, 'fixture': made, 'browser': {'chrome': browser.version, 'device': PHONE},
                             'load': await load(browser, url, headers),
-                            'playback_cpu': await playback(browser, url, headers)}
+                            'playback_cpu': await playback(browser, url, headers, away)}
                 finally:
                     await browser.close()
 
@@ -249,6 +255,7 @@ def main():
     parser.add_argument('--output', type=Path, help='write JSON here instead of stdout')
     parser.add_argument('--no-browser', action='store_true', help='skip the browser part')
     parser.add_argument('--caddy', help='Caddy binary: measure through deploy/Caddyfile instead of the bare app')
+    parser.add_argument('--away', action='store_true', help='play with the player scrolled off screen')
     parser.add_argument('--space', action='store_true', help='measure disk, images and data directories')
     parser.add_argument('--image', action='append', default=[], help='Docker image to break into layers (repeatable)')
     parser.add_argument('--data-dir', action='append', default=[], help='directory whose entries are sized (repeatable)')
@@ -258,7 +265,7 @@ def main():
     result = {'measured_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds'), 'commit': commit}
     if not args.no_browser:
         sys.path.insert(0, str(ROOT))
-        result.update(asyncio.run(browser_part(args.caddy and str(Path(args.caddy).expanduser()))))
+        result.update(asyncio.run(browser_part(args.caddy and str(Path(args.caddy).expanduser()), args.away)))
     if args.space:
         result['space'] = space_part(args.image, args.data_dir, args.disk)
     text = json.dumps(result, ensure_ascii=False, indent=2) + '\n'

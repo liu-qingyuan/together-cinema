@@ -1,0 +1,557 @@
+{
+  "measured_at": "2026-12-13T15:14:13+08:00",
+  "commit": "603b812",
+  "target": "local Python app (aiohttp, no reverse proxy)",
+  "fixture": {
+    "film": {
+      "name": "baseline-film.mp4",
+      "seconds": 75,
+      "video": "1280x720 24 fps H.264 veryfast + AAC",
+      "bytes": 24388717
+    },
+    "danmaku_room_01": 600
+  },
+  "browser": {
+    "chrome": "158.0.8127.108",
+    "device": {
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "device_scale_factor": 3,
+      "is_mobile": true,
+      "has_touch": true,
+      "locale": "zh-CN",
+      "user_agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    }
+  },
+  "load": {
+    "url": "/?room=01",
+    "network": "Chrome DevTools Fast 4G (165 ms, 8.1 Mbit/s down)",
+    "first": {
+      "transfer_bytes": 718714,
+      "requests": 24,
+      "requests_from_network": 23,
+      "dom_content_loaded_ms": 787,
+      "load_ms": 942,
+      "room_entered_ms": 1747,
+      "bytes_by_type": {
+        "Media": 212384,
+        "Document": 154683,
+        "Script": 229171,
+        "Image": 48032,
+        "Stylesheet": 64132,
+        "Fetch": 10112,
+        "Other": 200
+      },
+      "resources": [
+        {
+          "url": "room-art/anime-opening-v1.mp4",
+          "type": "Media",
+          "status": 206,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 212384
+        },
+        {
+          "url": "?room=01",
+          "type": "Document",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "no-store",
+          "bytes": 154683
+        },
+        {
+          "url": "assets/artplayer-5.4.0.js",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 134336
+        },
+        {
+          "url": "room-art/anime-compact.webp?v=sky-day-1",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 48032
+        },
+        {
+          "url": "assets/locale-zh-CN.js?v=1",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 33647
+        },
+        {
+          "url": "assets/comfort-motion-1.js?v=3",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 29033
+        },
+        {
+          "url": "assets/room-groups.css?v=26",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 24373
+        },
+        {
+          "url": "assets/site-nav.css?v=19",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 15288
+        },
+        {
+          "url": "assets/room-atlas-v2.css?v=7",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 9491
+        },
+        {
+          "url": "assets/room-atlas-v2.js?v=18",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 9083
+        },
+        {
+          "url": "assets/site-nav.js?v=11",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 8176
+        },
+        {
+          "url": "assets/room-comfort.css?v=7",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 7927
+        },
+        {
+          "url": "scenes/sources.json?room-art=7",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 7778
+        },
+        {
+          "url": "assets/appearance.css?v=5",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 7053
+        },
+        {
+          "url": "assets/locale.js?v=3",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 5534
+        },
+        {
+          "url": "assets/memory-reel.js?v=8",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 4952
+        },
+        {
+          "url": "assets/upload-meter.js?v=2",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 2428
+        },
+        {
+          "url": "assets/appearance.js?v=1",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 1982
+        },
+        {
+          "url": "api/covers",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "no-store",
+          "bytes": 843
+        },
+        {
+          "url": "api/library",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "no-store",
+          "bytes": 576
+        },
+        {
+          "url": "api/library",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "no-store",
+          "bytes": 576
+        },
+        {
+          "url": "api/login",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "",
+          "bytes": 339
+        },
+        {
+          "url": "favicon.ico",
+          "type": "Other",
+          "status": 404,
+          "encoding": "",
+          "cache_control": "",
+          "bytes": 200
+        },
+        {
+          "memory_cache": true,
+          "url": "www.w3.org/2000/svg' viewBox='0 0 10 21' preserveAspectRatio='none'%3E%3Crect y='5' width='10' height='7' rx='1.7' fill='%23efefef'/%3E%3C/svg%3E",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "",
+          "bytes": 0
+        }
+      ]
+    },
+    "repeat": {
+      "transfer_bytes": 198831,
+      "requests": 31,
+      "requests_from_network": 13,
+      "dom_content_loaded_ms": 330,
+      "load_ms": 331,
+      "room_entered_ms": 1129,
+      "bytes_by_type": {
+        "Document": 154683,
+        "Image": 41814,
+        "Fetch": 2334,
+        "Script": 0,
+        "Stylesheet": 0,
+        "Media": 0
+      },
+      "resources": [
+        {
+          "url": "?room=01",
+          "type": "Document",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "no-store",
+          "bytes": 154683
+        },
+        {
+          "url": "room-art/cartoon-thumb-144.webp?v=31727069",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 11950
+        },
+        {
+          "url": "room-art/tech-thumb-144.webp?v=2HbkIQeZRBc",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 8949
+        },
+        {
+          "url": "room-art/minimal-thumb-144.webp",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 6927
+        },
+        {
+          "url": "room-art/future-thumb-144.webp",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 3726
+        },
+        {
+          "url": "room-art/real-thumb-144.webp",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 3012
+        },
+        {
+          "url": "room-art/anime-thumb-144.webp?v=sky-day-1",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 2748
+        },
+        {
+          "url": "room-art/cute-thumb-144.webp",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 2574
+        },
+        {
+          "url": "room-art/portrait-thumb-144.webp?v=3p6RZXty-7c",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 1928
+        },
+        {
+          "url": "api/covers",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "no-store",
+          "bytes": 843
+        },
+        {
+          "url": "api/library",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "no-store",
+          "bytes": 576
+        },
+        {
+          "url": "api/library",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "no-store",
+          "bytes": 576
+        },
+        {
+          "url": "api/login",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "",
+          "bytes": 339
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/appearance.js?v=1",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/locale.js?v=3",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/locale-zh-CN.js?v=1",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/room-comfort.css?v=7",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/room-atlas-v2.css?v=7",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/room-atlas-v2.js?v=18",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/room-groups.css?v=26",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/site-nav.css?v=19",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/site-nav.js?v=11",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/appearance.css?v=5",
+          "type": "Stylesheet",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/upload-meter.js?v=2",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/memory-reel.js?v=8",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/artplayer-5.4.0.js",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "www.w3.org/2000/svg' viewBox='0 0 10 21' preserveAspectRatio='none'%3E%3Crect y='5' width='10' height='7' rx='1.7' fill='%23efefef'/%3E%3C/svg%3E",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "",
+          "bytes": 0
+        },
+        {
+          "url": "scenes/sources.json?room-art=7",
+          "type": "Fetch",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "room-art/anime-compact.webp?v=sky-day-1",
+          "type": "Image",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 0
+        },
+        {
+          "memory_cache": true,
+          "url": "assets/comfort-motion-1.js?v=3",
+          "type": "Script",
+          "status": 200,
+          "encoding": "",
+          "cache_control": "public, max-age=31536000, immutable",
+          "bytes": 0
+        },
+        {
+          "url": "room-art/anime-opening-v1.mp4",
+          "type": "Media",
+          "status": 206,
+          "encoding": "",
+          "cache_control": "public, max-age=3600",
+          "bytes": 0
+        }
+      ]
+    }
+  },
+  "playback_cpu": {
+    "cpu_throttle": 4,
+    "wall_seconds": 60,
+    "danmaku_visible": true,
+    "player_on_screen": true,
+    "main_thread_cpu_seconds": 8.569,
+    "breakdown_seconds": {
+      "ScriptDuration": 0.737,
+      "LayoutDuration": 0.422,
+      "RecalcStyleDuration": 2.041
+    },
+    "layouts": 1189,
+    "style_recalcs": 47415,
+    "danmaku_on_screen_every_5s": [
+      23,
+      22,
+      22,
+      23,
+      22,
+      22,
+      23,
+      22,
+      22,
+      22,
+      23,
+      22
+    ],
+    "video_seconds_played": 60.0,
+    "video_dropped_frames": 0,
+    "video_total_frames": 1444
+  }
+}

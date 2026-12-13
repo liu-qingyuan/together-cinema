@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Integration change: media-mode position uses media.currentTime so hold-2x/release does not retroactively jump active comments.
+Integration change (#85): sleep() / wake() stop and restart drawing while the page has the stage off screen.
 */
 var transform = (function() {
   /* istanbul ignore next */
@@ -366,7 +367,7 @@ function createEngine(framing, setup, render, remove) {
 
 /* eslint no-invalid-this: 0 */
 function play() {
-  if (!this._.visible || !this._.paused) {
+  if (!this._.visible || !this._.paused || this._.asleep) {
     return this;
   }
   this._.paused = false;
@@ -399,6 +400,28 @@ function pause() {
   this._.paused = true;
   caf(this._.requestID);
   this._.requestID = 0;
+  return this;
+}
+
+/* eslint no-invalid-this: 0 */
+// together-cinema change (#85): asleep, the engine draws no frames and media events leave it
+// stopped. Every position follows media time, so waking draws each comment where it would have
+// been by now and none that left the stage meanwhile.
+function sleep() {
+  this._.asleep = true;
+  pause.call(this);
+  return this;
+}
+
+/* eslint no-invalid-this: 0 */
+function wake() {
+  if (!this._.asleep) {
+    return this;
+  }
+  this._.asleep = false;
+  if (!this.media || !this.media.paused) {
+    play.call(this);
+  }
   return this;
 }
 
@@ -618,6 +641,12 @@ Danmaku.prototype.show = function() {
 };
 Danmaku.prototype.hide = function() {
   return hide.call(this);
+};
+Danmaku.prototype.sleep = function() {
+  return sleep.call(this);
+};
+Danmaku.prototype.wake = function() {
+  return wake.call(this);
 };
 Danmaku.prototype.clear = function() {
   return clear.call(this);
