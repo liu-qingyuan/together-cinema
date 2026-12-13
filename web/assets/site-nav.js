@@ -64,6 +64,8 @@
   function keepVideoClear() {
     const hide = inRoom() && stageVisible && !media.paused;
     nav.toggleAttribute('data-video-clear', hide);
+    // The rim glint rests while the film plays (even scrolled away from it) and while the page is hidden.
+    nav.toggleAttribute('data-still', !media.paused || document.hidden);
     if (hide || document.fullscreenElement || document.body.classList.contains('player-fullscreen')) setMode('idle');
   }
   // The same room actions keep their existing handlers on desktop and mobile.
@@ -125,7 +127,7 @@
   document.addEventListener('languagechange',highlight);
   horizontal.addEventListener('change',()=>setMode('idle',links.includes(document.activeElement)));
   for (const event of ['play','pause','ended','emptied']) media.addEventListener(event,keepVideoClear);
-  for (const event of ['fullscreenchange','webkitfullscreenchange','viewportchange']) document.addEventListener(event,keepVideoClear);
+  for (const event of ['fullscreenchange','webkitfullscreenchange','viewportchange','visibilitychange']) document.addEventListener(event,keepVideoClear);
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([e])=>{stageVisible=e.isIntersecting;keepVideoClear();}).observe(stage);
     let spy;

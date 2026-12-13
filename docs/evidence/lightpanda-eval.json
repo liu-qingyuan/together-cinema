@@ -1,0 +1,1199 @@
+{
+  "ticket": "#91 (Spec #81)",
+  "measured_at": "2026-12-13T14:30+08:00",
+  "where": "Mac host (Apple silicon), Docker Desktop linux/arm64, image tc86-after:local = extractor.Dockerfile after #86; every run used the production extractor limits from compose.yml (read-only, cap_drop ALL, browser-seccomp.json, 512 MiB, 0.5 CPU, pids 192). Real sites fetched from the Mac's network.",
+  "method": "python -m scripts.lightpanda_eval: cinema.browser_resolver.BrowserResolver unchanged (same Fetch interception, budgets, 28 s media wait); for Lightpanda only launch() is swapped to `lightpanda serve` and its ws endpoint. success = a media candidate returned. seconds_to_media = first candidate recorded; seconds_total includes teardown (Lightpanda has no Browser.close, so the resolver waits 5 s then kills it). peak_pss_mib = peak summed PSS of the browser process tree, sampled every 100 ms (PSS, not RSS: Chromium's processes share pages, summed RSS overcounts ~2x). 2 runs per URL per browser, browsers alternated.",
+  "license": {
+    "source": "https://github.com/lightpanda-io/browser/blob/main/LICENSE (blob 0ad25db4bd1d86c452db3f9602ccdbe172438f52)",
+    "spdx": "AGPL-3.0",
+    "checked": "LICENSE text is GNU Affero General Public License v3; GitHub license API reports agpl-3.0. This repo is MIT. Shipping the unmodified binary in the extractor image would need its AGPL notice and source offer in THIRD_PARTY_NOTICES; modifying it triggers the network-use source clause.",
+    "telemetry": "Lightpanda sends telemetry by default; LIGHTPANDA_DISABLE_TELEMETRY=true was set for every run."
+  },
+  "lightpanda_binary": {
+    "version": "1.0.8 (release 2026-12-11, latest non-prerelease)",
+    "asset": "lightpanda_1.0.8_arm64.deb",
+    "deb_sha256": "b035796b2324c84df474240a07170c5526c639e6f80eaad8c8d262a09608092b",
+    "binary_sha256": "9f43f78b8737c4ac37b031a48b2943a9d81680a2c54bdca91d3db21517a981c8 (matches release asset lightpanda-aarch64-linux digest)",
+    "links": "libc.so.6, libm.so.6 only; runs on python:3.13-slim as is",
+    "binary_bytes": {
+      "aarch64-linux": 75206728,
+      "x86_64-linux": 77825352
+    },
+    "deb_bytes": {
+      "arm64": 18171960,
+      "amd64": 20350612
+    }
+  },
+  "size": {
+    "chromium_layer_bytes_arm64": 501329920,
+    "chromium_layer_source": "docker history tc86-after:local, apt chromium-headless-shell layer (see extractor-image.json)",
+    "lightpanda_layer_bytes_arm64_estimate": 75206728,
+    "lightpanda_layer_note": "single static-ish binary; a COPY layer would be the binary size. Not built into an image.",
+    "saving_bytes_arm64_estimate": 426123192
+  },
+  "cdp_gaps": {
+    "Browser.close": "not implemented (\"'Browser.close' wasn't found\"); resolver teardown falls back to its 5 s wait + kill",
+    "dynamic_iframes": "iframes are not loaded unless --load-resources iframe; even then only iframes present in the parsed HTML load, not ones inserted by script",
+    "Target auto-attach": "accepted, but no iframe/worker targets were ever attached (Chromium attached a worker on the hls.js page); Lightpanda runs frames in-process",
+    "Fetch": "Fetch.enable / requestPaused / fulfillRequest / failRequest all worked; every page request went through the resolver",
+    "Network.setBypassServiceWorker, Page.addScriptToEvaluateOnNewDocument, Runtime.runIfWaitingForDebugger, Browser.setDownloadBehavior": "accepted",
+    "media": "no media pipeline or MediaSource; only <video>/<source> URLs become requests"
+  },
+  "lightpanda_args": [
+    "--http-proxy",
+    "http://127.0.0.1:9",
+    "--load-resources",
+    "iframe",
+    "--load-resources",
+    "media",
+    "--load-resources",
+    "worker",
+    "--load-resources",
+    "stylesheet",
+    "--log-level",
+    "error"
+  ],
+  "chromium": "Chromium 156.0.8078.149",
+  "lightpanda": "1.0.8",
+  "summary": [
+    {
+      "url": "https://www.bhtv001.com/vodplay/363-1-1.html",
+      "chromium": {
+        "success": "2/2",
+        "seconds_to_media": [
+          5.3,
+          6.2
+        ],
+        "peak_pss_mib": 236.6,
+        "failure": []
+      },
+      "lightpanda": {
+        "success": "0/2",
+        "seconds_to_media": [
+          null,
+          null
+        ],
+        "peak_pss_mib": 43.7,
+        "failure": [
+          "动态页面28秒内未发现可用媒体；浏览器已关闭"
+        ]
+      },
+      "note": "Lightpanda runs player.js/iframe.js but never navigates the player iframe that MacPlayer.Show() inserts via innerHTML, so the xx.kanrenao.cn crypto-js player never loads. Local repro in the same image: Lightpanda 1.0.8 with --load-resources iframe loads an <iframe> present in the HTML, but not one inserted by innerHTML or createElement+appendChild."
+    },
+    {
+      "url": "https://www.bilibili.com/video/BV1GJ411x7h7",
+      "chromium": {
+        "success": "0/2",
+        "seconds_to_media": [
+          null,
+          null
+        ],
+        "peak_pss_mib": 196.5,
+        "failure": [
+          "动态页面28秒内未发现可用媒体；浏览器已关闭"
+        ]
+      },
+      "lightpanda": {
+        "success": "0/2",
+        "seconds_to_media": [
+          null,
+          null
+        ],
+        "peak_pss_mib": 23.0,
+        "failure": [
+          "动态页面28秒内未发现可用媒体；浏览器已关闭"
+        ]
+      },
+      "note": "Both browsers stop after the document (301 to trailing slash, then 200). Bilibili answers Accept-Encoding: identity with Content-Encoding: gzip; the resolver forwards that body and header as is. Likely cause, unverified; not browser-specific. m.bilibili.com redirects to the same page and behaves the same."
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "chromium": {
+        "success": "0/2",
+        "seconds_to_media": [
+          null,
+          null
+        ],
+        "peak_pss_mib": 216.6,
+        "failure": [
+          "动态页面单个响应超过2MiB"
+        ]
+      },
+      "lightpanda": {
+        "success": "0/2",
+        "seconds_to_media": [
+          null,
+          null
+        ],
+        "peak_pss_mib": 20.7,
+        "failure": [
+          "动态页面28秒内未发现可用媒体；浏览器已关闭"
+        ]
+      },
+      "note": "Chromium hits the resolver 2 MiB single-response budget (product behaviour; yt-dlp static path handles YouTube). Lightpanda requests nothing after the ~1 MB document within 28 s."
+    },
+    {
+      "url": "https://hlsjs.video-dev.org/demo/",
+      "chromium": {
+        "success": "2/2",
+        "seconds_to_media": [
+          11.0,
+          6.4
+        ],
+        "peak_pss_mib": 246.0,
+        "failure": []
+      },
+      "lightpanda": {
+        "success": "0/2",
+        "seconds_to_media": [
+          null,
+          null
+        ],
+        "peak_pss_mib": 36.8,
+        "failure": [
+          "动态页面28秒内未发现可用媒体；浏览器已关闭"
+        ]
+      },
+      "note": "Chromium finds the hls.js test stream m3u8. Lightpanda loads hls.js and the page scripts but never requests the manifest (hls.js needs MediaSource; Lightpanda has no media pipeline)."
+    },
+    {
+      "url": "https://www.w3schools.com/html/html5_video.asp",
+      "chromium": {
+        "success": "1/2",
+        "seconds_to_media": [
+          5.8,
+          4.9
+        ],
+        "peak_pss_mib": 251.5,
+        "failure": [
+          "动态页面请求正文超过16KiB"
+        ]
+      },
+      "lightpanda": {
+        "success": "2/2",
+        "seconds_to_media": [
+          4.5,
+          4.7
+        ],
+        "peak_pss_mib": 47.2,
+        "failure": []
+      },
+      "note": "Plain <video><source> page. Both find mov_bbb.mp4/.ogg. Chromium run 1 saw the mp4 at 5.8 s but a consent/ad script then sent a >16 KiB POST, and the resolver fails the whole run on a budget breach (product behaviour)."
+    },
+    {
+      "url": "https://player.vimeo.com/video/76979871",
+      "chromium": {
+        "success": "0/2",
+        "seconds_to_media": [
+          null,
+          null
+        ],
+        "peak_pss_mib": 215.4,
+        "failure": [
+          "动态页面请求正文超过16KiB"
+        ]
+      },
+      "lightpanda": {
+        "success": "0/2",
+        "seconds_to_media": [
+          null,
+          null
+        ],
+        "peak_pss_mib": 52.4,
+        "failure": [
+          "动态页面28秒内未发现可用媒体；浏览器已关闭"
+        ]
+      },
+      "note": "Chromium: Cloudflare challenge script POSTs >16 KiB, resolver budget fails the run within ~3.4 s. Lightpanda: same 8 requests, then nothing within 28 s."
+    }
+  ],
+  "totals": {
+    "chromium_urls_with_success": 3,
+    "lightpanda_urls_with_success": 1,
+    "urls": 6
+  },
+  "recommendation": "Do not replace Chromium. Lightpanda succeeds on fewer URLs than Chromium for bhtv001 (0/2 vs 2/2) and the hls.js demo (0/2 vs 2/2); the Spec only allows replacement when no URL loses. Keep one browser: Chromium. Lightpanda would save ~426 MB of image and ~180-200 MiB of peak memory per resolve, so re-evaluate if it gains script-inserted iframes and MediaSource.",
+  "runs": [
+    {
+      "browser": "chromium",
+      "url": "https://www.bhtv001.com/vodplay/363-1-1.html",
+      "success": true,
+      "candidates": [
+        {
+          "kind": "mp4",
+          "url": "https://obs-bjcyfy-suzhou-home.obs.cn-jssz1.ctyun.cn/FAMILYCLOUD/636fd083-9455-4efa-be45-32716e858a81.mp4?x-obs-traffic-limit=40960&X-Amz-Date=20261213T062522Z&X-Amz-Algorithm=AWS4-HMAC-SHA256&x-amz-C"
+        }
+      ],
+      "discovery": {
+        "requests": 50,
+        "bytes": 1654492,
+        "blocked": 21,
+        "browser_persistent": false,
+        "media_downloaded": false
+      },
+      "seconds_to_media": 5.3,
+      "seconds_total": 5.8,
+      "peak_pss_mib": 236.6,
+      "page_requests": 50,
+      "requests": [
+        "Document https://www.bhtv001.com/vodplay/363-1-1.html",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/css/shoutu-font.css",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/css/shoutu-site.css",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/jquery.min.js?v=3.3.1",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/layer/layer.js?v3.1.1",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-plugins.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-site.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-cms.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-ui.js?v=",
+        "Script https://www.bhtv001.com/static/js/home.js",
+        "Image https://www.bhtv001.com/logo.png",
+        "Script https://www.bhtv001.com/static/js/playerconfig.js?t=20261213",
+        "Script https://www.bhtv001.com/static/js/player.js?t=a20261213",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/js/layer/theme/default/layer.css?v=3.1.1",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/2fa63f82b21215d6b140d13ec0ed7dcd.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/0261118af77448f57b3f4602c734148d.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/9c285753d75422f5876f4ddbdd8a182d.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/dd193d5c9c4e7c045f70595150f77471.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/b4400ca3642f7160222396cc1d374b17.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/2e252671248298fb2639d67c678a3fd5.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/9e7207830cc5d58c021d3388baa54f96.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/53af153cb3ebac610080ceb858a466e6.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/f0800418e39c00b019f89e510c8a741c.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/65cff4d7e5376e5e17d57473923d8932.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/75fbb2435cd7d3b331288c335f5e9ef6.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/bbdf43b3fc2a127549087b6e11c20e0e.jpg",
+        "Script https://www.bhtv001.com/ads.js",
+        "Image https://www.bhtv001.com/template/shoutu38/statics/images/bg-dark.jpg",
+        "Font https://www.bhtv001.com/template/shoutu38/statics/fonts/iconfont.woff2",
+        "Script https://www.bhtv001.com/static/player/iframe.js",
+        "Script https://www.bhtv001.com/static/player/iframe.js",
+        "Font https://www.bhtv001.com/template/shoutu38/statics/fonts/iconfont.woff",
+        "Font https://www.bhtv001.com/template/shoutu38/statics/fonts/iconfont.ttf",
+        "Document https://xx.kanrenao.cn/v/ty/425281168646600653",
+        "Script https://hm.baidu.com/hm.js?ebefa100b8b65499553441d71d2ef857",
+        "XHR https://www.bhtv001.com/index.php/ajax/hits?mid=1&id=363&type=update",
+        "XHR https://www.bhtv001.com/index.php/user/ajax_ulog/?ac=set&mid=1&id=363&sid=1&nid=1&type=4",
+        "Image https://www.bhtv001.com/index.php/qrcode/index.html?url=https://www.bhtv001.com/vodplay/363-1-1.html",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/jquery.min.js",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/artplayer.js?v=5.0.9",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/artplayer-danmuku.js?v=5.0.1",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/artplayer-ads.js?v=1.0.6",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/hls.min.js",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/flv.min.js",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/crypto-js.js",
+        "Stylesheet https://xx.kanrenao.cn/static/dmku/artplayer/css/artplayer.css?v=3.1.3",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/setting.js?v=3.1.3",
+        "Image https://community.image.video.qpic.cn/v_station_video_web_comment_08f6bf-0_1169561330_1688866406423559",
+        "Media https://obs-bjcyfy-suzhou-home.obs.cn-jssz1.ctyun.cn/FAMILYCLOUD/636fd083-9455-4efa-be45-32716e858a81.mp4?x-obs-traffic-",
+        "Script https://hm.baidu.com/hm.js?bdc2f57c4c9e9136a163155a4d7d5813"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://www.bhtv001.com/vodplay/363-1-1.html",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.1,
+      "peak_pss_mib": 43.7,
+      "page_requests": 18,
+      "requests": [
+        "Document https://www.bhtv001.com/vodplay/363-1-1.html",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/css/shoutu-font.css",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/css/shoutu-site.css",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/jquery.min.js?v=3.3.1",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/layer/layer.js?v3.1.1",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-plugins.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-site.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-cms.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-ui.js?v=",
+        "Script https://www.bhtv001.com/static/js/home.js",
+        "Script https://www.bhtv001.com/static/js/playerconfig.js?t=20261213",
+        "Script https://www.bhtv001.com/static/js/player.js?t=a20261213",
+        "Script https://www.bhtv001.com/ads.js",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/js/layer/theme/default/layer.css?v=3.1.1",
+        "Script https://www.bhtv001.com/static/player/iframe.js",
+        "Script https://hm.baidu.com/hm.js?ebefa100b8b65499553441d71d2ef857",
+        "XHR https://www.bhtv001.com/index.php/ajax/hits?mid=1&id=363&type=update",
+        "XHR https://www.bhtv001.com/index.php/user/ajax_ulog/?ac=set&mid=1&id=363&sid=1&nid=1&type=4"
+      ],
+      "refused_cdp": {
+        "Browser.close": "'Browser.close' wasn't found"
+      },
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "chromium",
+      "url": "https://www.bhtv001.com/vodplay/363-1-1.html",
+      "success": true,
+      "candidates": [
+        {
+          "kind": "mp4",
+          "url": "https://obs-bjcyfy-suzhou-home.obs.cn-jssz1.ctyun.cn/FAMILYCLOUD/636fd083-9455-4efa-be45-32716e858a81.mp4?x-obs-traffic-limit=40960&X-Amz-Date=20261213T062522Z&X-Amz-Algorithm=AWS4-HMAC-SHA256&x-amz-C"
+        }
+      ],
+      "discovery": {
+        "requests": 50,
+        "bytes": 1656764,
+        "blocked": 21,
+        "browser_persistent": false,
+        "media_downloaded": false
+      },
+      "seconds_to_media": 6.2,
+      "seconds_total": 6.8,
+      "peak_pss_mib": 236.6,
+      "page_requests": 50,
+      "requests": [
+        "Document https://www.bhtv001.com/vodplay/363-1-1.html",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/css/shoutu-font.css",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/css/shoutu-site.css",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/jquery.min.js?v=3.3.1",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/layer/layer.js?v3.1.1",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-plugins.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-site.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-cms.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-ui.js?v=",
+        "Script https://www.bhtv001.com/static/js/home.js",
+        "Image https://www.bhtv001.com/logo.png",
+        "Script https://www.bhtv001.com/static/js/playerconfig.js?t=20261213",
+        "Script https://www.bhtv001.com/static/js/player.js?t=a20261213",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/d43a5aff877b6bf912aca8fbd4539280.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/2c8d94212c27666fa72d98bbfa8f82ae.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20261019-1/76816e72cedc813b730f8bde672a8a16.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/10d5c250e094adba564ab34c59abf43f.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/5e03df805abb612c915f94cdb593549d.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/53cb2df57b99832485d2e1faf207d145.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/8d763c2c46234f4e1147278ba061a725.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/22da986d4de3117548946dc94913a7b1.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/4d257b7546f7e13b02eb5cfd84e7a1ea.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/6760a699c1c0548675768b57cc06a0f9.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/aa964e340da4a6051d7cd9e4077022ab.jpg",
+        "Image https://xz.kanrenao.cn/upload/vod/20241210-1/940d983faa8482a39d06fd6e23210b16.jpg",
+        "Script https://www.bhtv001.com/ads.js",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/js/layer/theme/default/layer.css?v=3.1.1",
+        "Image https://www.bhtv001.com/template/shoutu38/statics/images/bg-dark.jpg",
+        "Font https://www.bhtv001.com/template/shoutu38/statics/fonts/iconfont.woff2",
+        "Script https://www.bhtv001.com/static/player/iframe.js",
+        "Script https://www.bhtv001.com/static/player/iframe.js",
+        "Font https://www.bhtv001.com/template/shoutu38/statics/fonts/iconfont.woff",
+        "Font https://www.bhtv001.com/template/shoutu38/statics/fonts/iconfont.ttf",
+        "Document https://xx.kanrenao.cn/v/ty/425281168646600653",
+        "Script https://hm.baidu.com/hm.js?ebefa100b8b65499553441d71d2ef857",
+        "XHR https://www.bhtv001.com/index.php/ajax/hits?mid=1&id=363&type=update",
+        "XHR https://www.bhtv001.com/index.php/user/ajax_ulog/?ac=set&mid=1&id=363&sid=1&nid=1&type=4",
+        "Image https://www.bhtv001.com/index.php/qrcode/index.html?url=https://www.bhtv001.com/vodplay/363-1-1.html",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/jquery.min.js",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/artplayer.js?v=5.0.9",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/artplayer-danmuku.js?v=5.0.1",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/artplayer-ads.js?v=1.0.6",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/hls.min.js",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/flv.min.js",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/crypto-js.js",
+        "Stylesheet https://xx.kanrenao.cn/static/dmku/artplayer/css/artplayer.css?v=3.1.3",
+        "Script https://xx.kanrenao.cn/static/dmku/artplayer/js/setting.js?v=3.1.3",
+        "Image https://community.image.video.qpic.cn/v_station_video_web_comment_08f6bf-0_1169561330_1688866406423559",
+        "Media https://obs-bjcyfy-suzhou-home.obs.cn-jssz1.ctyun.cn/FAMILYCLOUD/636fd083-9455-4efa-be45-32716e858a81.mp4?x-obs-traffic-",
+        "Script https://hm.baidu.com/hm.js?bdc2f57c4c9e9136a163155a4d7d5813"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://www.bhtv001.com/vodplay/363-1-1.html",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.1,
+      "peak_pss_mib": 43.6,
+      "page_requests": 18,
+      "requests": [
+        "Document https://www.bhtv001.com/vodplay/363-1-1.html",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/css/shoutu-font.css",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/css/shoutu-site.css",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/jquery.min.js?v=3.3.1",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/layer/layer.js?v3.1.1",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-plugins.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-site.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-cms.js?v=",
+        "Script https://www.bhtv001.com/template/shoutu38/statics/js/shoutu-ui.js?v=",
+        "Script https://www.bhtv001.com/static/js/home.js",
+        "Script https://www.bhtv001.com/static/js/playerconfig.js?t=20261213",
+        "Script https://www.bhtv001.com/static/js/player.js?t=a20261213",
+        "Script https://www.bhtv001.com/ads.js",
+        "Stylesheet https://www.bhtv001.com/template/shoutu38/statics/js/layer/theme/default/layer.css?v=3.1.1",
+        "Script https://www.bhtv001.com/static/player/iframe.js",
+        "Script https://hm.baidu.com/hm.js?ebefa100b8b65499553441d71d2ef857",
+        "XHR https://www.bhtv001.com/index.php/ajax/hits?mid=1&id=363&type=update",
+        "XHR https://www.bhtv001.com/index.php/user/ajax_ulog/?ac=set&mid=1&id=363&sid=1&nid=1&type=4"
+      ],
+      "refused_cdp": {
+        "Browser.close": "'Browser.close' wasn't found"
+      },
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "chromium",
+      "url": "https://www.bilibili.com/video/BV1GJ411x7h7",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 28.2,
+      "peak_pss_mib": 196.5,
+      "page_requests": 2,
+      "requests": [
+        "Document https://www.bilibili.com/video/BV1GJ411x7h7",
+        "Document https://www.bilibili.com/video/BV1GJ411x7h7/"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://www.bilibili.com/video/BV1GJ411x7h7",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.1,
+      "peak_pss_mib": 23.0,
+      "page_requests": 2,
+      "requests": [
+        "Document https://www.bilibili.com/video/BV1GJ411x7h7",
+        "Document https://www.bilibili.com/video/BV1GJ411x7h7/"
+      ],
+      "refused_cdp": {
+        "Browser.close": "'Browser.close' wasn't found"
+      },
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "chromium",
+      "url": "https://www.bilibili.com/video/BV1GJ411x7h7",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 28.2,
+      "peak_pss_mib": 195.8,
+      "page_requests": 2,
+      "requests": [
+        "Document https://www.bilibili.com/video/BV1GJ411x7h7",
+        "Document https://www.bilibili.com/video/BV1GJ411x7h7/"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://www.bilibili.com/video/BV1GJ411x7h7",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.1,
+      "peak_pss_mib": 22.9,
+      "page_requests": 2,
+      "requests": [
+        "Document https://www.bilibili.com/video/BV1GJ411x7h7",
+        "Document https://www.bilibili.com/video/BV1GJ411x7h7/"
+      ],
+      "refused_cdp": {
+        "Browser.close": "'Browser.close' wasn't found"
+      },
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "chromium",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "success": false,
+      "error": "动态页面单个响应超过2MiB",
+      "seconds_to_media": null,
+      "seconds_total": 5.0,
+      "peak_pss_mib": 207.9,
+      "page_requests": 17,
+      "requests": [
+        "Document https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/web-animations-next-lite.min.vflset/web-animations-next-lite.min.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/webcomponents-all-noPatch.vflset/webcomponents-all-noPatch.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/fetch-polyfill.vflset/fetch-polyfill.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/intersection-observer.min.vflset/intersection-observer.min.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/scheduler.vflset/scheduler.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/www-i18n-constants-en_US.vflset/www-i18n-constants.js",
+        "Stylesheet https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=YouTube+Sans:wght@300..900&display=swap",
+        "Stylesheet https://www.youtube.com/s/player/b6fad11a/www-player.css",
+        "Stylesheet https://www.youtube.com/s/desktop/a7eea984/cssbin/www-main-desktop-watch-page-skeleton.css",
+        "Stylesheet https://www.youtube.com/s/desktop/a7eea984/cssbin/www-main-desktop-player-skeleton.css",
+        "Stylesheet https://www.youtube.com/s/desktop/a7eea984/cssbin/www-onepick.css",
+        "Stylesheet https://www.youtube.com/s/_/ytmainappweb/_/ss/k=ytmainappweb.base_module_set.60wnkb5hC50.L.W.O/am=AAAAAAABgAEAAdgT/d=0/r",
+        "Script https://www.youtube.com/s/player/b6fad11a/player_ias_tcl.vflset/en_US/base.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/spf.vflset/spf.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/network.vflset/network.js",
+        "Script https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.VlrfxZgWNRc.es5.O/am=AAAAAAABAAAAAZAS"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.1,
+      "peak_pss_mib": 20.7,
+      "page_requests": 1,
+      "requests": [
+        "Document https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "chromium",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "success": false,
+      "error": "动态页面单个响应超过2MiB",
+      "seconds_to_media": null,
+      "seconds_total": 6.2,
+      "peak_pss_mib": 216.6,
+      "page_requests": 24,
+      "requests": [
+        "Document https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/web-animations-next-lite.min.vflset/web-animations-next-lite.min.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/webcomponents-all-noPatch.vflset/webcomponents-all-noPatch.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/fetch-polyfill.vflset/fetch-polyfill.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/intersection-observer.min.vflset/intersection-observer.min.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/scheduler.vflset/scheduler.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/www-i18n-constants-en_US.vflset/www-i18n-constants.js",
+        "Stylesheet https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=YouTube+Marquee:opsz,wdth,wght@9..72,25..125",
+        "Stylesheet https://www.youtube.com/s/player/b6fad11a/www-player.css",
+        "Stylesheet https://www.youtube.com/s/desktop/a7eea984/cssbin/www-main-desktop-watch-page-skeleton.css",
+        "Stylesheet https://www.youtube.com/s/desktop/a7eea984/cssbin/www-main-desktop-player-skeleton.css",
+        "Stylesheet https://www.youtube.com/s/desktop/a7eea984/cssbin/www-onepick.css",
+        "Stylesheet https://www.youtube.com/s/_/ytmainappweb/_/ss/k=ytmainappweb.base_module_set.60wnkb5hC50.L.W.O/am=AAAAAAAQgAEAAdgf/d=0/r",
+        "Script https://www.youtube.com/s/player/b6fad11a/player_ias_tcl.vflset/en_US/base.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/spf.vflset/spf.js",
+        "Script https://www.youtube.com/s/desktop/a7eea984/jsbin/network.vflset/network.js",
+        "Script https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.VlrfxZgWNRc.es5.O/am=AAAAAAAQAAAAAZAa",
+        "Image https://i.ytimg.com/generate_204",
+        "Image https://rr1---sn-qja5mc-5w.googlevideo.com/generate_204",
+        "Image https://rr4---sn-a5meknzr.c.youtube.com/generate_204",
+        "Image https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+        "Font https://fonts.gstatic.com/s/roboto/v51/KFO7CnqEu92Fr1ME7kSn66aGLdTylUAMa3yUBA.woff2",
+        "Document https://accounts.google.com/ServiceLogin?service=youtube&uilel=3&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fs",
+        "Script https://www.youtube.com/s/_/ytmainappweb/_/js/k=ytmainappweb.base_module_set.en_US.VlrfxZgWNRc.es5.O/am=AAAAAAAQAAAAAZAa"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.2,
+      "peak_pss_mib": 20.7,
+      "page_requests": 1,
+      "requests": [
+        "Document https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "chromium",
+      "url": "https://hlsjs.video-dev.org/demo/",
+      "success": true,
+      "candidates": [
+        {
+          "kind": "hls",
+          "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+        }
+      ],
+      "discovery": {
+        "requests": 19,
+        "bytes": 3340360,
+        "blocked": 2,
+        "browser_persistent": false,
+        "media_downloaded": false
+      },
+      "seconds_to_media": 11.0,
+      "seconds_total": 11.5,
+      "peak_pss_mib": 246.0,
+      "page_requests": 19,
+      "requests": [
+        "Document https://hlsjs.video-dev.org/demo/",
+        "Stylesheet https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/css/bootstrap.min.css",
+        "Stylesheet https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/css/bootstrap-theme.min.css",
+        "Stylesheet https://hlsjs.video-dev.org/demo/style.css",
+        "Script https://ajax.googleapis.com/ajax/libs/jquery/2.1.3/jquery.min.js",
+        "Script https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/js/bootstrap.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/1.3.8/FileSaver.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/ace.js",
+        "Image https://cloud.githubusercontent.com/assets/616833/19739063/e10be95a-9bb9-11e6-8100-2896f8500138.png",
+        "Script https://hlsjs.video-dev.org/demo/canvas.js",
+        "Script https://hlsjs.video-dev.org/demo/metrics.js",
+        "Script https://hlsjs.video-dev.org/dist/hls.js",
+        "Script https://hlsjs.video-dev.org/dist/hls-demo.js",
+        "Script https://static.cloudflareinsights.com/beacon.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/theme-github.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/mode-json.js",
+        "XHR https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+        "XHR https://cloudflareinsights.com/cdn-cgi/rum",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/worker-json.js"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page",
+        "worker"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://hlsjs.video-dev.org/demo/",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.1,
+      "peak_pss_mib": 36.8,
+      "page_requests": 13,
+      "requests": [
+        "Document https://hlsjs.video-dev.org/demo/",
+        "Stylesheet https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/css/bootstrap.min.css",
+        "Stylesheet https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/css/bootstrap-theme.min.css",
+        "Stylesheet https://hlsjs.video-dev.org/demo/style.css",
+        "Script https://ajax.googleapis.com/ajax/libs/jquery/2.1.3/jquery.min.js",
+        "Script https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/js/bootstrap.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/1.3.8/FileSaver.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/ace.js",
+        "Script https://hlsjs.video-dev.org/demo/canvas.js",
+        "Script https://hlsjs.video-dev.org/demo/metrics.js",
+        "Script https://hlsjs.video-dev.org/dist/hls.js",
+        "Script https://hlsjs.video-dev.org/dist/hls-demo.js",
+        "Script https://static.cloudflareinsights.com/beacon.min.js"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "chromium",
+      "url": "https://hlsjs.video-dev.org/demo/",
+      "success": true,
+      "candidates": [
+        {
+          "kind": "hls",
+          "url": "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+        }
+      ],
+      "discovery": {
+        "requests": 19,
+        "bytes": 3340360,
+        "blocked": 2,
+        "browser_persistent": false,
+        "media_downloaded": false
+      },
+      "seconds_to_media": 6.4,
+      "seconds_total": 7.0,
+      "peak_pss_mib": 245.5,
+      "page_requests": 19,
+      "requests": [
+        "Document https://hlsjs.video-dev.org/demo/",
+        "Stylesheet https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/css/bootstrap.min.css",
+        "Stylesheet https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/css/bootstrap-theme.min.css",
+        "Stylesheet https://hlsjs.video-dev.org/demo/style.css",
+        "Script https://ajax.googleapis.com/ajax/libs/jquery/2.1.3/jquery.min.js",
+        "Script https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/js/bootstrap.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/1.3.8/FileSaver.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/ace.js",
+        "Image https://cloud.githubusercontent.com/assets/616833/19739063/e10be95a-9bb9-11e6-8100-2896f8500138.png",
+        "Script https://hlsjs.video-dev.org/demo/canvas.js",
+        "Script https://hlsjs.video-dev.org/demo/metrics.js",
+        "Script https://hlsjs.video-dev.org/dist/hls.js",
+        "Script https://hlsjs.video-dev.org/dist/hls-demo.js",
+        "Script https://static.cloudflareinsights.com/beacon.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/theme-github.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/mode-json.js",
+        "XHR https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/worker-json.js",
+        "XHR https://cloudflareinsights.com/cdn-cgi/rum"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page",
+        "worker"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://hlsjs.video-dev.org/demo/",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.2,
+      "peak_pss_mib": 36.7,
+      "page_requests": 13,
+      "requests": [
+        "Document https://hlsjs.video-dev.org/demo/",
+        "Stylesheet https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/css/bootstrap.min.css",
+        "Stylesheet https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/css/bootstrap-theme.min.css",
+        "Stylesheet https://hlsjs.video-dev.org/demo/style.css",
+        "Script https://ajax.googleapis.com/ajax/libs/jquery/2.1.3/jquery.min.js",
+        "Script https://maxcdn.bootstrapcdn.com/bootstrap/3.3.4/js/bootstrap.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/1.3.8/FileSaver.min.js",
+        "Script https://cdnjs.cloudflare.com/ajax/libs/ace/1.37.5/ace.js",
+        "Script https://hlsjs.video-dev.org/demo/canvas.js",
+        "Script https://hlsjs.video-dev.org/demo/metrics.js",
+        "Script https://hlsjs.video-dev.org/dist/hls.js",
+        "Script https://hlsjs.video-dev.org/dist/hls-demo.js",
+        "Script https://static.cloudflareinsights.com/beacon.min.js"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "chromium",
+      "url": "https://www.w3schools.com/html/html5_video.asp",
+      "success": false,
+      "error": "动态页面请求正文超过16KiB",
+      "seconds_to_media": 5.8,
+      "seconds_total": 6.4,
+      "peak_pss_mib": 251.5,
+      "page_requests": 82,
+      "requests": [
+        "Document https://www.w3schools.com/html/html5_video.asp",
+        "Script https://static.fastcmp.com/fast-cmp-stub.js",
+        "Script https://www.w3schools.com/lib/uic.js?v=1.0.12",
+        "Script https://www.w3schools.com/lib/uic_prov.v1.5.6.js",
+        "Font https://www.w3schools.com/lib/fonts/fontawesome.woff2?14663396",
+        "Font https://www.w3schools.com/lib/fonts/source-code-pro-v14-latin-regular.woff2",
+        "Font https://www.w3schools.com/lib/fonts/source-sans-pro-v14-latin-700.woff2",
+        "Font https://www.w3schools.com/lib/fonts/source-sans-pro-v14-latin-600.woff2",
+        "Font https://www.w3schools.com/lib/fonts/W3HomeSSans-400.woff2",
+        "Stylesheet https://www.w3schools.com/lib/topnav/main.v1.0.159.css",
+        "Stylesheet https://www.w3schools.com/lib/my-learning/main.v1.0.109.css",
+        "Stylesheet https://www.w3schools.com/lib/pathfinder/main.v1.0.12.css",
+        "Stylesheet https://www.w3schools.com/lib/w3css/w3css.v6.0.5.css",
+        "Stylesheet https://www.w3schools.com/lib/w3schools/main.v1.0.8.css",
+        "Stylesheet https://www.w3schools.com/plus/plans/main.v1.0.3.css",
+        "Stylesheet https://www.w3schools.com/lib/sparteo.css?v=1.0.6",
+        "Script https://www.w3schools.com/lib/common-deps/main.v1.0.24.js",
+        "Script https://www.w3schools.com/lib/user-session/main.v1.0.55.js",
+        "Script https://www.w3schools.com/lib/topnav/main.v1.0.159.js",
+        "Script https://www.w3schools.com/lib/my-learning/main.v1.0.109.js",
+        "Image https://www.w3schools.com/lib/topnav/images/lynxlogo.svg",
+        "Image https://www.w3schools.com/images/img_fa_nextmove_300_2.webp",
+        "Image https://www.w3schools.com/adventure/img/map/oakTree.webp",
+        "Image https://www.w3schools.com/adventure/img/map/birchTree.webp",
+        "Script https://www.w3schools.com/lib/w3schools_footer.v1.0.2.js",
+        "Script https://www.w3schools.com/lib/w3schools_features.js?update=20261201",
+        "Image https://www.w3schools.com/lib/topnav/adventure-app/images/mascot-lynx.png",
+        "Script https://www.w3schools.com/adventure/pixel.js?v=20261117-1",
+        "Image https://www.w3schools.com/adventure/img/map/bush.webp",
+        "Image https://www.w3schools.com/adventure/img/map/leaf.png",
+        "Font https://www.w3schools.com/adventure/fonts/ps2p-caps.woff2",
+        "Image https://www.w3schools.com/adventure/img/map/oakTreeLog.webp",
+        "Image https://www.w3schools.com/adventure/img/map/stone.webp",
+        "Image https://www.w3schools.com/adventure/img/map/mushroom.png",
+        "Image https://www.w3schools.com/adventure/img/map/adventure_sign.webp",
+        "Image https://www.w3schools.com/adventure/img/map/chest.webp",
+        "Image https://www.w3schools.com/adventure/img/lynx-7.webp",
+        "Image https://www.w3schools.com/adventure/img/map/Computer.webp",
+        "Script https://www.flashb.id/universal/55f786fc-6e0e-5368-ade6-451e5d54251d.js",
+        "Script https://static.fastcmp.com/fast-cmp-stub.modern.3e886827fa3c032c78a1.js",
+        "Script https://sync.sparteo.com/crossfire.js",
+        "Script https://www.googletagmanager.com/gtm.js?id=GTM-KTCFC3S",
+        "Font https://www.w3schools.com/lib/fonts/fontawesome.woff?14663396",
+        "Font https://www.w3schools.com/lib/fonts/W3HomeSSans-400.woff2",
+        "Font https://www.w3schools.com/lib/fonts/SourceSansPro-Regular.woff2",
+        "Font https://www.w3schools.com/lib/fonts/fontawesome.ttf?14663396",
+        "Font https://www.w3schools.com/lib/fonts/SourceSansPro-Regular.woff",
+        "Font https://www.w3schools.com/lib/fonts/SourceSansPro-Regular.ttf",
+        "Image https://www.w3schools.com/adventure/img/map/oakTree.webp",
+        "Image https://www.w3schools.com/adventure/img/map/birchTree.webp",
+        "Image https://www.w3schools.com/adventure/img/map/oakTree.webp",
+        "Image https://www.w3schools.com/adventure/img/map/leaf.png",
+        "Image https://www.w3schools.com/adventure/img/map/oakTreeLog.webp",
+        "Image https://www.w3schools.com/adventure/img/map/mushroom.png",
+        "Image https://www.w3schools.com/adventure/img/map/leaf.png",
+        "Image https://www.w3schools.com/adventure/img/map/stone.webp",
+        "Image https://www.w3schools.com/adventure/img/map/chest.webp",
+        "Image https://www.w3schools.com/adventure/img/demo/lynx.png",
+        "Image https://www.w3schools.com/adventure/img/map/grass.webp",
+        "Image https://www.w3schools.com/adventure/img/map/roadEdgeTop.webp"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://www.w3schools.com/html/html5_video.asp",
+      "success": true,
+      "candidates": [
+        {
+          "kind": "mp4",
+          "url": "https://www.w3schools.com/html/mov_bbb.mp4"
+        },
+        {
+          "kind": "mp4",
+          "url": "https://www.w3schools.com/html/mov_bbb.ogg"
+        }
+      ],
+      "discovery": {
+        "requests": 29,
+        "bytes": 2299344,
+        "blocked": 1,
+        "browser_persistent": false,
+        "media_downloaded": false
+      },
+      "seconds_to_media": 4.5,
+      "seconds_total": 10.8,
+      "peak_pss_mib": 47.2,
+      "page_requests": 30,
+      "requests": [
+        "Document https://www.w3schools.com/html/html5_video.asp",
+        "Script https://static.fastcmp.com/fast-cmp-stub.js",
+        "Script https://www.w3schools.com/lib/uic.js?v=1.0.12",
+        "Script https://www.w3schools.com/lib/uic_prov.v1.5.6.js",
+        "Stylesheet https://www.w3schools.com/lib/topnav/main.v1.0.159.css",
+        "Stylesheet https://www.w3schools.com/lib/my-learning/main.v1.0.109.css",
+        "Stylesheet https://www.w3schools.com/lib/pathfinder/main.v1.0.12.css",
+        "Stylesheet https://www.w3schools.com/lib/w3css/w3css.v6.0.5.css",
+        "Stylesheet https://www.w3schools.com/lib/w3schools/main.v1.0.8.css",
+        "Stylesheet https://www.w3schools.com/plus/plans/main.v1.0.3.css",
+        "Stylesheet https://www.w3schools.com/lib/sparteo.css?v=1.0.6",
+        "Script https://www.w3schools.com/lib/common-deps/main.v1.0.24.js",
+        "Script https://www.w3schools.com/lib/user-session/main.v1.0.55.js",
+        "Script https://www.w3schools.com/lib/topnav/main.v1.0.159.js",
+        "Script https://www.w3schools.com/lib/my-learning/main.v1.0.109.js",
+        "Script https://www.w3schools.com/adventure/pixel.js?v=20261117-1",
+        "Script https://www.w3schools.com/lib/w3schools_footer.v1.0.2.js",
+        "Script https://www.w3schools.com/lib/w3schools_features.js?update=20261201",
+        "Script https://static.fastcmp.com/fast-cmp-stub.modern.3e886827fa3c032c78a1.js",
+        "Script https://www.flashb.id/universal/55f786fc-6e0e-5368-ade6-451e5d54251d.js",
+        "Script https://www.googletagmanager.com/gtm.js?id=GTM-KTCFC3S",
+        "Script https://sync.sparteo.com/crossfire.js",
+        "Media https://www.w3schools.com/html/mov_bbb.mp4",
+        "Media https://www.w3schools.com/html/mov_bbb.mp4",
+        "Media https://www.w3schools.com/html/mov_bbb.ogg",
+        "Script https://www.flashb.id/assets/js/hbdbrk_9e2a8e42223fe750d969_m.js",
+        "Script https://assets.sparteo.com/dependencies.js",
+        "Stylesheet https://www.flashb.id/assets/css/hbdbrk_9e2a8e42223fe750d969.css",
+        "XHR https://eu.fastcmp.com/v2/consent-require-renewal?_profile=stub-2",
+        "Media https://www.w3schools.com/html/mov_bbb.ogg"
+      ],
+      "refused_cdp": {
+        "Browser.close": "'Browser.close' wasn't found"
+      },
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "chromium",
+      "url": "https://www.w3schools.com/html/html5_video.asp",
+      "success": true,
+      "candidates": [
+        {
+          "kind": "mp4",
+          "url": "https://www.w3schools.com/html/mov_bbb.mp4"
+        },
+        {
+          "kind": "mp4",
+          "url": "https://www.w3schools.com/html/mov_bbb.ogg"
+        }
+      ],
+      "discovery": {
+        "requests": 76,
+        "bytes": 1965680,
+        "blocked": 48,
+        "browser_persistent": false,
+        "media_downloaded": false
+      },
+      "seconds_to_media": 4.9,
+      "seconds_total": 5.6,
+      "peak_pss_mib": 241.7,
+      "page_requests": 76,
+      "requests": [
+        "Document https://www.w3schools.com/html/html5_video.asp",
+        "Script https://static.fastcmp.com/fast-cmp-stub.js",
+        "Script https://www.w3schools.com/lib/uic.js?v=1.0.12",
+        "Script https://www.w3schools.com/lib/uic_prov.v1.5.6.js",
+        "Font https://www.w3schools.com/lib/fonts/fontawesome.woff2?14663396",
+        "Font https://www.w3schools.com/lib/fonts/source-code-pro-v14-latin-regular.woff2",
+        "Font https://www.w3schools.com/lib/fonts/source-sans-pro-v14-latin-700.woff2",
+        "Font https://www.w3schools.com/lib/fonts/source-sans-pro-v14-latin-600.woff2",
+        "Font https://www.w3schools.com/lib/fonts/W3HomeSSans-400.woff2",
+        "Stylesheet https://www.w3schools.com/lib/topnav/main.v1.0.159.css",
+        "Stylesheet https://www.w3schools.com/lib/my-learning/main.v1.0.109.css",
+        "Stylesheet https://www.w3schools.com/lib/pathfinder/main.v1.0.12.css",
+        "Stylesheet https://www.w3schools.com/lib/w3css/w3css.v6.0.5.css",
+        "Stylesheet https://www.w3schools.com/lib/w3schools/main.v1.0.8.css",
+        "Stylesheet https://www.w3schools.com/plus/plans/main.v1.0.3.css",
+        "Stylesheet https://www.w3schools.com/lib/sparteo.css?v=1.0.6",
+        "Script https://www.w3schools.com/lib/common-deps/main.v1.0.24.js",
+        "Script https://www.w3schools.com/lib/user-session/main.v1.0.55.js",
+        "Script https://www.w3schools.com/lib/topnav/main.v1.0.159.js",
+        "Script https://www.w3schools.com/lib/my-learning/main.v1.0.109.js",
+        "Image https://www.w3schools.com/lib/topnav/images/lynxlogo.svg",
+        "Image https://www.w3schools.com/images/img_fa_nextmove_300_2.webp",
+        "Image https://www.w3schools.com/adventure/img/map/oakTree.webp",
+        "Image https://www.w3schools.com/adventure/img/map/birchTree.webp",
+        "Script https://www.w3schools.com/lib/w3schools_footer.v1.0.2.js",
+        "Script https://www.w3schools.com/lib/w3schools_features.js?update=20261201",
+        "Image https://www.w3schools.com/lib/topnav/adventure-app/images/mascot-lynx.png",
+        "Script https://www.w3schools.com/adventure/pixel.js?v=20261117-1",
+        "Image https://www.w3schools.com/adventure/img/map/bush.webp",
+        "Image https://www.w3schools.com/adventure/img/map/leaf.png",
+        "Font https://www.w3schools.com/adventure/fonts/ps2p-caps.woff2",
+        "Image https://www.w3schools.com/adventure/img/map/oakTreeLog.webp",
+        "Image https://www.w3schools.com/adventure/img/map/stone.webp",
+        "Image https://www.w3schools.com/adventure/img/map/mushroom.png",
+        "Image https://www.w3schools.com/adventure/img/map/adventure_sign.webp",
+        "Image https://www.w3schools.com/adventure/img/map/chest.webp",
+        "Image https://www.w3schools.com/adventure/img/lynx-7.webp",
+        "Image https://www.w3schools.com/adventure/img/map/Computer.webp",
+        "Script https://static.fastcmp.com/fast-cmp-stub.modern.3e886827fa3c032c78a1.js",
+        "Script https://sync.sparteo.com/crossfire.js",
+        "Script https://www.flashb.id/universal/55f786fc-6e0e-5368-ade6-451e5d54251d.js",
+        "Script https://www.googletagmanager.com/gtm.js?id=GTM-KTCFC3S",
+        "Font https://www.w3schools.com/lib/fonts/fontawesome.woff?14663396",
+        "Font https://www.w3schools.com/lib/fonts/W3HomeSSans-400.woff2",
+        "Font https://www.w3schools.com/lib/fonts/SourceSansPro-Regular.woff2",
+        "Font https://www.w3schools.com/lib/fonts/fontawesome.ttf?14663396",
+        "Font https://www.w3schools.com/lib/fonts/SourceSansPro-Regular.woff",
+        "Font https://www.w3schools.com/lib/fonts/SourceSansPro-Regular.ttf",
+        "Image https://www.w3schools.com/adventure/img/map/oakTree.webp",
+        "Image https://www.w3schools.com/adventure/img/map/birchTree.webp",
+        "Image https://www.w3schools.com/adventure/img/map/oakTree.webp",
+        "Image https://www.w3schools.com/adventure/img/map/leaf.png",
+        "Image https://www.w3schools.com/adventure/img/map/oakTreeLog.webp",
+        "Image https://www.w3schools.com/adventure/img/map/mushroom.png",
+        "Image https://www.w3schools.com/adventure/img/map/leaf.png",
+        "Image https://www.w3schools.com/adventure/img/map/stone.webp",
+        "Image https://www.w3schools.com/adventure/img/map/chest.webp",
+        "Image https://www.w3schools.com/adventure/img/demo/lynx.png",
+        "Image https://www.w3schools.com/adventure/img/map/grass.webp",
+        "Image https://www.w3schools.com/adventure/img/map/roadEdgeTop.webp"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://www.w3schools.com/html/html5_video.asp",
+      "success": true,
+      "candidates": [
+        {
+          "kind": "mp4",
+          "url": "https://www.w3schools.com/html/mov_bbb.mp4"
+        },
+        {
+          "kind": "mp4",
+          "url": "https://www.w3schools.com/html/mov_bbb.ogg"
+        }
+      ],
+      "discovery": {
+        "requests": 29,
+        "bytes": 2634027,
+        "blocked": 1,
+        "browser_persistent": false,
+        "media_downloaded": false
+      },
+      "seconds_to_media": 4.7,
+      "seconds_total": 11.1,
+      "peak_pss_mib": 44.9,
+      "page_requests": 30,
+      "requests": [
+        "Document https://www.w3schools.com/html/html5_video.asp",
+        "Script https://static.fastcmp.com/fast-cmp-stub.js",
+        "Script https://www.w3schools.com/lib/uic.js?v=1.0.12",
+        "Script https://www.w3schools.com/lib/uic_prov.v1.5.6.js",
+        "Stylesheet https://www.w3schools.com/lib/topnav/main.v1.0.159.css",
+        "Stylesheet https://www.w3schools.com/lib/my-learning/main.v1.0.109.css",
+        "Stylesheet https://www.w3schools.com/lib/pathfinder/main.v1.0.12.css",
+        "Stylesheet https://www.w3schools.com/lib/w3css/w3css.v6.0.5.css",
+        "Stylesheet https://www.w3schools.com/lib/w3schools/main.v1.0.8.css",
+        "Stylesheet https://www.w3schools.com/plus/plans/main.v1.0.3.css",
+        "Stylesheet https://www.w3schools.com/lib/sparteo.css?v=1.0.6",
+        "Script https://www.w3schools.com/lib/common-deps/main.v1.0.24.js",
+        "Script https://www.w3schools.com/lib/user-session/main.v1.0.55.js",
+        "Script https://www.w3schools.com/lib/topnav/main.v1.0.159.js",
+        "Script https://www.w3schools.com/lib/my-learning/main.v1.0.109.js",
+        "Script https://www.w3schools.com/adventure/pixel.js?v=20261117-1",
+        "Script https://www.w3schools.com/lib/w3schools_footer.v1.0.2.js",
+        "Script https://www.w3schools.com/lib/w3schools_features.js?update=20261201",
+        "Script https://static.fastcmp.com/fast-cmp-stub.modern.3e886827fa3c032c78a1.js",
+        "Script https://www.flashb.id/universal/55f786fc-6e0e-5368-ade6-451e5d54251d.js",
+        "Script https://www.googletagmanager.com/gtm.js?id=GTM-KTCFC3S",
+        "Script https://sync.sparteo.com/crossfire.js",
+        "Media https://www.w3schools.com/html/mov_bbb.mp4",
+        "Media https://www.w3schools.com/html/mov_bbb.mp4",
+        "Media https://www.w3schools.com/html/mov_bbb.ogg",
+        "Script https://www.flashb.id/assets/js/hbdbrk_9e2a8e42223fe750d969_m.js",
+        "Script https://assets.sparteo.com/dependencies.js",
+        "Stylesheet https://www.flashb.id/assets/css/hbdbrk_9e2a8e42223fe750d969.css",
+        "XHR https://eu.fastcmp.com/v2/consent-require-renewal?_profile=stub-2",
+        "Media https://www.w3schools.com/html/mov_bbb.ogg"
+      ],
+      "refused_cdp": {
+        "Browser.close": "'Browser.close' wasn't found"
+      },
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "chromium",
+      "url": "https://player.vimeo.com/video/76979871",
+      "success": false,
+      "error": "动态页面请求正文超过16KiB",
+      "seconds_to_media": null,
+      "seconds_total": 3.3,
+      "peak_pss_mib": 215.3,
+      "page_requests": 8,
+      "requests": [
+        "Document https://player.vimeo.com/video/76979871",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/player.module.js",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/vendor.module.js",
+        "Stylesheet https://f.vimeocdn.com/p/4.46.165/css/player.css",
+        "Image https://i.vimeocdn.com/video/452001751-8216e0571c251a09d7a8387550942d89f7f86f6398f8ed886e639b0dd50d3c90-d?mw=80&q=85",
+        "Script https://player.vimeo.com/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a692f1688d3b6d41",
+        "Image https://i.vimeocdn.com/video/452001751-8216e0571c251a09d7a8387550942d89f7f86f6398f8ed886e639b0dd50d3c90-d?mw=80&q=85",
+        "XHR https://player.vimeo.com/cdn-cgi/challenge-platform/h/b/precursor/9bc446e81c12/0.8558799799381485:1797140120:wJ3Eff899cx"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://player.vimeo.com/video/76979871",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.1,
+      "peak_pss_mib": 50.5,
+      "page_requests": 8,
+      "requests": [
+        "Document https://player.vimeo.com/video/76979871",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/player.module.js",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/vendor.module.js",
+        "Script https://player.vimeo.com/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a692f17c3f267b5d",
+        "Stylesheet https://f.vimeocdn.com/p/4.46.165/css/player.css",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/player.js",
+        "Script https://f.vimeocdn.com/js_opt/modules/utils/vuid.min.js",
+        "XHR https://player.vimeo.com/cdn-cgi/challenge-platform/h/b/precursor/9bc446e81c12/0.8558799799381485:1797140120:wJ3Eff899cx"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 1
+    },
+    {
+      "browser": "chromium",
+      "url": "https://player.vimeo.com/video/76979871",
+      "success": false,
+      "error": "动态页面请求正文超过16KiB",
+      "seconds_to_media": null,
+      "seconds_total": 3.4,
+      "peak_pss_mib": 215.4,
+      "page_requests": 8,
+      "requests": [
+        "Document https://player.vimeo.com/video/76979871",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/player.module.js",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/vendor.module.js",
+        "Stylesheet https://f.vimeocdn.com/p/4.46.165/css/player.css",
+        "Image https://i.vimeocdn.com/video/452001751-8216e0571c251a09d7a8387550942d89f7f86f6398f8ed886e639b0dd50d3c90-d?mw=80&q=85",
+        "Script https://player.vimeo.com/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a692f24d5ac82a9b",
+        "Image https://i.vimeocdn.com/video/452001751-8216e0571c251a09d7a8387550942d89f7f86f6398f8ed886e639b0dd50d3c90-d?mw=80&q=85",
+        "XHR https://player.vimeo.com/cdn-cgi/challenge-platform/h/b/precursor/9bc446e81c12/0.8558799799381485:1797140120:wJ3Eff899cx"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    },
+    {
+      "browser": "lightpanda",
+      "url": "https://player.vimeo.com/video/76979871",
+      "success": false,
+      "error": "动态页面28秒内未发现可用媒体；浏览器已关闭",
+      "seconds_to_media": null,
+      "seconds_total": 33.1,
+      "peak_pss_mib": 52.4,
+      "page_requests": 8,
+      "requests": [
+        "Document https://player.vimeo.com/video/76979871",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/player.module.js",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/vendor.module.js",
+        "Script https://player.vimeo.com/cdn-cgi/challenge-platform/scripts/precursor/main.js?ray=a692f2646988dbe1",
+        "Stylesheet https://f.vimeocdn.com/p/4.46.165/css/player.css",
+        "Script https://f.vimeocdn.com/p/4.46.165/js/player.js",
+        "Script https://f.vimeocdn.com/js_opt/modules/utils/vuid.min.js",
+        "XHR https://player.vimeo.com/cdn-cgi/challenge-platform/h/b/precursor/9bc446e81c12/0.8558799799381485:1797140120:wJ3Eff899cx"
+      ],
+      "refused_cdp": {},
+      "attached_targets": [
+        "page"
+      ],
+      "run": 2
+    }
+  ]
+}
