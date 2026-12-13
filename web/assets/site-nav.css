@@ -31,7 +31,7 @@ body[data-view=room][data-scene=tech] #siteNav,body:not([data-view=room]):has(#g
       var(--nav-edge) border-box #fff;
    animation:nav-glint 8s steps(240,end) infinite;
   }
-  :is(body.player-fullscreen,body:fullscreen) #siteNav .nav-bar,#siteNav[data-video-clear] .nav-bar{animation-play-state:paused}
+  :is(body.player-fullscreen,body:fullscreen) #siteNav .nav-bar,#siteNav[data-video-clear] .nav-bar,#siteNav[data-still] :is(.nav-bar,.nav-links){animation-play-state:paused}
  }
 }
 /* Intrinsic widths keep translated labels inside the glass in both nav modes. */
