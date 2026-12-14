@@ -506,14 +506,10 @@
     ]
   },
   "decision": {
-    "result": "replace Node with QuickJS-ng 0.18.0 and bump yt-dlp to 2026.12.12 + yt-dlp-ejs 0.9.0",
-    "ratio_production_limits": 1.49,
-    "ratio_no_cpu_limit": "12.1 / 8.8 = 1.38 (single unlimited-heap pair)",
-    "why_yt_dlp_bump": "with the pinned yt-dlp neither runtime solves YouTube challenges, so the gate can only be met on a current yt-dlp",
-    "notes": [
-      "QuickJS solver CPU time is about 3-6x Node, but total wall time stays under 2x because network dominates; max observed 20.4 s, under the 35 s extractor timeout.",
-      "QuickJS peak RSS about 280 MB, unlimited Node about 290 MB; both fit the 512m limit. The 96 MB Node heap cap made every Node challenge fail."
-    ]
+    "result": "keep Node (gate failed on deployment host); keep the yt-dlp 2026.12.12 + yt-dlp-ejs 0.9.0 bump",
+    "superseded": "replace Node with QuickJS-ng 0.18.0 (passed on the arm64 Mac at 1.49x, but failed on the amd64 deployment host)",
+    "node_heap_cap": "removed by user decision: with NODE_OPTIONS=--max-old-space-size=96 every Node challenge failed with heap OOM and YouTube returned only HLS manifests. Uncapped Node peaked about 290 MB here, within the 512m extractor limit; the extractor runs one resolve at a time.",
+    "why_yt_dlp_bump": "with the pinned yt-dlp neither runtime solves YouTube challenges, so the gate can only be met on a current yt-dlp"
   },
   "extractor_end_to_end": {
     "note": "cinema.extractor.Extractor().resolve with default command (+ --proxy), production limits",
@@ -550,5 +546,29 @@
     "after_layers_total_bytes": 714469376,
     "method": "docker image inspect Size (compressed) and docker history --human=false (unpacked)"
   },
-  "build_amd64": "docker buildx build --platform linux/amd64 succeeded (sha256 assert passed); in the image uname -m = x86_64, qjs prints QuickJS-ng 0.18.0 and runs JS, no /usr/local/bin/node. amd64 size and YouTube timing on the deployment host not measured here."
+  "build_amd64": "docker buildx build --platform linux/amd64 succeeded (sha256 assert passed); in the image uname -m = x86_64, qjs prints QuickJS-ng 0.18.0 and runs JS, no /usr/local/bin/node. amd64 size and YouTube timing on the deployment host not measured here.",
+  "deployment_host_amd64": {
+    "note": "After 46ec931 was deployed: the real amd64 deployment host, compose extractor limits, image with QuickJS-ng 0.18.0 and yt-dlp 2026.12.12 / yt-dlp-ejs 0.9.0.",
+    "quickjs_one_challenge_seconds": 68,
+    "extractor_timeout_seconds": 35,
+    "youtube_resolve": "failed 3/3 (timeout)",
+    "gate": "failed: QuickJS does not resolve on the deployment host"
+  },
+  "node_restored_arm64": {
+    "note": "Node 22.23.5 restored without a heap cap, yt-dlp 2026.12.12 + yt-dlp-ejs 0.9.0; local Docker Desktop linux/arm64 with compose limits (--cpus 0.5, 512m memory/swap, read-only, tmpfs /tmp 96m, cap-drop ALL, browser-seccomp.json) and a local HTTP proxy. cinema.extractor.Extractor().resolve with the default command (+ --proxy).",
+    "jNQXAC9IVRw": {
+      "seconds": 11.27,
+      "candidates": 2,
+      "direct_mp4_candidates": 1,
+      "container_memory_peak_mb": 328
+    },
+    "dQw4w9WgXcQ": {
+      "seconds": 11.51,
+      "candidates": 5,
+      "direct_mp4_candidates": 1,
+      "container_memory_peak_mb": 332
+    },
+    "challenge_solved": "yt-dlp logs '[jsc:node] Solving JS challenges using node' with no challenge warning; googlevideo videoplayback (non-HLS) URLs returned",
+    "memory_method": "cgroup memory.peak of the whole container (Python, yt-dlp and Node)"
+  }
 }
