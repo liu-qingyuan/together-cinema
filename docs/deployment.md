@@ -5,7 +5,7 @@
 - Docker Engine / Docker Desktop 与 Compose v2；需要支持 `up --wait`。
 - 安装器不通过 curl管道执行远程脚本，不自动 sudo安装Docker，不改宿主防火墙、SSH、代理或系统sysctl。
 - 检查 `docker context show`：命令作用于你选中的 Docker 引擎。我们不会偷偷切换 context。
-- 默认从源码构建 Python3.13+FFmpeg。核心镜像支持上游 Python/FFmpeg 提供的平台；解析镜像选择固定校验和的 QuickJS-ng linux-x86_64/aarch64。实测平台以发布验证记录为准，不把双架构源码分支当作双架构实测。
+- 默认从源码构建 Python3.13+FFmpeg。核心镜像支持上游 Python/FFmpeg 提供的平台；解析镜像选择固定校验和的 Node linux-x64/arm64。实测平台以发布验证记录为准，不把双架构源码分支当作双架构实测。
 
 ## 本机／公网
 
