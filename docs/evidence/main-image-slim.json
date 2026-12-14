@@ -3,7 +3,7 @@
  "issue": 96,
  "change": "Dockerfile removes libLLVM, libgallium, libz3, libGLX_mesa/libGLX_indirect and gbm/dri_gbm.so in the same layer as apt-get install ffmpeg; ffmpeg/ffprobe link none of them (ldd checked at build time).",
  "gate": "amd64 main image at least 150 MB smaller, with scripts/image_media_check.py passing",
- "status": "measured on a Mac (Docker Desktop, arm64 native and amd64 via buildx); the integrator still records docker image ls / docker history on the amd64 deployment host",
+ "status": "measured on a Mac (Docker Desktop, arm64 native and amd64 via buildx); amd64 deployment-host results are in deployment_host_amd64",
  "amd64_buildx_on_mac": {
   "ffmpeg_version": "7:7.1.6-0+deb13u1",
   "image_filesystem_bytes": {"method": "du -sxb / inside the image", "before": 610262867, "after": 409765024, "saved": 200497843},
@@ -25,5 +25,13 @@
   "expected": "scripts/image_media_check.json (in-container results of the image before the removal)",
   "fixtures_checked_with": ["Homebrew ffmpeg 9.0.2 (macOS)", "Ubuntu 24.04 apt ffmpeg 6.1.1 (the CI runner's ffmpeg)"],
   "negative_check": "an image with libgbm.so.1 removed fails the check (ffprobe cannot start)"
+ },
+ "deployment_host_amd64": {
+  "before": "e4370d7",
+  "after": "24d4cfe",
+  "docker_image_ls": {"before": "878MB", "after": "609MB", "saved": "269MB"},
+  "compressed_content_bytes": {"method": "docker image inspect .Size", "before": 233729647, "after": 166196077},
+  "gate": "passed (>= 150 MB smaller)",
+  "release_gate_public_playback": "passed on the deployment host"
  }
 }

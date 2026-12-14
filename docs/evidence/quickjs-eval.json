@@ -552,7 +552,23 @@
     "quickjs_one_challenge_seconds": 68,
     "extractor_timeout_seconds": 35,
     "youtube_resolve": "failed 3/3 (timeout)",
-    "gate": "failed: QuickJS does not resolve on the deployment host"
+    "gate": "failed: QuickJS does not resolve on the deployment host",
+    "node_restored": {
+      "note": "3386ce6 deployed: Node restored without a heap cap; real YouTube resolved through the extractor API with the compose extractor limits.",
+      "jNQXAC9IVRw": {
+        "seconds": 24.0,
+        "candidates": 2,
+        "direct_non_hls": true
+      },
+      "dQw4w9WgXcQ": {
+        "seconds": 24.7,
+        "candidates": 5,
+        "direct_non_hls": true
+      },
+      "extractor_container_memory_peak_mib": 351.7,
+      "extractor_memory_limit_mib": 512,
+      "resolve_page_encrypted_player": "succeeded (17.8 s)"
+    }
   },
   "node_restored_arm64": {
     "note": "Node 22.23.5 restored without a heap cap, yt-dlp 2026.12.12 + yt-dlp-ejs 0.9.0; local Docker Desktop linux/arm64 with compose limits (--cpus 0.5, 512m memory/swap, read-only, tmpfs /tmp 96m, cap-drop ALL, browser-seccomp.json) and a local HTTP proxy. cinema.extractor.Extractor().resolve with the default command (+ --proxy).",

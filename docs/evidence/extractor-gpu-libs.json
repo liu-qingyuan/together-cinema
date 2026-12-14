@@ -12,7 +12,7 @@
     "rootfs_bytes": {"before": 801131385, "after": 615404382, "saved": 185726997, "method": "du -sb / inside the image, excluding /proc and /sys"}
   },
   "amd64": {
-    "status": "not measured here; the integrator measures it on the amd64 deployment host",
+    "status": "estimate made before measuring; measured results are in deployment_host_amd64",
     "expected_saving_kib": 195453,
     "expected_basis": "Installed-Size on amd64 trixie of libllvm19 126696 + mesa-libgallium 41615 + libz3-4 27142 KiB (see ffmpeg-image-size.json); gate is >= 150 MB"
   },
@@ -25,5 +25,14 @@
       {"url": "https://www.bhtv001.com/vodplay/363-1-1.html", "before": "mp4 from the site's object storage (6.1 s)", "after": "mp4 from the site's object storage (11.2 s)"}
     ],
     "resolve_page_method": "POST /resolve-page with X-Extractor-Token on the built container run with the compose limits (512m memory, 0.5 CPU, pids 192, seccomp profile)"
+  },
+  "deployment_host_amd64": {
+    "docker_image_ls": {
+      "before": {"commit": "e4370d7", "contents": "Node + GPU libs", "size": "1.16GB"},
+      "after": {"commit": "3386ce6", "contents": "GPU libs removed, Node kept", "size": "890MB"},
+      "saved": "270MB (includes the yt-dlp bump layer)",
+      "quickjs_variant_not_kept": {"commit": "24d4cfe", "size": "723MB"}
+    },
+    "gate": "passed (>= 150 MB smaller)"
   }
 }
