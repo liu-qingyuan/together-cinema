@@ -101,6 +101,11 @@ def make_fixtures(folder):
 
 
 def run_inside(image, fixtures):
+    # The image runs as a non-root user with another uid: on Linux it reads the bind mount
+    # with the host's permissions, and a temporary folder is created owner-only.
+    fixtures.chmod(0o755)
+    for path in fixtures.iterdir():
+        path.chmod(0o644)
     command = ['docker', 'run', '--rm', '-i', '--network', 'none', '-v', str(fixtures.resolve()) + ':/fixtures:ro',
                image, 'python', '-', '--inside', '/fixtures']
     result = subprocess.run(command, input=Path(__file__).read_bytes(), capture_output=True, timeout=600)
