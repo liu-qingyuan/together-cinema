@@ -1,0 +1,29 @@
+{
+  "measured_at": "2026-12-14",
+  "issue": 97,
+  "change": "extractor.Dockerfile: the apt Chromium layer also deletes Mesa's gallium driver and the LLVM and z3 libraries it links (libLLVM.so.19.1, libgallium-*.so, libz3.so.4) plus the only files that link them (gbm/dri_gbm.so, libGLX_mesa.so.0*); the layer then fails the build if ldd of chromium-headless-shell reports a missing library.",
+  "why_safe": "chromium-headless-shell links libgbm.so.1 (kept), not gallium/LLVM/z3; libgbm only dlopens dri_gbm.so to open a GPU device, and Chromium runs with --disable-gpu --disable-software-rasterizer. No other shared object in the image links the deleted files.",
+  "arm64": {
+    "machine": "local Docker Desktop, linux/arm64",
+    "before": "extractor.Dockerfile at e4370d7",
+    "after": "extractor.Dockerfile on impl/issue-97",
+    "image_size_bytes": {"before": 311868593, "after": 247148192, "method": "docker image inspect Size (compressed content)"},
+    "chromium_layer_bytes": {"before": 501000000, "after": 316000000, "method": "docker history (unpacked)"},
+    "rootfs_bytes": {"before": 801131385, "after": 615404382, "saved": 185726997, "method": "du -sb / inside the image, excluding /proc and /sys"}
+  },
+  "amd64": {
+    "status": "not measured here; the integrator measures it on the amd64 deployment host",
+    "expected_saving_kib": 195453,
+    "expected_basis": "Installed-Size on amd64 trixie of libllvm19 126696 + mesa-libgallium 41615 + libz3-4 27142 KiB (see ffmpeg-image-size.json); gate is >= 150 MB"
+  },
+  "verification_arm64": {
+    "ldd": "ldd /usr/lib/chromium/chromium-headless-shell: 72 libraries, none missing (also checked in the build layer); chrome_crashpad_handler: none missing. Image-wide ldd scan of every *.so: the only missing libraries are libtk8.6/libtcl8.6 for python's _tkinter, the same as before.",
+    "startup": "chromium-headless-shell --headless --no-sandbox --disable-gpu --dump-dom on a data: URL prints the DOM",
+    "tests": "python -m unittest -v tests.test_dynamic_media inside the image with the compose security options (read-only, tmpfs /tmp, cap_drop ALL, no-new-privileges, browser-seccomp.json): 9/9 OK including the 3 RealBrowserDiscovery cases; same result on the before image",
+    "resolve_page": [
+      {"url": "https://hlsjs.video-dev.org/demo/", "before": "hls https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 (7.6 s)", "after": "hls https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8 (7.0 s)"},
+      {"url": "https://www.bhtv001.com/vodplay/363-1-1.html", "before": "mp4 from the site's object storage (6.1 s)", "after": "mp4 from the site's object storage (11.2 s)"}
+    ],
+    "resolve_page_method": "POST /resolve-page with X-Extractor-Token on the built container run with the compose limits (512m memory, 0.5 CPU, pids 192, seccomp profile)"
+  }
+}
