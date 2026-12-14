@@ -1,0 +1,29 @@
+{
+ "measured_at": "2026-12-14",
+ "issue": 96,
+ "change": "Dockerfile removes libLLVM, libgallium, libz3, libGLX_mesa/libGLX_indirect and gbm/dri_gbm.so in the same layer as apt-get install ffmpeg; ffmpeg/ffprobe link none of them (ldd checked at build time).",
+ "gate": "amd64 main image at least 150 MB smaller, with scripts/image_media_check.py passing",
+ "status": "measured on a Mac (Docker Desktop, arm64 native and amd64 via buildx); the integrator still records docker image ls / docker history on the amd64 deployment host",
+ "amd64_buildx_on_mac": {
+  "ffmpeg_version": "7:7.1.6-0+deb13u1",
+  "image_filesystem_bytes": {"method": "du -sxb / inside the image", "before": 610262867, "after": 409765024, "saved": 200497843},
+  "usr_lib_x86_64_linux_gnu": {"method": "du -sh", "before": "449M", "after": "258M"},
+  "removed_files_kib": {"libLLVM.so.19.1": 126636, "libgallium-25.0.7-2+deb13u1.so": 41572, "libz3.so.4": 27104,
+                        "libGLX_mesa.so.0.0.0": 440, "gbm/dri_gbm.so": 60},
+  "compressed_content_bytes": {"method": "docker image inspect .Size (containerd store, compressed)", "before": 233715242, "after": 166181902},
+  "note": "docker history shows 0B per layer for these emulated-platform images in the containerd store, so layer sizes come from the arm64 build below.",
+  "image_media_check": "passed on both before and after (emulated amd64)"
+ },
+ "arm64_native": {
+  "docker_image_ls": {"before": "862MB", "after": "612MB"},
+  "docker_history_ffmpeg_layer": {"before": "420MB", "after": "235MB"},
+  "image_filesystem_bytes": {"method": "du -sxb / inside the image", "before": 600889991, "after": 415107001, "saved": 185782990},
+  "image_media_check": "passed on both; the in-container summaries of before and after are identical"
+ },
+ "image_media_check": {
+  "script": "scripts/image_media_check.py",
+  "expected": "scripts/image_media_check.json (in-container results of the image before the removal)",
+  "fixtures_checked_with": ["Homebrew ffmpeg 9.0.2 (macOS)", "Ubuntu 24.04 apt ffmpeg 6.1.1 (the CI runner's ffmpeg)"],
+  "negative_check": "an image with libgbm.so.1 removed fails the check (ffprobe cannot start)"
+ }
+}

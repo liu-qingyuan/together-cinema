@@ -37,6 +37,8 @@ jobs:
           python scripts/smoke.py http://127.0.0.1:18080
           docker compose exec -T watch sh -c 'cat > /data/media/contract.mp4' < "$RUNNER_TEMP/contract.mp4"
           python -m tests.test_http_contract --base-url http://127.0.0.1:18080 --plain-app --media contract.mp4 -v
+      - name: ffmpeg inside the built image
+        run: python scripts/image_media_check.py together-cinema-ci-app:local
       - if: always()
         run: docker compose --profile '*' down --volumes
         env:

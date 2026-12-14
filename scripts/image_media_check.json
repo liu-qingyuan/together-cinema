@@ -1,0 +1,348 @@
+{
+ "starts": [
+  true,
+  true
+ ],
+ "missing_libraries": [],
+ "playback_gate_bytes": 512,
+ "mkv_ac3.mkv": {
+  "status": "done",
+  "mode": "audio",
+  "error": null,
+  "subtitle_count": 2,
+  "unsupported_subtitle_count": 0,
+  "source": {
+   "format": "matroska,webm",
+   "streams": [
+    {
+     "codec_name": "h264",
+     "profile": "High",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "[0][0][0][0]",
+     "type": "video",
+     "language": null
+    },
+    {
+     "codec_name": "ac3",
+     "profile": null,
+     "channels": 2,
+     "sample_rate": "48000",
+     "type": "audio",
+     "language": null
+    },
+    {
+     "codec_name": "subrip",
+     "type": "subtitle",
+     "language": "eng"
+    },
+    {
+     "codec_name": "ass",
+     "type": "subtitle",
+     "language": "chi"
+    }
+   ]
+  },
+  "output": {
+   "format": "mov,mp4,m4a,3gp,3g2,mj2",
+   "streams": [
+    {
+     "codec_name": "h264",
+     "profile": "High",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "avc1",
+     "type": "video",
+     "language": "und"
+    },
+    {
+     "codec_name": "aac",
+     "profile": "LC",
+     "channels": 2,
+     "sample_rate": "48000",
+     "type": "audio",
+     "language": "und"
+    }
+   ]
+  },
+  "video_copied": true,
+  "subtitles": [
+   {
+    "id": "2",
+    "label": "内嵌 · English",
+    "title": "",
+    "lang": "en",
+    "source": "embedded",
+    "external": false,
+    "default": true,
+    "format": "vtt",
+    "sha": "4de30c79b9c02268"
+   },
+   {
+    "id": "3",
+    "label": "内嵌 · 中文",
+    "title": "",
+    "lang": "zh",
+    "source": "embedded",
+    "external": false,
+    "default": false,
+    "format": "vtt",
+    "sha": "ad73aa9152754f78"
+   }
+  ]
+ },
+ "avi_mp3.avi": {
+  "status": "done",
+  "mode": "audio",
+  "error": null,
+  "subtitle_count": 0,
+  "unsupported_subtitle_count": 0,
+  "source": {
+   "format": "avi",
+   "streams": [
+    {
+     "codec_name": "h264",
+     "profile": "High",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "H264",
+     "type": "video",
+     "language": null
+    },
+    {
+     "codec_name": "mp3",
+     "profile": null,
+     "channels": 2,
+     "sample_rate": "44100",
+     "type": "audio",
+     "language": null
+    }
+   ]
+  },
+  "output": {
+   "format": "mov,mp4,m4a,3gp,3g2,mj2",
+   "streams": [
+    {
+     "codec_name": "h264",
+     "profile": "High",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "avc1",
+     "type": "video",
+     "language": "und"
+    },
+    {
+     "codec_name": "aac",
+     "profile": "LC",
+     "channels": 2,
+     "sample_rate": "44100",
+     "type": "audio",
+     "language": "und"
+    }
+   ]
+  },
+  "video_copied": true,
+  "subtitles": []
+ },
+ "hevc10.mkv": {
+  "status": "done",
+  "mode": "remux",
+  "error": null,
+  "subtitle_count": 0,
+  "unsupported_subtitle_count": 0,
+  "source": {
+   "format": "matroska,webm",
+   "streams": [
+    {
+     "codec_name": "hevc",
+     "profile": "Main 10",
+     "pix_fmt": "yuv420p10le",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "[0][0][0][0]",
+     "type": "video",
+     "language": null
+    },
+    {
+     "codec_name": "aac",
+     "profile": "LC",
+     "channels": 2,
+     "sample_rate": "48000",
+     "type": "audio",
+     "language": null
+    }
+   ]
+  },
+  "output": {
+   "format": "mov,mp4,m4a,3gp,3g2,mj2",
+   "streams": [
+    {
+     "codec_name": "hevc",
+     "profile": "Main 10",
+     "pix_fmt": "yuv420p10le",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "hvc1",
+     "type": "video",
+     "language": "und"
+    },
+    {
+     "codec_name": "aac",
+     "profile": "LC",
+     "channels": 2,
+     "sample_rate": "48000",
+     "type": "audio",
+     "language": "und"
+    }
+   ]
+  },
+  "video_copied": true,
+  "subtitles": []
+ },
+ "av1.mkv": {
+  "status": "done",
+  "mode": "remux",
+  "error": null,
+  "subtitle_count": 0,
+  "unsupported_subtitle_count": 0,
+  "source": {
+   "format": "matroska,webm",
+   "streams": [
+    {
+     "codec_name": "av1",
+     "profile": "Main",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "[0][0][0][0]",
+     "type": "video",
+     "language": null
+    }
+   ]
+  },
+  "output": {
+   "format": "mov,mp4,m4a,3gp,3g2,mj2",
+   "streams": [
+    {
+     "codec_name": "av1",
+     "profile": "Main",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "av01",
+     "type": "video",
+     "language": "und"
+    }
+   ]
+  },
+  "video_copied": true,
+  "subtitles": []
+ },
+ "pgs.mkv": {
+  "status": "done",
+  "mode": "remux",
+  "error": null,
+  "subtitle_count": 1,
+  "unsupported_subtitle_count": 0,
+  "source": {
+   "format": "matroska,webm",
+   "streams": [
+    {
+     "codec_name": "h264",
+     "profile": "High",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "[0][0][0][0]",
+     "type": "video",
+     "language": null
+    },
+    {
+     "codec_name": "hdmv_pgs_subtitle",
+     "type": "subtitle",
+     "language": "eng"
+    }
+   ]
+  },
+  "output": {
+   "format": "mov,mp4,m4a,3gp,3g2,mj2",
+   "streams": [
+    {
+     "codec_name": "h264",
+     "profile": "High",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "avc1",
+     "type": "video",
+     "language": "und"
+    }
+   ]
+  },
+  "video_copied": true,
+  "subtitles": [
+   {
+    "id": "1",
+    "label": "内嵌 · English",
+    "title": "",
+    "lang": "en",
+    "source": "embedded",
+    "external": false,
+    "default": true,
+    "format": "pgs",
+    "sha": "0a7ae2ef8b4b965b"
+   }
+  ]
+ },
+ "movtext.mp4": {
+  "mode": "keep",
+  "source": {
+   "format": "mov,mp4,m4a,3gp,3g2,mj2",
+   "streams": [
+    {
+     "codec_name": "h264",
+     "profile": "High",
+     "pix_fmt": "yuv420p",
+     "width": 128,
+     "height": 96,
+     "codec_tag_string": "avc1",
+     "type": "video",
+     "language": "und"
+    },
+    {
+     "codec_name": "aac",
+     "profile": "LC",
+     "channels": 2,
+     "sample_rate": "48000",
+     "type": "audio",
+     "language": "und"
+    },
+    {
+     "codec_name": "mov_text",
+     "type": "subtitle",
+     "language": "chi"
+    }
+   ]
+  },
+  "unsupported_count": 0,
+  "subtitles": [
+   {
+    "id": "2",
+    "label": "内嵌 · 中文",
+    "title": "",
+    "lang": "zh",
+    "source": "embedded",
+    "external": false,
+    "default": true,
+    "format": "vtt",
+    "sha": "e666addf92019165"
+   }
+  ]
+ },
+ "upload en.srt": "e666addf92019165",
+ "upload zh.ass": "d64140c72a91783e"
+}
