@@ -9,7 +9,7 @@ from .site_subtitles import choose as choose_subtitles
 MAX_OUTPUT=4*1024*1024
 class Extractor:
  def __init__(self,command=None,timeout=35,temp_root='/tmp'):
-  self.command=command or [sys.executable,'-m','yt_dlp','--no-cache-dir','--no-playlist','--skip-download','--socket-timeout','8','--retries','0','--extractor-retries','0','--js-runtimes','node:/usr/local/bin/node','--dump-single-json']
+  self.command=command or [sys.executable,'-m','yt_dlp','--no-cache-dir','--no-playlist','--skip-download','--socket-timeout','8','--retries','0','--extractor-retries','0','--js-runtimes','quickjs:/usr/local/bin/qjs','--dump-single-json']
   self.timeout=timeout;self.temp_root=temp_root;self.busy=False;self.pid=None;self.healthy=True
   if sys.platform=='linux' and ctypes.CDLL(None,use_errno=True).prctl(36,1,0,0,0)!=0:raise OSError(ctypes.get_errno(),'cannot enable job child subreaper')
  async def resolve(self,url):
@@ -32,7 +32,7 @@ class Extractor:
   self.busy=True;process=None;readers=[]
   try:
    with tempfile.TemporaryDirectory(prefix='watch-extract-',dir=self.temp_root) as temporary:
-    env={'PATH':os.environ.get('PATH','/usr/local/bin:/usr/bin:/bin'),'LANG':'C.UTF-8','HOME':temporary,'TMPDIR':temporary,'NODE_OPTIONS':'--max-old-space-size=96'}
+    env={'PATH':os.environ.get('PATH','/usr/local/bin:/usr/bin:/bin'),'LANG':'C.UTF-8','HOME':temporary,'TMPDIR':temporary}
     # Keep the private job cwd while allowing only our trusted package root, not an inherited search path.
     env['PYTHONPATH']=str(Path(__file__).resolve().parent.parent)
     process=await asyncio.create_subprocess_exec(*command,url,cwd=temporary,env=env,start_new_session=True,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.PIPE)
