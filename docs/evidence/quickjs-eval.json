@@ -1,0 +1,554 @@
+{
+  "issue": 98,
+  "measured_at": "2026-12-14T10:40:00+08:00",
+  "machine": "local Docker Desktop 29.6.1, linux/arm64 (Mac); YouTube reached through a local HTTP proxy (--proxy), the same for every run",
+  "videos": [
+    "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+  ],
+  "runtimes": {
+    "node": "22.23.5 (image before, /usr/local/bin/node)",
+    "quickjs": "QuickJS-ng 0.18.0 static release binary qjs-linux-aarch64 / qjs-linux-x86_64, sha256 verified"
+  },
+  "method": "Each run: python -m yt_dlp with the extractor flags (--no-cache-dir --no-playlist --skip-download --socket-timeout 8 --retries 0 --extractor-retries 0 --js-runtimes <rt> --dump-single-json) plus -v and --proxy, fresh HOME per run. seconds = whole yt-dlp wall time; js_process_ms / js_maxrss_mb = the JS runtime child measured by a wrapper; challenge_solved = no n/signature challenge warning. Runtimes interleaved.",
+  "gate": "QuickJS resolves and median wall time <= 2x Node (Spec #94)",
+  "pinned_yt_dlp_2026_10_26_ejs_0_8_0": {
+    "note": "image as on main, 512m memory, NODE_OPTIONS=--max-old-space-size=96 as cinema/extractor.py sets it. Neither runtime solves the current YouTube challenges: Node hits the 96 MB heap limit, QuickJS hits TypeError in the old solver script. yt-dlp still exits 0 with fewer formats. In the QuickJS jNQXAC9IVRw run yt-dlp did not call the runtime at all (js_process_ms null), so it shows no challenge warning; the earlier pinned QuickJS run on the same video failed with the same TypeError.",
+    "runs": [
+      {
+        "runtime": "node",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 7.16,
+        "video_formats": 12,
+        "js_process_ms": 415,
+        "js_maxrss_mb": 155,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 4.73,
+        "video_formats": 12,
+        "js_process_ms": null,
+        "js_maxrss_mb": null,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 7.73,
+        "video_formats": 37,
+        "js_process_ms": 419,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 9.81,
+        "video_formats": 37,
+        "js_process_ms": 2464,
+        "js_maxrss_mb": 259,
+        "challenge_solved": false,
+        "error": "Error running QuickJS process (returncode: 1): TypeError: not a function"
+      }
+    ]
+  },
+  "current_yt_dlp_2026_12_12_ejs_0_9_0_memory_only": {
+    "note": "512m memory limit, no CPU limit; Node runs here with NODE_OPTIONS=--max-old-space-size=96 and fails every challenge with heap OOM. Earlier unlimited-heap check on the same image: Node 8.8 s (js 0.67 s), QuickJS 12.1 s (js 3.7 s).",
+    "summary": {
+      "node": {
+        "runs": 10,
+        "challenge_solved": 0,
+        "median_seconds": 9.05,
+        "median_js_process_ms": 606.0,
+        "max_js_maxrss_mb": 159
+      },
+      "quickjs": {
+        "runs": 10,
+        "challenge_solved": 10,
+        "median_seconds": 12.32,
+        "median_js_process_ms": 3784.5,
+        "max_js_maxrss_mb": 287
+      }
+    },
+    "runs": [
+      {
+        "runtime": "node",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 9.3,
+        "video_formats": 12,
+        "js_process_ms": 618,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 12.05,
+        "video_formats": 13,
+        "js_process_ms": 3919,
+        "js_maxrss_mb": 287,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 9.26,
+        "video_formats": 37,
+        "js_process_ms": 607,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 12.37,
+        "video_formats": 38,
+        "js_process_ms": 3788,
+        "js_maxrss_mb": 283,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 11.85,
+        "video_formats": 13,
+        "js_process_ms": 3761,
+        "js_maxrss_mb": 287,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 9.22,
+        "video_formats": 12,
+        "js_process_ms": 601,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 12.67,
+        "video_formats": 38,
+        "js_process_ms": 4023,
+        "js_maxrss_mb": 283,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 8.96,
+        "video_formats": 37,
+        "js_process_ms": 601,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "node",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 8.78,
+        "video_formats": 12,
+        "js_process_ms": 620,
+        "js_maxrss_mb": 156,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 11.82,
+        "video_formats": 13,
+        "js_process_ms": 3767,
+        "js_maxrss_mb": 280,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 9.05,
+        "video_formats": 37,
+        "js_process_ms": 702,
+        "js_maxrss_mb": 159,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 12.61,
+        "video_formats": 38,
+        "js_process_ms": 3900,
+        "js_maxrss_mb": 278,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 11.63,
+        "video_formats": 13,
+        "js_process_ms": 3781,
+        "js_maxrss_mb": 278,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 8.92,
+        "video_formats": 12,
+        "js_process_ms": 597,
+        "js_maxrss_mb": 155,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 12.27,
+        "video_formats": 38,
+        "js_process_ms": 3780,
+        "js_maxrss_mb": 278,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 9.09,
+        "video_formats": 37,
+        "js_process_ms": 656,
+        "js_maxrss_mb": 158,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "node",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 8.69,
+        "video_formats": 12,
+        "js_process_ms": 605,
+        "js_maxrss_mb": 159,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 12.5,
+        "video_formats": 13,
+        "js_process_ms": 4060,
+        "js_maxrss_mb": 280,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 9.06,
+        "video_formats": 37,
+        "js_process_ms": 592,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 12.46,
+        "video_formats": 38,
+        "js_process_ms": 3756,
+        "js_maxrss_mb": 287,
+        "challenge_solved": true
+      }
+    ]
+  },
+  "current_yt_dlp_production_limits": {
+    "note": "compose extractor limits: --cpus 0.5, 512m memory/swap, read-only rootfs, /tmp tmpfs 96m, cap-drop ALL, browser-seccomp.json, pids 192. node_uncapped = empty NODE_OPTIONS; node_heap96 = the current main setting.",
+    "summary": {
+      "quickjs": {
+        "runs": 6,
+        "challenge_solved": 6,
+        "median_seconds": 17.13,
+        "median_js_process_ms": 8228.5,
+        "max_js_maxrss_mb": 279
+      },
+      "node_uncapped": {
+        "runs": 6,
+        "challenge_solved": 6,
+        "median_seconds": 11.46,
+        "median_js_process_ms": 2776.5,
+        "max_js_maxrss_mb": 290
+      },
+      "node_heap96": {
+        "runs": 6,
+        "challenge_solved": 0,
+        "median_seconds": 11.35,
+        "median_js_process_ms": 2751.0,
+        "max_js_maxrss_mb": 158
+      }
+    },
+    "runs": [
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 20.43,
+        "video_formats": 13,
+        "js_process_ms": 11687,
+        "js_maxrss_mb": 275,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_uncapped",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 11.61,
+        "video_formats": 13,
+        "js_process_ms": 3103,
+        "js_maxrss_mb": 287,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_heap96",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 11.41,
+        "video_formats": 12,
+        "js_process_ms": 3044,
+        "js_maxrss_mb": 158,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 17.57,
+        "video_formats": 38,
+        "js_process_ms": 8285,
+        "js_maxrss_mb": 279,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_uncapped",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 11.3,
+        "video_formats": 38,
+        "js_process_ms": 2487,
+        "js_maxrss_mb": 288,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_heap96",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 11.2,
+        "video_formats": 37,
+        "js_process_ms": 2254,
+        "js_maxrss_mb": 158,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 16.58,
+        "video_formats": 13,
+        "js_process_ms": 7974,
+        "js_maxrss_mb": 274,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_uncapped",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 10.7,
+        "video_formats": 13,
+        "js_process_ms": 2567,
+        "js_maxrss_mb": 286,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_heap96",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 11.09,
+        "video_formats": 12,
+        "js_process_ms": 2716,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 16.98,
+        "video_formats": 38,
+        "js_process_ms": 7961,
+        "js_maxrss_mb": 272,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_uncapped",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 11.32,
+        "video_formats": 38,
+        "js_process_ms": 2618,
+        "js_maxrss_mb": 288,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_heap96",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 11.31,
+        "video_formats": 37,
+        "js_process_ms": 2572,
+        "js_maxrss_mb": 156,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 17.27,
+        "video_formats": 13,
+        "js_process_ms": 9008,
+        "js_maxrss_mb": 279,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_uncapped",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 11.81,
+        "video_formats": 13,
+        "js_process_ms": 2935,
+        "js_maxrss_mb": 290,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_heap96",
+        "video": "jNQXAC9IVRw",
+        "exit": 0,
+        "seconds": 11.39,
+        "video_formats": 12,
+        "js_process_ms": 2786,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      },
+      {
+        "runtime": "quickjs",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 17.0,
+        "video_formats": 38,
+        "js_process_ms": 8172,
+        "js_maxrss_mb": 276,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_uncapped",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 11.86,
+        "video_formats": 38,
+        "js_process_ms": 2990,
+        "js_maxrss_mb": 289,
+        "challenge_solved": true
+      },
+      {
+        "runtime": "node_heap96",
+        "video": "dQw4w9WgXcQ",
+        "exit": 0,
+        "seconds": 12.2,
+        "video_formats": 37,
+        "js_process_ms": 3148,
+        "js_maxrss_mb": 157,
+        "challenge_solved": false,
+        "error": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"
+      }
+    ]
+  },
+  "decision": {
+    "result": "replace Node with QuickJS-ng 0.18.0 and bump yt-dlp to 2026.12.12 + yt-dlp-ejs 0.9.0",
+    "ratio_production_limits": 1.49,
+    "ratio_no_cpu_limit": "12.1 / 8.8 = 1.38 (single unlimited-heap pair)",
+    "why_yt_dlp_bump": "with the pinned yt-dlp neither runtime solves YouTube challenges, so the gate can only be met on a current yt-dlp",
+    "notes": [
+      "QuickJS solver CPU time is about 3-6x Node, but total wall time stays under 2x because network dominates; max observed 20.4 s, under the 35 s extractor timeout.",
+      "QuickJS peak RSS about 280 MB, unlimited Node about 290 MB; both fit the 512m limit. The 96 MB Node heap cap made every Node challenge fail."
+    ]
+  },
+  "extractor_end_to_end": {
+    "note": "cinema.extractor.Extractor().resolve with default command (+ --proxy), production limits",
+    "before_image": {
+      "jNQXAC9IVRw": {
+        "seconds": 9.37,
+        "candidates": 2,
+        "all_hls_manifest": true
+      },
+      "dQw4w9WgXcQ": {
+        "seconds": 9.84,
+        "candidates": 5,
+        "all_hls_manifest": true
+      }
+    },
+    "after_image": {
+      "jNQXAC9IVRw": {
+        "seconds": 17.27,
+        "candidates": 2
+      },
+      "dQw4w9WgXcQ": {
+        "seconds": 17.2,
+        "candidates": 5
+      }
+    },
+    "candidate_heights_unchanged": true
+  },
+  "image_arm64": {
+    "before_size_bytes": 311868593,
+    "after_size_bytes": 267664688,
+    "before_js_layer_bytes": 122314752,
+    "after_js_layer_bytes": 2564096,
+    "before_layers_total_bytes": 834146304,
+    "after_layers_total_bytes": 714469376,
+    "method": "docker image inspect Size (compressed) and docker history --human=false (unpacked)"
+  },
+  "build_amd64": "docker buildx build --platform linux/amd64 succeeded (sha256 assert passed); in the image uname -m = x86_64, qjs prints QuickJS-ng 0.18.0 and runs JS, no /usr/local/bin/node. amd64 size and YouTube timing on the deployment host not measured here."
+}
