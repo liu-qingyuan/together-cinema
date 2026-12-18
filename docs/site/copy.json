@@ -56,8 +56,7 @@
       "Forgot the password? Select Forgot password on the sign-in page, then find the new setup code with <code>docker compose logs watch</code>. The old password works until you set a new one."],
     "adminAlt": "Signed in as administrator: Subtitle search saved on this page with a successful test, Voice saved on this page, and Deployment status for HTTPS, network parsing, external danmaku, disk reserve and conversion limits.",
     "wizardTitle": "Setup wizard", "wizardText": "The first visit to /admin: the setup code, then an administrator password.", "wizardAlt": "Setup wizard: Step 1 setup code filled in, Step 2 administrator password entered twice, and Finish setup.",
-    "adminMore": "Site settings in the deployment guide", "adminDemo": "Local demo: the setup code is from that demo, Test signs in to a stand-in OpenSubtitles service, and the TURN address is a loopback placeholder.",
-    "starsLabel": "Star History", "starsTitle": "Stars over time.", "starsText": "GitHub stars for Together Cinema since the project began. Thank you for every one.", "starsAlt": "Star History chart: Together Cinema’s GitHub stars over time."
+    "adminMore": "Site settings in the deployment guide", "adminDemo": "Local demo: the setup code is from that demo, Test signs in to a stand-in OpenSubtitles service, and the TURN address is a loopback placeholder."
   },
   "zh-CN": {
     "title": "不同的地方，同一场电影。", "line1": "不同的地方，", "line2": "同一场电影。",
@@ -116,7 +115,6 @@
       "忘记密码：在登录页点「忘记密码」，再运行 <code>docker compose logs watch</code> 找到新的设置码。设好新密码之前，旧密码仍然有效。"],
     "adminAlt": "管理员已登录：字幕搜索的值由网页保存且测试登录成功，语音由网页保存，下面是 HTTPS、网络解析、外部弹幕、磁盘预留、转换资源上限的部署状态。",
     "wizardTitle": "设置向导", "wizardText": "第一次打开 /admin：先填设置码，再设管理员密码。", "wizardAlt": "设置向导：第 1 步已填入设置码，第 2 步两次输入管理员密码，下方是「完成设置」。",
-    "adminMore": "部署教程里的站点设置", "adminDemo": "本地演示截图：设置码来自这次演示，测试登录的是本地模拟的 OpenSubtitles，TURN 地址是本机占位地址。",
-    "starsLabel": "Star 增长趋势", "starsTitle": "一路走来的 Star。", "starsText": "项目开源以来在 GitHub 上收到的 Star 数。谢谢每一位点亮它的人。", "starsAlt": "Star History 图：一起看在 GitHub 上的 Star 数随时间的变化。"
+    "adminMore": "部署教程里的站点设置", "adminDemo": "本地演示截图：设置码来自这次演示，测试登录的是本地模拟的 OpenSubtitles，TURN 地址是本机占位地址。"
   }
 }

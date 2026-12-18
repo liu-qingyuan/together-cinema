@@ -45,16 +45,6 @@ What each feature does → **[project website](https://liu-qingyuan.github.io/to
 
 Room codes do not isolate the library: invite only people you trust, over protected HTTPS, and share only media you may share.
 
-## Star History
-
-<a href="https://star-history.com/#liu-qingyuan/together-cinema&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date" />
-    <img alt="Star History chart for Together Cinema" src="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date" />
-  </picture>
-</a>
-
 ## Acknowledgements
 
 [Artplayer](https://github.com/zhw2590582/ArtPlayer) · [hls.js](https://github.com/video-dev/hls.js) · [danmaku](https://github.com/weizhenye/Danmaku) · [libpgs](https://github.com/Arcus92/libpgs-js) · [aiohttp](https://github.com/aio-libs/aiohttp) · [Playwright](https://github.com/microsoft/playwright-python) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [FFmpeg](https://ffmpeg.org/) · [Caddy](https://caddyserver.com/) · [danmu_api](https://github.com/huangxd-/danmu_api) · room wallpapers by their [credited authors](THIRD_PARTY_NOTICES.md#personal-room-wallpapers). Licenses and local changes: [Third-party notices](THIRD_PARTY_NOTICES.md).

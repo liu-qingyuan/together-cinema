@@ -45,16 +45,6 @@
 
 房间码不隔离片库：公网请用受保护的 HTTPS，只邀请信任的人，只分享有权限的内容。
 
-## Star 增长趋势
-
-<a href="https://star-history.com/#liu-qingyuan/together-cinema&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date" />
-    <img alt="一起看的 Star 增长趋势图" src="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&type=Date" />
-  </picture>
-</a>
-
 ## 致谢
 
 [Artplayer](https://github.com/zhw2590582/ArtPlayer) · [hls.js](https://github.com/video-dev/hls.js) · [danmaku](https://github.com/weizhenye/Danmaku) · [libpgs](https://github.com/Arcus92/libpgs-js) · [aiohttp](https://github.com/aio-libs/aiohttp) · [Playwright](https://github.com/microsoft/playwright-python) · [yt-dlp](https://github.com/yt-dlp/yt-dlp) · [FFmpeg](https://ffmpeg.org/) · [Caddy](https://caddyserver.com/) · [danmu_api](https://github.com/huangxd-/danmu_api) · 房间壁纸来自[署名中列出的作者](THIRD_PARTY_NOTICES.md#personal-room-wallpapers)。许可证与本地修改见[第三方许可声明](THIRD_PARTY_NOTICES.md)。

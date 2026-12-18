@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>$title · Together Cinema</title>
 <meta name="description" content="$lead">
-<link rel="stylesheet" href="${base}assets/site.css?v=star-history-1">
+<link rel="stylesheet" href="${base}assets/site.css?v=2">
 </head><body>
 <main>
 <div class="overture">
@@ -84,10 +84,6 @@
     <figure><figcaption><strong>$wizardTitle</strong><p>$wizardText</p></figcaption><a href="${base}assets/features/$lang-admin-wizard.webp"><img src="${base}assets/features/$lang-admin-wizard.webp" alt="$wizardAlt" loading="lazy" decoding="async"></a></figure>
   </div>
   <p class="demo">$adminDemo</p>
-</div></section>
-<section id="stars" aria-labelledby="stars-title"><div class="spread">
-  <div class="routes-heading"><p class="eyebrow">$starsLabel</p><h2 id="stars-title">$starsTitle</h2><p>$starsText</p></div>
-  <figure class="star-chart"><a href="https://star-history.com/#liu-qingyuan/together-cinema&amp;Date"><img src="https://api.star-history.com/svg?repos=liu-qingyuan/together-cinema&amp;type=Date" alt="$starsAlt" width="800" height="533" loading="lazy" decoding="async"></a></figure>
 </div></section></main>
 <footer><div class="spread"><p class="eyebrow">Together Cinema</p><h2>$endTitle</h2><nav><a href="$install">$host →</a><a href="$guide">$watch</a><a href="$arch">$archLabel</a><a href="$repo">GitHub ↗</a></nav><p>$footer</p><small><a href="https://unicorncreates.itch.io/sky-backgrounds">$credit</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></small></div></footer>
 </body></html>
